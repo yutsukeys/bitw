@@ -2105,20 +2105,22 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     // icon up. Typical single-line inputs are under this cap and unaffected.
     const sizingHeight = Math.min(height, 40);
 
-    let elementOffset = sizingHeight * 0.37;
-    if (sizingHeight >= 35) {
-      elementOffset = sizingHeight >= 50 ? sizingHeight * 0.47 : sizingHeight * 0.42;
-    }
+    // The icon is a small glyph next to the field's text, not a second control: about 40% of
+    // the field height, kept between 14px and 18px so it reads like a native input adornment.
+    const elementHeight = Math.min(18, Math.max(14, Math.round(sizingHeight * 0.42)));
+    const verticalGap = (sizingHeight - elementHeight) / 2;
+    const rightInset = Math.min(10, Math.max(6, verticalGap));
 
     const fieldPaddingRight = parseInt(paddingRight ?? "", 10);
     const fieldPaddingLeft = parseInt(paddingLeft ?? "", 10);
-    const elementHeight = sizingHeight - elementOffset;
 
-    const elementTopPosition = subFrameTopOffset + top + elementOffset / 2;
-    const elementLeftPosition =
+    const elementTopPosition = subFrameTopOffset + top + verticalGap;
+    // A field with extra right padding is reserving room for the site's own icon; sit just left of it.
+    const elementRightEdge =
       fieldPaddingRight > fieldPaddingLeft
-        ? subFrameLeftOffset + left + width - sizingHeight - (fieldPaddingRight - elementOffset + 2)
-        : subFrameLeftOffset + left + width - sizingHeight + elementOffset / 2;
+        ? subFrameLeftOffset + left + width - fieldPaddingRight - 2
+        : subFrameLeftOffset + left + width - rightInset;
+    const elementLeftPosition = elementRightEdge - elementHeight;
 
     const button = {
       top: Math.round(elementTopPosition),

@@ -3876,10 +3876,10 @@ describe("OverlayBackground", () => {
           left: "1271px",
         });
         expect(buttonPosition).toEqual({
-          width: "23px",
-          height: "23px",
-          top: "311px",
-          left: "1289px",
+          width: "17px",
+          height: "17px",
+          top: "314px",
+          left: "1293px",
         });
       });
       it("sets button and menu width and position when multi-input totp field is focused", async () => {
@@ -3960,10 +3960,10 @@ describe("OverlayBackground", () => {
           left: "1042px",
         });
         expect(buttonPosition).toEqual({
-          width: "23px",
-          height: "23px",
-          top: "286px",
-          left: "2204px",
+          width: "17px",
+          height: "17px",
+          top: "289px",
+          left: "2209px",
         });
       });
     });
