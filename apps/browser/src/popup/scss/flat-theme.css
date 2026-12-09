@@ -1,0 +1,409 @@
+/**
+ * Flat popup theme (yutsukey fork).
+ *
+ * Same visual language as drop.yutsukey.com: one plain surface, hairline dividers instead of
+ * bordered cards nested in tinted sections, system font at 13-14px, a single blue accent, small
+ * radii. Only the extension popup loads this file, so the shared component library and the web
+ * vault are untouched.
+ *
+ * Overrides are mostly `!important` on purpose: the components set their look with Tailwind
+ * utilities (including `bit-compact:` variants with higher specificity), and this sheet has to win
+ * over all of them without editing each template.
+ */
+
+/* ---------- palette: drop.yutsukey.com tokens mapped onto Bitwarden's ---------- */
+:root {
+  --flat-fg: #1d1d1f;
+  --flat-mute: #6b6b70;
+  --flat-faint: #a1a1a6;
+  --flat-line: #e3e3e7;
+  --flat-line2: #d8d8dc;
+  --flat-soft: #f4f4f6;
+  --flat-bg: #ffffff;
+  --flat-acc: #2a78d6;
+  --flat-acc-strong: #1f63b8;
+  --flat-acc-soft: #e8f0fb;
+  --flat-bad: #c4372d;
+  --flat-ok: #2f8a4c;
+  --flat-warn: #b7791f;
+
+  --color-bg-primary: var(--flat-bg);
+  --color-bg-secondary: var(--flat-bg);
+  --color-bg-tertiary: var(--flat-soft);
+  --color-bg-quaternary: var(--flat-soft);
+  --color-bg-inactive: var(--flat-soft);
+  --color-bg-hover: var(--flat-soft);
+  --color-bg-brand: var(--flat-acc);
+  --color-bg-brand-strong: var(--flat-acc-strong);
+  --color-bg-brand-softer: var(--flat-soft);
+  --color-bg-brand-soft: var(--flat-acc-soft);
+  --color-bg-danger: var(--flat-bad);
+  --color-bg-success: var(--flat-ok);
+
+  --color-fg-heading: var(--flat-fg);
+  --color-fg-body: var(--flat-fg);
+  --color-fg-body-subtle: var(--flat-mute);
+  --color-fg-inactive: var(--flat-faint);
+  --color-fg-brand: var(--flat-acc);
+  --color-fg-brand-strong: var(--flat-acc-strong);
+  --color-fg-danger: var(--flat-bad);
+  --color-fg-success: var(--flat-ok);
+  --color-fg-warning: var(--flat-warn);
+
+  --color-border-muted: var(--flat-line);
+  --color-border-light: var(--flat-line);
+  --color-border-base: var(--flat-line2);
+  --color-border-brand: var(--flat-acc);
+  --color-border-focus: var(--flat-acc);
+
+  /* legacy RGB triplets still used by older components */
+  --color-background: 255 255 255;
+  --color-background-alt: 255 255 255;
+  --color-primary-100: 232 240 251;
+  --color-primary-300: 140 180 230;
+  --color-primary-600: 42 120 214;
+  --color-primary-700: 31 99 184;
+  --color-text-main: 29 29 31;
+  --color-text-muted: 107 107 112;
+  --color-secondary-100: 244 244 246;
+  --color-secondary-300: 216 216 220;
+  --color-danger-600: 196 55 45;
+  --color-success-600: 47 138 76;
+}
+
+.theme_dark {
+  --flat-fg: #e8e8ea;
+  --flat-mute: #9a9aa0;
+  --flat-faint: #66666c;
+  --flat-line: #2e2e32;
+  --flat-line2: #38383c;
+  --flat-soft: #222225;
+  --flat-bg: #18181a;
+  --flat-acc: #3987e5;
+  --flat-acc-strong: #5a9cec;
+  --flat-acc-soft: #1d2a3b;
+  --flat-bad: #e0574c;
+  --flat-ok: #4caf6e;
+  --flat-warn: #d69e2e;
+
+  --color-background: 24 24 26;
+  --color-background-alt: 24 24 26;
+  --color-primary-100: 29 42 59;
+  --color-primary-600: 57 135 229;
+  --color-primary-700: 90 156 236;
+  --color-text-main: 232 232 234;
+  --color-text-muted: 154 154 160;
+  --color-secondary-100: 34 34 37;
+  --color-secondary-300: 56 56 60;
+}
+
+/* ---------- type ---------- */
+/* Tailwind sizes are rem-based; a 14px root tightens text, padding and control heights together. */
+html {
+  font-size: 14px;
+}
+:root:root body {
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--flat-fg);
+  background: var(--flat-bg);
+}
+
+/* ---------- chrome: header and bottom navigation are just hairlines ---------- */
+:root:root popup-header > header,
+:root:root popup-header .tw-bg-bg-nav {
+  background: var(--flat-bg) !important;
+  color: var(--flat-fg) !important;
+  border-bottom: 1px solid var(--flat-line2) !important;
+  box-shadow: none !important;
+  min-height: 44px !important;
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+}
+:root:root popup-header [class*="fill-fg-nav"] path,
+:root:root popup-header .tw-text-fg-nav {
+  color: var(--flat-fg) !important;
+}
+:root:root popup-header h1 {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.1px;
+}
+:root:root popup-page > div,
+:root:root popup-page main,
+:root:root popup-page [data-above-scroll-area] {
+  background: var(--flat-bg) !important;
+}
+:root:root popup-tab-navigation nav,
+:root:root popup-footer footer,
+:root:root popup-footer > div {
+  background: var(--flat-bg) !important;
+  border-top: 1px solid var(--flat-line2) !important;
+  box-shadow: none !important;
+}
+
+/* ---------- sections: a small muted label over a flat list ---------- */
+:root:root bit-section {
+  margin-bottom: 14px !important;
+}
+:root:root bit-section-header {
+  padding: 0 2px 2px !important;
+}
+:root:root bit-section-header h2,
+:root:root bit-section-header h3,
+:root:root bit-section-header [bitTypography] {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: var(--flat-mute) !important;
+  letter-spacing: 0.1px;
+}
+
+/* ---------- items: rows divided by hairlines, not bordered cards ---------- */
+:root:root bit-item-group {
+  display: block;
+  border-top: 1px solid var(--flat-line) !important;
+  gap: 0 !important;
+}
+:root:root bit-item {
+  border: 0 !important;
+  border-bottom: 1px solid var(--flat-line) !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  min-height: 0 !important;
+}
+:root:root bit-item:hover,
+:root:root bit-item:focus-within {
+  background: var(--flat-soft) !important;
+}
+:root:root bit-item [data-item-main-content] > button,
+:root:root bit-item [data-item-main-content] > a,
+:root:root bit-item bit-item-action > button,
+:root:root bit-item bit-item-action > a {
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+}
+:root:root bit-item-content [slot="secondary"],
+:root:root bit-item-content .tw-text-muted,
+:root:root bit-item-content .tw-text-fg-body-subtle {
+  font-size: 12px !important;
+  color: var(--flat-mute) !important;
+}
+
+/* ---------- cards: flattened into the page ---------- */
+:root:root bit-card,
+:root:root [bitCard],
+:root:root .tw-rounded-xl.tw-border-border-base,
+:root:root bit-card-segmented {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* ---------- controls ---------- */
+:root:root button[bitButton],
+:root:root a[bitButton] {
+  border-radius: 6px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+:root:root button[bitIconButton],
+:root:root a[bitIconButton] {
+  border-radius: 6px !important;
+}
+:root:root bit-form-field input,
+:root:root bit-form-field textarea,
+:root:root bit-form-field select,
+:root:root bit-form-field .tw-rounded-lg,
+:root:root bit-form-field [bitfieldcontainer],
+:root:root bit-search form {
+  border-radius: 6px !important;
+}
+:root:root bit-search form {
+  border-color: var(--flat-line2) !important;
+  background: var(--flat-bg) !important;
+  min-height: 32px !important;
+}
+:root:root bit-callout,
+:root:root bit-banner > div {
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+/* avatars / favicons a touch smaller so rows stay dense */
+:root:root bit-item app-vault-icon,
+:root:root bit-item [slot="start"] img {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+/* ---------- second pass: sizes the 14px root made too small or left too big ---------- */
+/* text-xs would be 10.5px on a 14px root; keep small print readable */
+:root:root .tw-text-xs,
+:root:root .\!tw-text-xs {
+  font-size: 11.5px !important;
+  line-height: 1.4 !important;
+}
+/* list rows: 14px title over a 12px muted line, in a 44px row */
+:root:root bit-item [bittypography="body2"] {
+  font-size: 14px !important;
+  line-height: 1.35 !important;
+}
+:root:root bit-item [bittypography="helper"] {
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+  color: var(--flat-mute) !important;
+}
+:root:root bit-section > section {
+  margin-bottom: 12px !important;
+}
+:root:root bit-section h3.tw-text-xs {
+  margin: 6px 0 2px !important;
+  padding-left: 2px !important;
+}
+
+/* header: actions are small toolbar buttons, not hero buttons */
+:root:root popup-header button[bitButton] {
+  padding: 3px 10px !important;
+  font-size: 13px !important;
+  line-height: 20px !important;
+}
+:root:root popup-header app-current-account button,
+:root:root popup-header bit-avatar {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+}
+
+/* read-only item view: label/value rows like a two-line table, divided by hairlines */
+:root:root read-only-cipher-card bit-card {
+  border-top: 1px solid var(--flat-line) !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+:root:root read-only-cipher-card bit-form-field,
+:root:root bit-form-field:has(input[readonly], textarea[readonly]) {
+  margin: 0 !important;
+  padding: 6px 0 5px !important;
+  border-bottom: 1px solid var(--flat-line) !important;
+}
+:root:root read-only-cipher-card bit-form-field label,
+:root:root bit-form-field:has(input[readonly], textarea[readonly]) label {
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--flat-mute) !important;
+  line-height: 16px !important;
+}
+:root:root read-only-cipher-card [bitfieldcontainer],
+:root:root bit-form-field:has(input[readonly], textarea[readonly]) [bitfieldcontainer] {
+  min-height: 24px !important;
+  border: 0 !important;
+}
+:root:root read-only-cipher-card [bitfieldcontainer] > div,
+:root:root bit-form-field:has(input[readonly], textarea[readonly]) [bitfieldcontainer] > div {
+  padding-left: 0 !important;
+}
+
+/* editable forms: tighter vertical rhythm */
+:root:root bit-form-field {
+  margin-bottom: 10px !important;
+}
+:root:root bit-form-field label {
+  font-size: 12.5px !important;
+  margin-bottom: 2px;
+}
+:root:root bit-form-field [bitfieldcontainer] {
+  min-height: 32px !important;
+}
+
+/* flattened cards keep only a little vertical breathing room */
+:root:root bit-card,
+:root:root [bitCard] {
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+}
+:root:root bit-card .tw-mb-4 {
+  margin-bottom: 10px !important;
+}
+
+/* segmented toggles (generator type): accent pill, small radius */
+:root:root bit-toggle-group {
+  border-radius: 8px !important;
+  padding: 2px !important;
+  border-color: var(--flat-line2) !important;
+}
+:root:root bit-toggle label {
+  border-radius: 6px !important;
+  padding-top: 3px !important;
+  padding-bottom: 3px !important;
+  font-size: 13px !important;
+}
+:root:root bit-toggle input:checked + label {
+  background: var(--flat-acc) !important;
+  color: #fff !important;
+}
+
+/* checkboxes and radios in the accent colour */
+:root:root input[type="checkbox"]:checked,
+:root:root input[type="radio"]:checked {
+  background-color: var(--flat-acc) !important;
+  border-color: var(--flat-acc) !important;
+}
+
+/* account avatar in the header */
+:root:root popup-header bit-avatar {
+  width: 28px !important;
+  height: 28px !important;
+}
+:root:root popup-header app-current-account > div {
+  margin-top: 0 !important;
+}
+
+/* third pass */
+:root:root bit-card,
+:root:root [bitCard] {
+  font-size: 14px !important;
+}
+:root:root bit-form-field label,
+:root:root bit-form-field bit-label,
+:root:root bit-form-control bit-label {
+  font-size: 12.5px !important;
+  line-height: 18px !important;
+}
+:root:root bit-form-field:has(input[readonly], textarea[readonly]) bit-label {
+  font-size: 12px !important;
+}
+:root:root bit-hint,
+:root:root bit-form-field bit-hint {
+  font-size: 11.5px !important;
+  color: var(--flat-mute) !important;
+}
+
+/* callouts / nudges: a quiet tinted note, not a hero banner */
+:root:root bit-callout > div,
+:root:root bit-callout aside {
+  padding: 8px 12px !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+  line-height: 1.45 !important;
+}
+:root:root bit-callout header,
+:root:root bit-callout [bitTypography="h5"],
+:root:root bit-callout h3 {
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  margin-bottom: 2px !important;
+}
+:root:root bit-callout ul {
+  margin: 0 !important;
+  padding-left: 18px !important;
+}

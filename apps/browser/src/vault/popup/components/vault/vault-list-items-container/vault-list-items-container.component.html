@@ -93,7 +93,7 @@
     }
 
     <bit-item-group>
-      <cdk-virtual-scroll-viewport [itemSize]="itemHeight$ | async" bitScrollLayout>
+      <cdk-virtual-scroll-viewport [itemSize]="itemHeight" bitScrollLayout>
         <bit-item *cdkVirtualFor="let cipher of group.ciphers" class="tw-group/vault-item">
           <button
             bit-item-content

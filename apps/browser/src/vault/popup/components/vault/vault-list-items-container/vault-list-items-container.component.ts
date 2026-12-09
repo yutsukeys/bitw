@@ -16,7 +16,7 @@ import {
 } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { Router } from "@angular/router";
-import { firstValueFrom, map } from "rxjs";
+import { firstValueFrom } from "rxjs";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
@@ -32,7 +32,6 @@ import {
 } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import {
   ButtonModule,
-  CompactModeService,
   DisclosureComponent,
   DisclosureTriggerForDirective,
   DialogService,
@@ -85,7 +84,6 @@ import { ItemMoreOptionsComponent } from "../item-more-options/item-more-options
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VaultListItemsContainerComponent {
-  private compactModeService = inject(CompactModeService);
   private vaultPopupSectionService = inject(VaultPopupSectionService);
   protected CipherViewLikeUtils = CipherViewLikeUtils;
 
@@ -114,20 +112,17 @@ export class VaultListItemsContainerComponent {
   /**
    * The class used to set the height of a bit item's inner content.
    */
-  protected readonly itemHeightClass = `tw-h-[52px]`;
+  protected readonly itemHeightClass = `tw-h-[44px]`;
 
   /**
    * The height of a bit item in pixels. Includes any margin, padding, or border. Used by the virtual scroll
    * to estimate how many items can be displayed at once and how large the virtual container should be.
    * Needs to be updated if the item height or spacing changes.
    *
-   * Default: 52px + 2px border + 6px bottom margin = 60px
-   *
-   * Compact mode: 52px + 1px border = 53px
+   * The flat popup theme (popup/scss/flat-theme.css) draws every row the same way in both modes:
+   * 44px + 1px bottom divider, no margin = 45px.
    */
-  protected readonly itemHeight$ = this.compactModeService.enabled$.pipe(
-    map((enabled) => (enabled ? 53 : 60)),
-  );
+  protected readonly itemHeight = 45;
 
   /**
    * Timeout used to add a small delay when selecting a cipher to allow for double click to launch
