@@ -453,3 +453,19 @@
     transition: none;
   }
 }
+
+/* ---------- item view: Autofill is a compact action on the name row, not a full-width bar ---------- */
+:root:root .fv-autofill {
+  flex: none;
+  gap: 6px;
+  height: 28px;
+  min-height: 0;
+  margin-left: 8px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+:root:root .fv-autofill .bwi {
+  font-size: 13px;
+}

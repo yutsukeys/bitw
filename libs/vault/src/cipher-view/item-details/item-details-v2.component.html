@@ -17,6 +17,8 @@
       >
         {{ cipher().name }}
       </h2>
+      <!-- Optional compact action on the name row, e.g. the browser's Autofill button. -->
+      <ng-content select="[slot=header-end]"></ng-content>
       @if (badgeComponent) {
         <ng-container
           *ngComponentOutlet="

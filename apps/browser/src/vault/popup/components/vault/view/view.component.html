@@ -13,15 +13,18 @@
   @if (cipher) {
     <app-cipher-view [cipher]="cipher" [hideFolder]="true">
       @if (showAutofillButton()) {
+        <!-- A compact action on the name row: the page is about the item, not this one button. -->
         <button
           type="button"
-          class="tw-mt-4"
-          slot="button"
+          id="view_button_autofill"
+          class="fv-autofill"
+          slot="header-end"
           bitButton
           buttonType="primary"
-          block
+          size="small"
           (click)="doAutofill()"
         >
+          <i class="bwi bwi-check-circle" aria-hidden="true"></i>
           {{ "autofillVerb" | i18n }}
         </button>
       }
