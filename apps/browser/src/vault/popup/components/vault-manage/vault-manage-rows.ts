@@ -197,6 +197,26 @@ export function sortRows(
 }
 
 /**
+ * Date formatters by locale and shape. Building an `Intl.DateTimeFormat` costs far more than using
+ * one, and the table asks for a label per row on every render, so each shape is built once.
+ */
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function dateFormatter(
+  locale: string,
+  shape: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const key = `${locale}|${shape}`;
+  let formatter = dateFormatters.get(key);
+  if (formatter == null) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    dateFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+/**
  * Short "modified" label: a time for today, "Yesterday", the weekday within a week, then a short
  * date (with the year only when it differs from the current one).
  */
@@ -213,18 +233,32 @@ export function formatModified(
   const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
 
   if (days === 0) {
-    return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(date);
+    return dateFormatter(locale, "time", { hour: "numeric", minute: "2-digit" }).format(date);
   }
   if (days === 1) {
     return yesterday;
   }
   if (days > 1 && days < 7) {
-    return new Intl.DateTimeFormat(locale, { weekday: "short" }).format(date);
+    return dateFormatter(locale, "weekday", { weekday: "short" }).format(date);
   }
-  const sameYear = date.getFullYear() === now.getFullYear();
-  return new Intl.DateTimeFormat(locale, {
-    month: "short",
+  return date.getFullYear() === now.getFullYear()
+    ? dateFormatter(locale, "day", { month: "short", day: "numeric" }).format(date)
+    : dateFormatter(locale, "day-year", { month: "short", day: "numeric", year: "numeric" }).format(
+        date,
+      );
+}
+
+/** The full date and time, as `Date.toLocaleString(locale)` writes it. */
+export function formatFullDate(date: Date | null, locale: string): string {
+  if (date == null) {
+    return "";
+  }
+  return dateFormatter(locale, "full", {
+    year: "numeric",
+    month: "numeric",
     day: "numeric",
-    ...(sameYear ? {} : { year: "numeric" }),
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
   }).format(date);
 }

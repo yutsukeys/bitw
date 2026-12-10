@@ -1,3 +1,4 @@
+import { ScrollingModule } from "@angular/cdk/scrolling";
 import { CommonModule, Location } from "@angular/common";
 import {
   afterNextRender,
@@ -27,7 +28,12 @@ import { CipherType } from "@bitwarden/common/vault/enums";
 import { RestrictedItemTypesService } from "@bitwarden/common/vault/services/restricted-item-types.service";
 import { CIPHER_MENU_ITEMS } from "@bitwarden/common/vault/types/cipher-menu-items";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
-import { DialogService, MenuModule, SkeletonComponent } from "@bitwarden/components";
+import {
+  DialogService,
+  MenuModule,
+  ScrollLayoutDirective,
+  SkeletonComponent,
+} from "@bitwarden/components";
 import { DecryptionFailureDialogComponent, PasswordRepromptService } from "@bitwarden/vault";
 
 import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page.component";
@@ -40,6 +46,7 @@ import {
   buildRows,
   countBy,
   filterRows,
+  formatFullDate,
   formatModified,
   MANAGE_TYPES,
   ManageRow,
@@ -56,6 +63,9 @@ import { VaultManageStateService } from "./vault-manage-state.service";
 /** Query param value for "items in no folder". */
 const NO_FOLDER_PARAM = "none";
 
+/** Height of one table row in pixels; keep in step with `.vm-table td` in flat-manage.css. */
+const MANAGE_ROW_HEIGHT = 38;
+
 /** Input types that are controls, not text entry: shortcuts still apply while they have focus. */
 const NON_TEXT_INPUTS = ["checkbox", "radio", "button", "submit", "reset"];
 
@@ -69,7 +79,15 @@ const NON_TEXT_INPUTS = ["checkbox", "radio", "button", "submit", "reset"];
 @Component({
   selector: "app-vault-manage",
   templateUrl: "vault-manage.component.html",
-  imports: [CommonModule, JslibModule, MenuModule, PopupPageComponent, SkeletonComponent],
+  imports: [
+    CommonModule,
+    JslibModule,
+    MenuModule,
+    PopupPageComponent,
+    ScrollingModule,
+    ScrollLayoutDirective,
+    SkeletonComponent,
+  ],
   providers: [VaultManageBulkService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -99,6 +117,11 @@ export class VaultManageComponent {
 
   protected readonly selection = new VaultManageSelection();
   protected readonly skeletonRows = [0, 1, 2, 3, 4, 5, 6, 7];
+  /**
+   * The height of a table row in pixels (flat-manage.css `.vm-table td`). Only the rows near the
+   * viewport are in the DOM (virtual scroll), so every row must be exactly this tall.
+   */
+  protected readonly rowHeight = MANAGE_ROW_HEIGHT;
   protected readonly SortKey = ManageSortKey;
   protected readonly CipherType = CipherType;
 
@@ -328,15 +351,7 @@ export class VaultManageComponent {
       }
       const top = this.scroll.restoreTo;
       this.scroll.restoreTo = null;
-      afterNextRender(
-        () => {
-          if (this.scroll.el) {
-            this.scroll.el.scrollTop = top;
-            this.scroll.top = top;
-          }
-        },
-        { injector: this.injector },
-      );
+      afterNextRender(() => this.restoreScroll(top), { injector: this.injector });
     });
 
     const onScroll = () => (this.scroll.top = this.scroll.el?.scrollTop ?? 0);
@@ -369,12 +384,32 @@ export class VaultManageComponent {
     });
   }
 
+  /**
+   * Scrolls back to `top`. The virtual list sets its full height a moment after the rows arrive,
+   * and until then the browser clamps the offset, so this retries over a few frames.
+   */
+  private restoreScroll(top: number, attempts = 12): void {
+    const el = this.scroll.el;
+    if (el == null) {
+      return;
+    }
+    el.scrollTop = top;
+    this.scroll.top = el.scrollTop;
+    if (attempts > 0 && Math.abs(el.scrollTop - top) > 1) {
+      requestAnimationFrame(() => this.restoreScroll(top, attempts - 1));
+    }
+  }
+
   protected dateLabel(row: ManageRow): string {
     return formatModified(rowDate(row), this.now, this.locale, this.yesterday);
   }
 
   protected dateTitle(row: ManageRow): string {
-    return rowDate(row)?.toLocaleString(this.locale) ?? "";
+    return formatFullDate(rowDate(row), this.locale);
+  }
+
+  protected trackRow(_index: number, row: ManageRow): string {
+    return row.id;
   }
 
   protected setQuery(value: string): void {

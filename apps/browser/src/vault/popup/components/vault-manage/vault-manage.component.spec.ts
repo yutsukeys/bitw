@@ -1,3 +1,4 @@
+import { ScrollingModule } from "@angular/cdk/scrolling";
 import { CommonModule, Location } from "@angular/common";
 import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
@@ -14,7 +15,12 @@ import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { FolderView } from "@bitwarden/common/vault/models/view/folder.view";
 import { RestrictedItemTypesService } from "@bitwarden/common/vault/services/restricted-item-types.service";
-import { DialogService, MenuModule, SkeletonComponent } from "@bitwarden/components";
+import {
+  DialogService,
+  MenuModule,
+  ScrollLayoutDirective,
+  SkeletonComponent,
+} from "@bitwarden/components";
 import { I18nPipe } from "@bitwarden/ui-common";
 import { PasswordRepromptService } from "@bitwarden/vault";
 
@@ -122,6 +128,8 @@ describe("VaultManageComponent", () => {
             I18nPipe,
             MenuModule,
             PopupPageComponent,
+            ScrollingModule,
+            ScrollLayoutDirective,
             SkeletonComponent,
             StubVaultIconComponent,
           ],
@@ -131,8 +139,8 @@ describe("VaultManageComponent", () => {
       .compileComponents();
 
     fixture = TestBed.createComponent(VaultManageComponent);
-    fixture.detectChanges();
-    await fixture.whenStable();
+    // The rows are a virtual list: it renders them a tick after the data arrives.
+    await settle();
   });
 
   afterEach(() => {
@@ -183,6 +191,32 @@ describe("VaultManageComponent", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     fixture.detectChanges();
     expect(el().querySelectorAll("tr.vm-sel")).toHaveLength(0);
+  });
+
+  it("keeps only the rows near the viewport in the DOM, and still selects every item", async () => {
+    active$.next(
+      Array.from({ length: 600 }, (_, i) =>
+        cipher(`id-${i}`, `Item ${String(i).padStart(4, "0")}`),
+      ),
+    );
+    await settle();
+
+    // A virtual list: 600 items, a few dozen rows.
+    const rendered = el().querySelectorAll("tbody tr.vm-row").length;
+    expect(rendered).toBeGreaterThan(0);
+    expect(rendered).toBeLessThan(80);
+    expect(rowNames()[0]).toBe("Item 0000");
+    expect(el().querySelector("#vault-manage_button_show-items")?.textContent).toContain("600");
+
+    // Selection is by id, so "select all" covers the rows that are not rendered too.
+    click(el().querySelector("th.vm-check")!);
+    fixture.detectChanges();
+    expect(el().querySelector(".vm-selcount")?.textContent).toContain("filtersSelected:600");
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete" }));
+    await settle();
+    expect(bulk.moveToTrash).toHaveBeenCalledTimes(1);
+    expect(bulk.moveToTrash.mock.calls[0][0]).toHaveLength(600);
   });
 
   it("Escape that a menu or dialog consumed keeps the selection", () => {

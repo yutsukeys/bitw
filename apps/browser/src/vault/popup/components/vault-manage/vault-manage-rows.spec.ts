@@ -9,6 +9,7 @@ import {
   buildRows,
   countBy,
   filterRows,
+  formatFullDate,
   formatModified,
   ManageRow,
   ManageSortDir,
@@ -166,5 +167,31 @@ describe("vault manage rows", () => {
     expect(fmt(new Date(2026, 11, 5, 12, 0))).toBe("Sat");
     expect(fmt(new Date(2026, 5, 1))).toBe("Jun 1");
     expect(fmt(new Date(2025, 5, 1))).toBe("Jun 1, 2025");
+  });
+
+  it("formats the full date like Date.toLocaleString", () => {
+    const date = new Date(2026, 11, 9, 17, 55, 25);
+    expect(formatFullDate(date, "en-US")).toBe(date.toLocaleString("en-US"));
+    expect(formatFullDate(date, "de-DE")).toBe(date.toLocaleString("de-DE"));
+    expect(formatFullDate(null, "en-US")).toBe("");
+  });
+
+  it("builds each date formatter once, however many rows ask for a label", () => {
+    const now = new Date(2026, 11, 9, 15, 0);
+    // A locale no other test uses, so nothing is cached for it yet.
+    const locale = "fr-CA";
+    const constructed = jest.spyOn(Intl, "DateTimeFormat");
+
+    for (let i = 0; i < 500; i++) {
+      formatModified(new Date(2026, 11, 9, 9, i % 60), now, locale, "Hier");
+      formatModified(new Date(2026, 11, 5, 12, 0), now, locale, "Hier");
+      formatModified(new Date(2026, 5, 1 + (i % 20)), now, locale, "Hier");
+      formatModified(new Date(2025, 5, 1), now, locale, "Hier");
+      formatFullDate(new Date(2026, 5, 1, 8, i % 60), locale);
+    }
+
+    // time, weekday, day, day with year, full: five shapes, five formatters
+    expect(constructed).toHaveBeenCalledTimes(5);
+    constructed.mockRestore();
   });
 });

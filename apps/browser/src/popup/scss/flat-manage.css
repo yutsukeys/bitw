@@ -382,10 +382,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.vm-table th {
+/*
+ * The column heads are their own table, sticky under the toolbar; the rows below are a virtual
+ * list (only the rows near the viewport are in the DOM). Both tables share the same <colgroup>.
+ */
+.vm-thead {
   position: sticky;
   top: var(--vm-bar-h);
   z-index: 1;
+  background: var(--flat-bg);
+}
+.vm-table th {
   height: 30px;
   background: var(--flat-bg);
   border-bottom: 1px solid var(--flat-line2);
@@ -393,10 +400,15 @@
   font-size: 12px;
   font-weight: 500;
 }
+/* Every row is exactly 38px tall: the virtual list (rowHeight in the component) relies on it. */
 .vm-table td {
+  box-sizing: border-box;
   height: 38px;
   border-bottom: 1px solid var(--flat-line);
   transition: background-color 120ms ease-out;
+}
+.vm-viewport {
+  display: block;
 }
 .vm-table .vm-check {
   padding: 0 0 0 10px;
@@ -738,6 +750,6 @@ html.body-full .toast-container.toast-top-full-width .ngx-toastr {
 }
 
 /* an empty list shows its empty state, not column heads over nothing */
-.vm-table thead.vm-hidden {
+.vm-thead.vm-hidden {
   display: none;
 }

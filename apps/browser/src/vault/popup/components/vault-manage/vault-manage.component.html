@@ -206,7 +206,11 @@
       </div>
     </div>
 
-    <table class="vm-table" [attr.aria-busy]="loading()">
+    <!--
+      Column widths, shared by the head table and the body table so their columns line up
+      (both are fixed-layout and full width).
+    -->
+    <ng-template #cols>
       <colgroup>
         <col class="vm-c-check" />
         <col class="vm-c-name" />
@@ -215,7 +219,12 @@
         <col class="vm-c-type" />
         <col class="vm-c-mod" />
       </colgroup>
-      <thead [class.vm-hidden]="!loading() && rows().length === 0">
+    </ng-template>
+
+    <!-- The column heads are their own sticky table: the rows below are a virtual list. -->
+    <table class="vm-table vm-thead" [class.vm-hidden]="!loading() && rows().length === 0">
+      <ng-container [ngTemplateOutlet]="cols"></ng-container>
+      <thead>
         <tr>
           <th class="vm-check" (click)="toggleAll()">
             <input
@@ -283,8 +292,12 @@
           </th>
         </tr>
       </thead>
-      <tbody>
-        @if (loading()) {
+    </table>
+
+    @if (loading()) {
+      <table class="vm-table" aria-busy="true">
+        <ng-container [ngTemplateOutlet]="cols"></ng-container>
+        <tbody>
           @for (i of skeletonRows; track i) {
             <!-- bit-skeleton takes the popup's skeleton styling (flat-loading.css): one shared sweep. -->
             <tr class="vm-skel" aria-hidden="true">
@@ -303,9 +316,26 @@
               <td class="vm-num"><bit-skeleton class="vm-sk vm-sk-44"></bit-skeleton></td>
             </tr>
           }
-        } @else {
-          @for (row of rows(); track row.id) {
+        </tbody>
+      </table>
+    } @else {
+      <!--
+        Virtual list: only the rows near the viewport exist in the DOM, so a vault with thousands
+        of items renders, filters, sorts and selects as fast as one with twenty. Every row is
+        exactly `rowHeight` tall. The page (popup-page) is the scroll container.
+      -->
+      <cdk-virtual-scroll-viewport
+        bitScrollLayout
+        class="vm-viewport"
+        [itemSize]="rowHeight"
+        [minBufferPx]="rowHeight * 12"
+        [maxBufferPx]="rowHeight * 24"
+      >
+        <table class="vm-table" [attr.aria-rowcount]="rows().length">
+          <ng-container [ngTemplateOutlet]="cols"></ng-container>
+          <tbody>
             <tr
+              *cdkVirtualFor="let row of rows(); trackBy: trackRow"
               class="vm-row"
               [class.vm-sel]="selection.has(row.id)"
               [attr.aria-selected]="selection.has(row.id)"
@@ -363,10 +393,10 @@
               <td class="vm-hide-s vm-type">{{ row.typeLabelKey | i18n }}</td>
               <td class="vm-num vm-mod" [title]="dateTitle(row)">{{ dateLabel(row) }}</td>
             </tr>
-          }
-        }
-      </tbody>
-    </table>
+          </tbody>
+        </table>
+      </cdk-virtual-scroll-viewport>
+    }
 
     @if (!loading() && rows().length === 0) {
       <div class="vm-empty">
