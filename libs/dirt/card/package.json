@@ -1,5 +1,6 @@
 {
   "name": "@bitwarden/dirt-card",
+  "sideEffects": false,
   "version": "0.0.0",
   "description": "Angular card component",
   "keywords": [

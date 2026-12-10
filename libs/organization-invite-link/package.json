@@ -1,5 +1,6 @@
 {
   "name": "@bitwarden/organization-invite-link",
+  "sideEffects": false,
   "version": "0.0.1",
   "description": "Organization invite link feature library",
   "private": true,

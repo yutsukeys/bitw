@@ -1,5 +1,6 @@
 {
   "name": "@bitwarden/ui-common",
+  "sideEffects": false,
   "version": "0.0.0",
   "description": "Low-level utilities for Angular applications",
   "keywords": [

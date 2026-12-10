@@ -1,5 +1,6 @@
 {
   "name": "@bitwarden/tools-share",
+  "sideEffects": false,
   "version": "0.0.1",
   "description": "Components developed by the Tools Team for sharing ciphers via Send",
   "private": true,

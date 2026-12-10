@@ -1,5 +1,6 @@
 {
   "name": "@bitwarden/vault-export-core",
+  "sideEffects": false,
   "version": "0.0.0",
   "description": "Home for all Bitwarden vault exporters.",
   "keywords": [

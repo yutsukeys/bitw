@@ -1,5 +1,6 @@
 {
   "name": "@bitwarden/billing",
+  "sideEffects": false,
   "version": "0.0.0",
   "description": "Common code used across Bitwarden JavaScript projects.",
   "keywords": [

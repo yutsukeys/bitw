@@ -1,5 +1,6 @@
 {
   "name": "@bitwarden/generator-history",
+  "sideEffects": false,
   "version": "0.0.0",
   "description": "Bitwarden credential generator history service",
   "keywords": [

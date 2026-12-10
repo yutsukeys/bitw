@@ -1,5 +1,6 @@
 {
   "name": "@bitwarden/send-ui",
+  "sideEffects": false,
   "version": "0.0.0",
   "description": "Angular components for Bitwarden Send",
   "keywords": [

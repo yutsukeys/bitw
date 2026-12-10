@@ -1,5 +1,6 @@
 {
   "name": "@bitwarden/pricing",
+  "sideEffects": false,
   "version": "0.0.0",
   "description": "Components and services that facilitate the retrieval and display of Bitwarden's pricing.",
   "keywords": [

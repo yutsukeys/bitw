@@ -1,5 +1,6 @@
 {
   "name": "@bitwarden/auto-confirm",
+  "sideEffects": false,
   "version": "0.0.1",
   "description": "auto confirm",
   "private": true,

@@ -1,5 +1,6 @@
 {
   "name": "@bitwarden/generator-core",
+  "sideEffects": false,
   "version": "0.0.0",
   "description": "Common Bitwarden credential generation logic",
   "keywords": [
