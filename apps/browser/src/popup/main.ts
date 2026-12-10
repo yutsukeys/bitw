@@ -12,7 +12,11 @@ styleShell();
 
 window.addEventListener(
   "load",
-  () => void import(/* webpackChunkName: "popup/app" */ "./bootstrap"),
+  () => {
+    // The SDK's WebAssembly compiles while the app's script is parsed.
+    void import(/* webpackChunkName: "popup/sdk-preload" */ "../platform/popup/shell/sdk-preload");
+    void import(/* webpackChunkName: "popup/app" */ "./bootstrap");
+  },
   {
     once: true,
   },
