@@ -5,6 +5,7 @@ import {
   debounceTime,
   distinctUntilChanged,
   filter,
+  firstValueFrom,
   map,
   merge,
   MonoTypeOperatorFunction,
@@ -24,6 +25,7 @@ import { OrganizationService } from "@bitwarden/common/admin-console/abstraction
 import { Organization } from "@bitwarden/common/admin-console/models/domain/organization";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
+import { DomainSettingsService } from "@bitwarden/common/autofill/services/domain-settings.service";
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { SyncService } from "@bitwarden/common/platform/sync";
@@ -41,6 +43,13 @@ import {
 } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { RestrictedCipherPolicy } from "@bitwarden/common/vault/utils/restricted-cipher-policy";
 
+import {
+  CipherUrlRank,
+  headingDomainForUrl,
+  OtherSitesHeadingKey,
+  otherSitesHeadingKey,
+  rankCipherDetailForUrl,
+} from "../../../autofill/utils/cipher-url-rank";
 import { runInsideAngular } from "../../../platform/browser/run-inside-angular.operator";
 import { PopupViewCacheService } from "../../../platform/popup/view-cache/popup-view-cache.service";
 import { waitUntil } from "../../util";
@@ -58,6 +67,7 @@ import { VaultPopupListTableFiltersService } from "./vault-popup-list-table-filt
 })
 export class VaultPopupItemsService {
   private readonly revealedCipherService = inject(RevealedCipherService);
+  private readonly domainSettingsService = inject(DomainSettingsService);
 
   /** The legacy (VFO1 off) search text. It lives in the popup view cache, never on disk. */
   private cachedSearchText = inject(PopupViewCacheService).signal<string>({
@@ -241,34 +251,130 @@ export class VaultPopupItemsService {
   );
 
   /**
-   * List of ciphers that can be used for autofill on the current tab. Includes cards and/or identities
-   * if enabled in the vault settings. Ciphers are sorted by type, then by last used date, then by name.
-   *
-   * See {@link refreshCurrentTab} to trigger re-evaluation of the current tab.
+   * The ciphers that match the current tab, split by how closely each one belongs to the page
+   * (see {@link CipherUrlRank}): `suggestions` holds ranks 1-3 (this site, a parent domain, an
+   * equivalent domain) and `otherSites` rank 4 (another subdomain or port of the same domain).
    */
-  autoFillCiphers$: Observable<PopupCipherViewLike[]> = combineLatest([
+  private _autofillCiphersByRank$: Observable<{
+    suggestions: PopupCipherViewLike[];
+    otherSites: PopupCipherViewLike[];
+    /** Cipher id → the saved host that put it under "Other … sites". */
+    otherSiteHosts: ReadonlyMap<PopupCipherViewLike["id"], string>;
+    domain: string | undefined;
+    /** "Other example.com sites", or "Other ports on 127.0.0.1" on an IP address or localhost. */
+    headingKey: OtherSitesHeadingKey;
+  }> = combineLatest([
     this._filteredCipherList$,
     this._otherAutoFillTypes$,
     this.vaultPopupAutofillService.currentAutofillTab$,
   ]).pipe(
-    switchMap(([ciphers, otherTypes, tab]) => {
+    switchMap(async ([ciphers, otherTypes, tab]) => {
       if (!tab || !tab.url) {
-        return of([]);
+        const headingKey: OtherSitesHeadingKey = "otherSitesOnDomain";
+        return {
+          suggestions: [],
+          otherSites: [],
+          otherSiteHosts: new Map<PopupCipherViewLike["id"], string>(),
+          domain: undefined,
+          headingKey,
+        };
       }
-      return this.cipherService.filterCiphersForUrl(ciphers, tab.url, otherTypes);
+      const url = tab.url;
+      const [matches, equivalentDomains, defaultMatch] = await Promise.all([
+        this.cipherService.filterCiphersForUrl(ciphers, url, otherTypes),
+        firstValueFrom(this.domainSettingsService.getUrlEquivalentDomains(url)),
+        firstValueFrom(this.domainSettingsService.resolvedDefaultUriMatchStrategy$),
+      ]);
+      const details = new Map(
+        matches.map((cipher) => [
+          cipher,
+          rankCipherDetailForUrl(cipher, url, { equivalentDomains, defaultMatch }),
+        ]),
+      );
+      const rankOf = (cipher: PopupCipherViewLike) => details.get(cipher)?.rank;
+      const sorted = matches.sort((a, b) =>
+        this.sortCiphersForAutofill(a, b, rankOf(a), rankOf(b)),
+      );
+      const otherSites = sorted.filter((c) => rankOf(c) === CipherUrlRank.OtherSubdomain);
+      const otherSiteHosts = new Map<PopupCipherViewLike["id"], string>();
+      for (const cipher of otherSites) {
+        const host = details.get(cipher)?.host;
+        if (cipher.id && host) {
+          otherSiteHosts.set(cipher.id, host);
+        }
+      }
+      return {
+        suggestions: sorted.filter((c) => rankOf(c) !== CipherUrlRank.OtherSubdomain),
+        otherSites,
+        otherSiteHosts,
+        domain: headingDomainForUrl(url),
+        headingKey: otherSitesHeadingKey(url),
+      };
     }),
-    map((ciphers) => ciphers.sort(this.sortCiphersForAutofill.bind(this))),
     shareReplay({ refCount: false, bufferSize: 1 }),
   );
 
   /**
-   * List of favorite ciphers that are not currently suggested for autofill.
-   * Ciphers are sorted by name.
+   * List of ciphers suggested for autofill on the current tab: those saved for this site, a parent
+   * domain or an equivalent domain. Includes cards and/or identities if enabled in the vault
+   * settings. Ciphers are sorted by type, then by how closely they match the page, then by last
+   * used date, then by name. Logins saved for other subdomains are in {@link otherSiteCiphers$}.
+   *
+   * See {@link refreshCurrentTab} to trigger re-evaluation of the current tab.
    */
-  favoriteCiphers$: Observable<PopupCipherViewLike[]> = this.autoFillCiphers$.pipe(
+  autoFillCiphers$: Observable<PopupCipherViewLike[]> = this._autofillCiphersByRank$.pipe(
+    map(({ suggestions }) => suggestions),
+    shareReplay({ refCount: false, bufferSize: 1 }),
+  );
+
+  /**
+   * Logins that match the current tab only through its base domain while being saved for another
+   * subdomain or port (e.g. drop.example.com on vault.example.com). Listed apart from the
+   * suggestions, under "Other example.com sites". Sorted by last used date, then by name.
+   */
+  otherSiteCiphers$: Observable<PopupCipherViewLike[]> = this._autofillCiphersByRank$.pipe(
+    map(({ otherSites }) => otherSites),
+    shareReplay({ refCount: false, bufferSize: 1 }),
+  );
+
+  /**
+   * The saved host of each cipher in {@link otherSiteCiphers$}, by cipher id (e.g.
+   * "drop.example.com"). It is what tells those rows apart, so the popup shows it in their subtitle.
+   */
+  otherSiteHosts$: Observable<ReadonlyMap<PopupCipherViewLike["id"], string>> =
+    this._autofillCiphersByRank$.pipe(
+      map(({ otherSiteHosts }) => otherSiteHosts),
+      shareReplay({ refCount: false, bufferSize: 1 }),
+    );
+
+  /** The current tab's registrable domain, for the "Other example.com sites" heading. */
+  otherSitesDomain$: Observable<string | undefined> = this._autofillCiphersByRank$.pipe(
+    map(({ domain }) => domain),
+    distinctUntilChanged(),
+    shareReplay({ refCount: false, bufferSize: 1 }),
+  );
+
+  /**
+   * The i18n key of that heading: "Other $DOMAIN$ sites", or "Other ports on $HOST$" on an IP
+   * address or localhost, where the logins under it differ from the page only by port.
+   */
+  otherSitesHeadingKey$: Observable<OtherSitesHeadingKey> = this._autofillCiphersByRank$.pipe(
+    map(({ headingKey }) => headingKey),
+    distinctUntilChanged(),
+    shareReplay({ refCount: false, bufferSize: 1 }),
+  );
+
+  /**
+   * List of favorite ciphers that are not currently listed for the current tab (as a suggestion or
+   * as another site of the same domain). Ciphers are sorted by name.
+   */
+  favoriteCiphers$: Observable<PopupCipherViewLike[]> = this._autofillCiphersByRank$.pipe(
     withLatestFrom(this._filteredCipherList$),
-    map(([autoFillCiphers, ciphers]) =>
-      ciphers.filter((cipher) => cipher.favorite && !autoFillCiphers.includes(cipher)),
+    map(([{ suggestions, otherSites }, ciphers]) =>
+      ciphers.filter(
+        (cipher) =>
+          cipher.favorite && !suggestions.includes(cipher) && !otherSites.includes(cipher),
+      ),
     ),
     shareReplay({ refCount: false, bufferSize: 1 }),
   );
@@ -419,10 +525,16 @@ export class VaultPopupItemsService {
 
   /**
    * Sort function for ciphers to be used in the autofill section of the Vault tab.
-   * Sorts by type, then by last used date, and finally by name.
+   * Sorts by type, then by how closely the cipher matches the page (when ranks are given), then by
+   * last used date, and finally by name.
    * @private
    */
-  private sortCiphersForAutofill(a: CipherViewLike, b: CipherViewLike): number {
+  private sortCiphersForAutofill(
+    a: CipherViewLike,
+    b: CipherViewLike,
+    aRank: CipherUrlRank = CipherUrlRank.ThisSite,
+    bRank: CipherUrlRank = CipherUrlRank.ThisSite,
+  ): number {
     const typeOrder = {
       [CipherType.Login]: 1,
       [CipherType.Card]: 2,
@@ -441,7 +553,12 @@ export class VaultPopupItemsService {
       return 1;
     }
 
-    // If types are the same, then sort by last used then name
+    // Within a type, the cipher saved closest to the page first
+    if (aRank !== bRank) {
+      return aRank - bRank;
+    }
+
+    // Then by last used then name
     return this.cipherService.sortCiphersByLastUsedThenName(a, b);
   }
 }

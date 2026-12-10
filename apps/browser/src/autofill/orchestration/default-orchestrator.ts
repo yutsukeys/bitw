@@ -492,7 +492,9 @@ export class DefaultAutofillOrchestrator implements AutofillOrchestrator {
    * Selects the login cipher for a URL. `userCommand` takes the next cipher in the URL's rotation.
    * `policyCommand` and `automatic` prefer a cipher launched within the last
    * {@link LOGIN_LAST_LAUNCHED_WINDOW_MS}, else the last one used for the URL. Only `automatic`
-   * applies the per-item autofill-on-page-load filter.
+   * applies the per-item autofill-on-page-load filter. The {@link FillCipherPolicy} ranks the
+   * ciphers by page (see `utils/cipher-url-rank.ts`): `automatic` draws only from the best rank and
+   * never from a login saved for another subdomain, and the rotation runs best rank first.
    */
   private async selectLogin(
     tabUrl: string,

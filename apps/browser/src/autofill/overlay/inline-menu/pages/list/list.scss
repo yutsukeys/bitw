@@ -55,6 +55,11 @@ button {
     color: themed("mutedTextColor");
   }
 
+  // Next to the search box, in and out of search mode, so the menu keeps its height.
+  &.inline-menu-list-message--search {
+    padding: 0.8rem 1.2rem;
+  }
+
   &.no-items,
   &.save-login {
     font-size: 1.3rem;
@@ -182,11 +187,11 @@ button {
   }
 }
 
-// Keep the list plus its footer inside the iframe's 180px cap (each footer is 4.1rem).
+// Keep the list plus its footer inside the iframe's 222px cap (each footer is 4.1rem).
 .inline-menu-list-container--with-new-item-button,
 .inline-menu-list-container:has(> .inline-menu-list-button-container) {
   .inline-menu-list-actions {
-    max-height: 13.8rem;
+    max-height: 18rem;
   }
 }
 
@@ -194,7 +199,7 @@ button {
   > .inline-menu-list-button-container + .inline-menu-list-button-container
 ) {
   .inline-menu-list-actions {
-    max-height: 9.6rem;
+    max-height: 13.8rem;
   }
 }
 
@@ -223,6 +228,15 @@ button {
     @include themify($themes) {
       border-bottom-color: themed("borderColor");
     }
+  }
+
+  // "Other example.com sites": a plain group label in the flow. The hairline of the row above
+  // separates the groups, so the label carries no border of its own.
+  &--other-sites {
+    position: static;
+    padding: 0.8rem 1.2rem 0.2rem;
+    border-bottom: 0;
+    will-change: auto;
   }
 }
 
@@ -273,6 +287,12 @@ button {
     background-color: transparent;
     border: none;
     cursor: pointer;
+  }
+
+  // focus() scrolls the button into view; this brings the whole row and its focus ring with it,
+  // so a row above the footer is not left half hidden behind it.
+  .inline-menu-list-action {
+    scroll-margin-block: 0.8rem;
   }
 
   .fill-cipher-button {
@@ -487,6 +507,28 @@ button {
         }
       }
     }
+
+    // "username · host": the username is shortened first, since the host tells the rows apart.
+    &.cipher-subtitle--split {
+      display: flex;
+      min-width: 0;
+    }
+  }
+
+  .cipher-subtitle-user {
+    flex: 0 1 auto;
+    min-width: 3ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cipher-subtitle-host {
+    flex: 0 0 auto;
+    max-width: 75%; // a very long host still leaves the start of the username
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre; // keeps the leading space of " · "
   }
 }
 
@@ -650,8 +692,8 @@ button {
 
   .password-generator-heading {
     margin-bottom: 0.2rem;
-    font-size: 1.3rem;
-    font-weight: 500;
+    font-size: 1.4rem;
+    font-weight: 400;
     line-height: 1.3;
   }
 
@@ -685,6 +727,320 @@ button {
   }
 }
 
+// "Search vault" footer: a quiet muted action, so the fill rows stay the focus. A second action
+// ("New login", "Show all items") shares the row as a right-aligned accent text button.
+.inline-menu-list-button-container--split {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+
+  .inline-menu-list-button {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .inline-menu-list-button--secondary {
+    flex: none;
+    width: auto;
+    margin-left: auto;
+  }
+}
+
+.search-vault-button.inline-menu-list-button {
+  @include themify($themes) {
+    color: themed("mutedTextColor");
+  }
+
+  svg path {
+    @include themify($themes) {
+      fill: themed("mutedTextColor") !important;
+    }
+  }
+
+  &:hover {
+    @include themify($themes) {
+      color: themed("textColor");
+      background-color: themed("backgroundOffsetColor");
+    }
+
+    svg path {
+      @include themify($themes) {
+        fill: themed("textColor") !important;
+      }
+    }
+  }
+}
+
+// Search box row: borderless input on the menu surface, a hairline below that turns accent
+// while the box has focus.
+.inline-menu-search {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  height: 3.4rem;
+  padding: 0 0.6rem 0 1.2rem;
+  border-bottom: 0.1rem solid;
+  transition: border-bottom-color 0.12s ease-out;
+
+  @include themify($themes) {
+    border-bottom-color: themed("borderColor");
+  }
+
+  &:focus-within {
+    @include themify($themes) {
+      border-bottom-color: themed("primaryColor");
+    }
+  }
+
+  .inline-menu-search-icon {
+    flex: none;
+    width: 1.4rem;
+    height: 1.4rem;
+
+    path {
+      @include themify($themes) {
+        fill: themed("mutedTextColor") !important;
+      }
+    }
+  }
+}
+
+.inline-menu-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-size: 1.4rem;
+  background: transparent;
+  border: 0;
+  outline: none;
+  appearance: none;
+
+  @include themify($themes) {
+    color: themed("textColor");
+    caret-color: themed("primaryColor");
+  }
+
+  &::placeholder {
+    opacity: 1;
+
+    @include themify($themes) {
+      color: themed("mutedTextColor");
+    }
+  }
+}
+
+.inline-menu-search-clear {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0.6rem;
+  cursor: pointer;
+  transition: background-color 0.12s ease-out;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &:hover {
+    @include themify($themes) {
+      background-color: themed("backgroundOffsetColor");
+    }
+  }
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 0.2rem solid;
+    outline-offset: -0.2rem;
+
+    @include themify($themes) {
+      outline-color: themed("focusOutlineColor");
+    }
+  }
+
+  svg {
+    width: 1.4rem;
+    height: 1.4rem;
+
+    path {
+      @include themify($themes) {
+        fill: themed("mutedTextColor") !important;
+      }
+    }
+  }
+}
+
+// Search mode keeps the input row plus results (and the empty-state footer) inside the 222px cap.
+.inline-menu-list-container--search {
+  .inline-menu-list-actions {
+    max-height: 18.5rem;
+  }
+
+  &:has(> .inline-menu-list-button-container) .inline-menu-list-actions {
+    max-height: 14.4rem;
+  }
+}
+
+// "Type more to narrow results", after the last result.
+.inline-menu-list-search-hint {
+  list-style: none;
+  padding: 0.8rem 1.2rem;
+  font-size: 1.2rem;
+  line-height: 1.3;
+
+  @include themify($themes) {
+    color: themed("mutedTextColor");
+  }
+}
+
+// "Fill on example.com?" panel for a search result saved for another website.
+.inline-menu-fill-confirm {
+  padding: 1rem 1.2rem 1.2rem;
+}
+
+.inline-menu-fill-confirm-title {
+  font-size: 1.4rem;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.inline-menu-fill-confirm-subtitle {
+  margin-top: 0.2rem;
+  overflow: hidden;
+  font-size: 1.2rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  @include themify($themes) {
+    color: themed("mutedTextColor");
+  }
+}
+
+.inline-menu-fill-confirm-note {
+  margin-top: 0.6rem;
+  font-size: 1.2rem;
+  line-height: 1.4;
+
+  @include themify($themes) {
+    color: themed("mutedTextColor");
+  }
+}
+
+.inline-menu-fill-confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.inline-menu-fill-confirm-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.inline-menu-fill-confirm-button {
+  height: 3rem;
+  min-width: 0;
+  padding: 0 1.2rem;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.3rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: transparent;
+  border: 0.1rem solid transparent;
+  border-radius: 0.6rem;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease-out,
+    border-color 0.12s ease-out;
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 0.2rem solid;
+    outline-offset: 0.2rem;
+
+    @include themify($themes) {
+      outline-color: themed("focusOutlineColor");
+    }
+  }
+
+  &--primary {
+    width: 100%;
+
+    .inline-menu-fill-confirm-row > & {
+      flex: 1 1 auto;
+      width: auto;
+    }
+
+    @include themify($themes) {
+      color: themed("buttonPrimaryTextColor");
+      background-color: themed("buttonPrimaryColor");
+    }
+
+    &:hover {
+      @include themify($themes) {
+        background-color: themed("buttonPrimaryHoverColor");
+      }
+    }
+  }
+
+  // A quiet accent text action, like the footer actions; the filled primary stays the one button.
+  &--secondary {
+    flex: none;
+    padding: 0 0.8rem;
+    margin-left: -0.8rem; // optically align the label with the primary button's left edge
+
+    @include themify($themes) {
+      color: themed("primaryColor");
+    }
+
+    &:hover {
+      @include themify($themes) {
+        color: themed("primaryStrongColor");
+        background-color: themed("backgroundOffsetColor");
+      }
+    }
+  }
+
+  &--text {
+    flex: none;
+    margin-left: auto;
+    padding: 0 0.8rem;
+
+    @include themify($themes) {
+      color: themed("mutedTextColor");
+    }
+
+    &:hover {
+      @include themify($themes) {
+        color: themed("textColor");
+        background-color: themed("backgroundOffsetColor");
+      }
+    }
+  }
+}
+
 .no-animations {
   /* Exclude SVG animations; designed handling required */
   .inline-menu-list-button,
@@ -692,7 +1048,10 @@ button {
   .inline-menu-list-actions-item,
   .view-cipher-button,
   .password-generator-actions,
-  .refresh-generated-password-button {
+  .refresh-generated-password-button,
+  .inline-menu-search,
+  .inline-menu-search-clear,
+  .inline-menu-fill-confirm-button {
     transition: none !important;
   }
 }

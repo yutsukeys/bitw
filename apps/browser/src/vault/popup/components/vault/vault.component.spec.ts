@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject, input, NO_ERRORS_SCHEMA } from "@angular/core";
+import {
+  booleanAttribute,
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  input,
+  NO_ERRORS_SCHEMA,
+} from "@angular/core";
 import { ComponentFixture, TestBed, fakeAsync, flush, tick } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { provideNoopAnimations } from "@angular/platform-browser/animations";
@@ -174,6 +181,8 @@ class VaultListItemsContainerStubComponent {
   readonly id = input<string>();
   readonly disableSectionMargin = input<boolean>();
   readonly collapsibleKey = input<string>();
+  readonly isAutofillList = input(false, { transform: booleanAttribute });
+  readonly subtitleHosts = input<ReadonlyMap<string, string> | null>();
 }
 
 @Component({
@@ -230,6 +239,10 @@ describe("VaultComponent", () => {
     noFilteredResults$: new BehaviorSubject<boolean>(false),
     showDeactivatedOrg$: new BehaviorSubject<boolean>(false),
     favoriteCiphers$: new BehaviorSubject<any[]>([]),
+    otherSiteCiphers$: new BehaviorSubject<any[]>([]),
+    otherSitesDomain$: new BehaviorSubject<string | undefined>(undefined),
+    otherSitesHeadingKey$: new BehaviorSubject<string>("otherSitesOnDomain"),
+    otherSiteHosts$: new BehaviorSubject<ReadonlyMap<string, string>>(new Map()),
     remainingCiphers$: new BehaviorSubject<any[]>([]),
     filteredCiphers$: new BehaviorSubject<any[]>([]),
     cipherCount$: new BehaviorSubject<number>(0),
@@ -1145,6 +1158,78 @@ describe("VaultComponent", () => {
 
     const favoritesElement = fixture.debugElement.query(By.css("#favorites"));
     expect(favoritesElement).toBeTruthy();
+  });
+
+  describe("other sites of the current domain", () => {
+    const renderVault = () => {
+      itemsSvc.emptyVault$.next(false);
+      itemsSvc.noFilteredResults$.next(false);
+      itemsSvc.showDeactivatedOrg$.next(false);
+      itemsSvc.hasSearchText$.next(false);
+      loadingSvc.loading$.next(false);
+
+      const fixture = TestBed.createComponent(VaultComponent);
+      component = fixture.componentInstance;
+      component["readySubject"].next(true);
+      (filtersSvc.allFilters$ as unknown as Subject<any>).next({});
+      fixture.detectChanges();
+      return fixture;
+    };
+
+    afterEach(() => {
+      itemsSvc.otherSiteCiphers$.next([]);
+      itemsSvc.otherSitesDomain$.next(undefined);
+      itemsSvc.otherSiteHosts$.next(new Map());
+    });
+
+    it("lists logins saved for other subdomains in their own fillable section", () => {
+      itemsSvc.otherSiteCiphers$.next([{ id: "drop" }]);
+      itemsSvc.otherSitesDomain$.next("example.com");
+
+      const fixture = renderVault();
+      const section = fixture.debugElement.query(By.css("#otherSites"));
+
+      expect(section).toBeTruthy();
+      const stub = section.componentInstance as VaultListItemsContainerStubComponent;
+      expect(stub.ciphers()).toEqual([{ id: "drop" }]);
+      expect(stub.isAutofillList()).toBe(true);
+      expect(stub.title()).toContain("otherSitesOnDomain");
+    });
+
+    it("passes each other-site login's saved host to the section's subtitles", () => {
+      const hosts = new Map([["drop", "drop.example.com"]]);
+      itemsSvc.otherSiteCiphers$.next([{ id: "drop" }]);
+      itemsSvc.otherSiteHosts$.next(hosts);
+
+      const fixture = renderVault();
+      const stub = fixture.debugElement.query(By.css("#otherSites"))
+        .componentInstance as VaultListItemsContainerStubComponent;
+
+      expect(stub.subtitleHosts()).toBe(hosts);
+    });
+
+    it("places the section between the suggestions and favorites", () => {
+      itemsSvc.otherSiteCiphers$.next([{ id: "drop" }]);
+
+      const fixture = renderVault();
+      const order = Array.from(
+        fixture.nativeElement.querySelectorAll(
+          "app-autofill-vault-list-items, app-vault-list-items-container",
+        ) as NodeListOf<HTMLElement>,
+      ).map((el) => el.id || el.tagName.toLowerCase());
+
+      expect(order.slice(0, 3)).toEqual([
+        "app-autofill-vault-list-items",
+        "otherSites",
+        "favorites",
+      ]);
+    });
+
+    it("has no section when no login is saved for another subdomain", () => {
+      const fixture = renderVault();
+
+      expect(fixture.debugElement.query(By.css("#otherSites"))).toBeFalsy();
+    });
   });
 
   it("does set the title for allItems container to allItems when hasSearchText$ and numberOfAppliedFilters$ are false and 0 respectively", () => {

@@ -10,7 +10,7 @@ export class AutofillInlineMenuListIframe extends AutofillInlineMenuIframeElemen
       {
         height: "0px",
         minWidth: "260px",
-        maxHeight: "180px",
+        maxHeight: "222px",
         boxShadow: "0 6px 24px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04)",
         borderRadius: "8px",
         borderWidth: "1px",

@@ -1,11 +1,19 @@
 import { mock, MockProxy } from "jest-mock-extended";
-import { firstValueFrom, Subject, toArray } from "rxjs";
+import { BehaviorSubject, firstValueFrom, of, Subject, toArray } from "rxjs";
 
-import { UriMatchStrategy } from "@bitwarden/common/models/domain/domain-service";
-import { UserId } from "@bitwarden/common/types/guid";
+import { AutofillSettingsServiceAbstraction } from "@bitwarden/common/autofill/services/autofill-settings.service";
+import { DomainSettingsService } from "@bitwarden/common/autofill/services/domain-settings.service";
+import {
+  UriMatchStrategy,
+  UriMatchStrategySetting,
+} from "@bitwarden/common/models/domain/domain-service";
+import { CipherId, UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherType } from "@bitwarden/common/vault/enums";
+import { LocalData } from "@bitwarden/common/vault/models/data/local.data";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
+import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
+import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 
 import { CipherUse } from "./abstractions/fill-cipher-policy";
 import { DefaultFillCipherPolicy } from "./default-fill-cipher-policy";
@@ -134,5 +142,181 @@ describe("DefaultFillCipherPolicy", () => {
 
   it("always offers to save", async () => {
     expect(await policy.canOfferSave({ uri: url, username: "user" }, userId)).toBe(true);
+  });
+
+  describe("with page ranking", () => {
+    const page = "http://vault.lvh.me:8811/login";
+
+    let domainSettingsService: MockProxy<DomainSettingsService>;
+    let autofillSettingsService: MockProxy<AutofillSettingsServiceAbstraction>;
+    let localData: Record<CipherId, LocalData>;
+    let pageLoadDefault$: BehaviorSubject<boolean>;
+
+    /** A login saved for `uri`, with optional last-used / last-launched times. */
+    const login = (
+      id: string,
+      uri: string,
+      { used, launched, pageLoad }: { used?: number; launched?: number; pageLoad?: boolean } = {},
+    ) => {
+      const cipher = Object.assign(new CipherView(), { id, name: id, type: CipherType.Login });
+      cipher.login = new LoginView();
+      const uriView = new LoginUriView();
+      uriView.uri = uri;
+      cipher.login.uris = [uriView];
+      cipher.login.autofillOnPageLoad = pageLoad;
+      localData[id as CipherId] = { lastUsedDate: used, lastLaunched: launched };
+      return cipher;
+    };
+
+    beforeEach(() => {
+      localData = {};
+      pageLoadDefault$ = new BehaviorSubject(true);
+      domainSettingsService = mock<DomainSettingsService>();
+      domainSettingsService.getUrlEquivalentDomains.mockReturnValue(of(new Set<string>()));
+      domainSettingsService.resolvedDefaultUriMatchStrategy$ = of(
+        UriMatchStrategy.Domain as UriMatchStrategySetting,
+      );
+      autofillSettingsService = mock<AutofillSettingsServiceAbstraction>();
+      autofillSettingsService.autofillOnPageLoadDefault$ = pageLoadDefault$;
+      cipherService.localData$.mockImplementation(() => of(localData));
+      cipherService.sortCiphersByLastUsed.mockImplementation(
+        (a, b) => Number(b.localData?.lastUsedDate ?? 0) - Number(a.localData?.lastUsedDate ?? 0),
+      );
+      policy = new DefaultFillCipherPolicy(cipherService, {
+        domainSettingsService,
+        autofillSettingsService,
+      });
+    });
+
+    const stored = (...ciphers: CipherView[]) =>
+      cipherService.getAllDecryptedForUrl.mockResolvedValue(ciphers);
+
+    describe("page load", () => {
+      it("fills this site's login over a more recently used sibling", async () => {
+        stored(
+          login("drop", "http://drop.lvh.me:8811/", { used: 300 }),
+          login("vault", "http://vault.lvh.me:8811/", { used: 100 }),
+          login("apex", "http://lvh.me:8811/", { used: 200 }),
+        );
+
+        expect((await policy.lastUsedForUrl(page, userId, true))?.id).toBe("vault");
+      });
+
+      it("falls back to the parent domain, never to a sibling", async () => {
+        stored(
+          login("drop", "http://drop.lvh.me:8811/", { used: 300 }),
+          login("apex", "http://lvh.me:8811/", { used: 100 }),
+        );
+
+        expect((await policy.lastUsedForUrl(page, userId, true))?.id).toBe("apex");
+      });
+
+      it("fills nothing when only other subdomains match", async () => {
+        stored(login("drop", "http://drop.lvh.me:8811/", { used: 300, launched: 400 }));
+
+        expect(await policy.lastUsedForUrl(page, userId, true)).toBeUndefined();
+        expect(await policy.lastLaunchedForUrl(page, userId, true)).toBeUndefined();
+      });
+
+      it("takes the launched login only from the best rank", async () => {
+        stored(
+          login("vault", "http://vault.lvh.me:8811/", { used: 100 }),
+          login("apex", "http://lvh.me:8811/", { launched: 999 }),
+          login("vault2", "http://vault.lvh.me/", { launched: 500 }),
+        );
+
+        expect((await policy.lastLaunchedForUrl(page, userId, true))?.id).toBe("vault2");
+      });
+
+      it("reads local data fresh, not from the decrypted views", async () => {
+        const vault = login("vault", "http://vault.lvh.me:8811/");
+        const other = login("other", "http://vault.lvh.me:8811/");
+        stored(vault, other);
+        localData["other" as CipherId] = { lastUsedDate: 5 };
+
+        expect((await policy.lastUsedForUrl(page, userId, true))?.id).toBe("other");
+      });
+
+      it("fills nothing when two logins for the site were never used", async () => {
+        stored(
+          login("a", "http://vault.lvh.me:8811/"),
+          login("b", "http://vault.lvh.me:8811/"),
+          login("apex", "http://lvh.me:8811/", { used: 100 }),
+        );
+
+        expect(await policy.lastUsedForUrl(page, userId, true)).toBeUndefined();
+      });
+
+      it("fills the only login for the site even if it was never used", async () => {
+        stored(login("a", "http://vault.lvh.me:8811/"));
+
+        expect((await policy.lastUsedForUrl(page, userId, true))?.id).toBe("a");
+      });
+
+      it("applies the per-login setting within the best rank", async () => {
+        pageLoadDefault$.next(false);
+        stored(
+          login("off", "http://vault.lvh.me:8811/", { used: 300 }),
+          login("on", "http://vault.lvh.me:8811/", { used: 100, pageLoad: true }),
+          login("apex", "http://lvh.me:8811/", { used: 500, pageLoad: true }),
+        );
+
+        expect((await policy.lastUsedForUrl(page, userId, true))?.id).toBe("on");
+      });
+
+      it("does not reach a lower rank when the best rank's logins are turned off", async () => {
+        stored(
+          login("vault", "http://vault.lvh.me:8811/", { used: 300, pageLoad: false }),
+          login("apex", "http://lvh.me:8811/", { used: 100, pageLoad: true }),
+        );
+
+        expect(await policy.lastUsedForUrl(page, userId, true)).toBeUndefined();
+      });
+
+      it("ranks equivalent domains above siblings", async () => {
+        domainSettingsService.getUrlEquivalentDomains.mockReturnValue(
+          of(new Set(["lvh.me", "example.org"])),
+        );
+        stored(
+          login("drop", "http://drop.lvh.me:8811/", { used: 300 }),
+          login("equivalent", "https://example.org/", { used: 100 }),
+        );
+
+        expect((await policy.lastUsedForUrl(page, userId, true))?.id).toBe("equivalent");
+      });
+
+      it("keeps the CipherService lookup for auto-submit (not page load)", async () => {
+        const last = view("last");
+        cipherService.getLastUsedForUrl.mockResolvedValue(last);
+
+        expect(await policy.lastUsedForUrl(page, userId, false)).toBe(last);
+        expect(cipherService.getAllDecryptedForUrl).not.toHaveBeenCalled();
+      });
+    });
+
+    describe("keyboard shortcut rotation", () => {
+      it("rotates from this site to other subdomains", async () => {
+        stored(
+          login("drop", "http://drop.lvh.me:8811/", { used: 300 }),
+          login("vault", "http://vault.lvh.me:8811/", { used: 100 }),
+          login("apex", "http://lvh.me:8811/", { used: 200 }),
+        );
+
+        const picked: string[] = [];
+        for (let i = 0; i < 4; i++) {
+          picked.push((await policy.nextCipherForUrl(page, userId))!.id);
+          policy.advanceRotation(page);
+        }
+
+        expect(picked).toEqual(["vault", "apex", "drop", "vault"]);
+        expect(cipherService.getNextCipherForUrl).not.toHaveBeenCalled();
+      });
+
+      it("returns undefined when nothing matches", async () => {
+        stored();
+
+        expect(await policy.nextCipherForUrl(page, userId)).toBeUndefined();
+      });
+    });
   });
 });

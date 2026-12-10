@@ -702,6 +702,138 @@ describe("AutofillInlineMenuIframeService", () => {
     });
   });
 
+  describe("placing the list around the focused field", () => {
+    let listService: AutofillInlineMenuIframeService;
+    let listPort: chrome.runtime.Port;
+    let postToList: jest.Mock;
+    let closeSpy: jest.SpyInstance;
+
+    const setViewportHeight = (height: number) => {
+      Object.defineProperty(globalThis.window, "visualViewport", {
+        value: undefined,
+        writable: true,
+        configurable: true,
+      });
+      Object.defineProperty(globalThis.window, "innerHeight", {
+        value: height,
+        writable: true,
+        configurable: true,
+      });
+      Object.defineProperty(globalThis.window, "innerWidth", {
+        value: 1200,
+        writable: true,
+        configurable: true,
+      });
+    };
+
+    /** Sends the background's list position (with the field's edges), then the list's height. */
+    const placeList = (fieldBounds: { top: number; bottom: number }, contentHeight?: number) => {
+      sendPortMessage(listPort, {
+        command: "updateAutofillInlineMenuPosition",
+        styles: { top: `${fieldBounds.bottom + 4}px`, left: "30px", width: "440px" },
+        fieldBounds,
+      });
+      if (contentHeight !== undefined) {
+        sendPortMessage(listPort, {
+          command: "updateAutofillInlineMenuPosition",
+          styles: { height: `${contentHeight}px` },
+        });
+      }
+    };
+
+    beforeEach(() => {
+      const shadow = document.createElement("div").attachShadow({ mode: "open" });
+      listService = new AutofillInlineMenuIframeService(
+        shadow,
+        AutofillOverlayPort.List,
+        { height: "0px", maxHeight: "222px", borderWidth: "1px" },
+        "title",
+        "ariaAlert",
+      );
+      closeSpy = jest.spyOn(listService as any, "sendExtensionMessage");
+      listService.initMenuIframe();
+      listService["iframe"].dispatchEvent(new Event(EVENTS.LOAD));
+      postToList = jest.fn();
+      Object.defineProperty(listService["iframe"], "contentWindow", {
+        value: { postMessage: postToList },
+        writable: true,
+      });
+      listPort = listService["port"];
+      jest.spyOn(globalThis.document, "hasFocus").mockReturnValue(true);
+      setViewportHeight(640);
+    });
+
+    const lastMaxHeight = () =>
+      postToList.mock.calls
+        .map(([message]) => message)
+        .filter((message) => message.command === "updateAutofillInlineMenuListMaxHeight")
+        .pop()?.maxHeight;
+
+    it("opens below the field at the background's position until the list reports its height", () => {
+      placeList({ top: 300, bottom: 340 });
+
+      expect(listService["iframe"].style.top).toBe("344px");
+      expect(closeSpy).not.toHaveBeenCalledWith("closeAutofillInlineMenu", expect.anything());
+    });
+
+    it("stays below the field, uncapped, when the list fits there", () => {
+      placeList({ top: 300, bottom: 340 }, 200);
+
+      expect(listService["iframe"].style.top).toBe("344px");
+      expect(listService["iframe"].style.height).toBe("200px");
+      expect(lastMaxHeight()).toBe(0);
+    });
+
+    it("flips above the field when there is no room below but enough above", () => {
+      placeList({ top: 560, bottom: 600 }, 200);
+
+      // 560 - 4px gap - 2px of border - 200px list
+      expect(listService["iframe"].style.top).toBe("354px");
+      expect(listService["iframe"].style.height).toBe("200px");
+      expect(lastMaxHeight()).toBe(0);
+      expect(closeSpy).not.toHaveBeenCalledWith("closeAutofillInlineMenu", expect.anything());
+    });
+
+    it("caps the list to the roomier side and tells the list page to scroll when neither side fits", () => {
+      setViewportHeight(260);
+
+      placeList({ top: 110, bottom: 150 }, 200);
+
+      expect(listService["iframe"].style.top).toBe("154px");
+      expect(listService["iframe"].style.height).toBe("104px");
+      expect(lastMaxHeight()).toBe(104);
+    });
+
+    it("never shrinks the list below about two rows", () => {
+      setViewportHeight(200);
+
+      placeList({ top: 60, bottom: 100 }, 200);
+
+      expect(listService["iframe"].style.height).toBe("96px");
+    });
+
+    it("re-places the list when its content grows (e.g. search results) near the bottom", () => {
+      placeList({ top: 560, bottom: 600 }, 120);
+      expect(listService["iframe"].style.top).toBe("434px");
+
+      sendPortMessage(listPort, {
+        command: "updateAutofillInlineMenuPosition",
+        styles: { height: "219px" },
+      });
+
+      expect(listService["iframe"].style.top).toBe("335px");
+      expect(listService["iframe"].style.height).toBe("219px");
+    });
+
+    it("closes the inline menu only when the field itself leaves the viewport", () => {
+      placeList({ top: -60, bottom: -20 }, 200);
+
+      expect(closeSpy).toHaveBeenCalledWith("closeAutofillInlineMenu", {
+        forceCloseInlineMenu: true,
+      });
+    });
+  });
+
   describe("mutation observer", () => {
     beforeEach(() => {
       autofillInlineMenuIframeService.initMenuIframe();

@@ -25,11 +25,6 @@ import {
 } from "@bitwarden/angular/services/injection-tokens";
 import { JslibServicesModule } from "@bitwarden/angular/services/jslib-services.module";
 import {
-  AUTOFILL_NUDGE_SERVICE,
-  AUTO_CONFIRM_NUDGE_SERVICE,
-  AutoConfirmNudgeService,
-} from "@bitwarden/angular/vault";
-import {
   LoginComponentService,
   TwoFactorAuthComponentService,
   TwoFactorAuthDuoComponentService,
@@ -38,7 +33,6 @@ import {
   NewDeviceVerificationComponentService,
 } from "@bitwarden/auth/angular";
 import { LoginEmailService, UserDecryptionOptionsServiceAbstraction } from "@bitwarden/auth/common";
-import { AutomaticUserConfirmationService } from "@bitwarden/auto-confirm";
 import { ExtensionAuthRequestAnsweringService } from "@bitwarden/browser/auth/services/auth-request-answering/extension-auth-request-answering.service";
 import { ExtensionNewDeviceVerificationComponentService } from "@bitwarden/browser/auth/services/new-device-verification/extension-new-device-verification-component.service";
 import { BrowserRouterService } from "@bitwarden/browser/platform/popup/services/browser-router.service";
@@ -262,7 +256,6 @@ import {
   isNotificationsSupported,
 } from "../../platform/system-notifications/browser-system-notification.service";
 import { fromChromeRuntimeMessaging } from "../../platform/utils/from-chrome-runtime-messaging";
-import { BrowserAutofillNudgeService } from "../../vault/popup/services/browser-autofill-nudge.service";
 import { Fido2UserVerificationService } from "../../vault/services/fido2-user-verification.service";
 import { ForegroundCipherService } from "../../vault/services/foreground-cipher.service";
 import { ExtensionAnonLayoutWrapperDataService } from "../components/extension-anon-layout-wrapper/extension-anon-layout-wrapper-data.service";
@@ -940,16 +933,6 @@ const safeProviders: SafeProvider[] = [
       PolicyService,
       MessagingServiceAbstraction,
     ],
-  }),
-  safeProvider({
-    provide: AUTOFILL_NUDGE_SERVICE as SafeInjectionToken<BrowserAutofillNudgeService>,
-    useClass: BrowserAutofillNudgeService,
-    deps: [StateProvider, AccountService],
-  }),
-  safeProvider({
-    provide: AUTO_CONFIRM_NUDGE_SERVICE as SafeInjectionToken<AutoConfirmNudgeService>,
-    useClass: AutoConfirmNudgeService,
-    deps: [StateProvider, AutomaticUserConfirmationService],
   }),
   safeProvider({
     // Reads the account's vaults for the header switcher and for `vaultScopeGuard`.

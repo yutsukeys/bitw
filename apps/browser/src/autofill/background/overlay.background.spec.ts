@@ -15,7 +15,7 @@ import {
   DomainSettingsService,
 } from "@bitwarden/common/autofill/services/domain-settings.service";
 import { InlineMenuVisibilitySetting } from "@bitwarden/common/autofill/types";
-import { NeverDomains } from "@bitwarden/common/models/domain/domain-service";
+import { NeverDomains, UriMatchStrategy } from "@bitwarden/common/models/domain/domain-service";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import {
   Environment,
@@ -46,6 +46,8 @@ import { VaultSettingsService } from "@bitwarden/common/vault/abstractions/vault
 import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { Fido2CredentialView } from "@bitwarden/common/vault/models/view/fido2-credential.view";
+import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
+import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 import { CredentialGeneratorService } from "@bitwarden/generator-core";
 import { GeneratedCredential, GeneratorHistoryService } from "@bitwarden/generator-history";
 
@@ -94,6 +96,8 @@ import {
 import { ModifyLoginCipherFormData } from "./abstractions/overlay-notifications.background";
 import {
   FocusedFieldData,
+  InlineMenuCipherData,
+  InlineMenuFillBlockedReason,
   InlineMenuPosition,
   PageDetailsForTab,
   PasswordGenerateRequestSource,
@@ -211,6 +215,10 @@ describe("OverlayBackground", () => {
     );
     domainSettingsService.showFavicons$ = showFaviconsMock$;
     domainSettingsService.neverDomains$ = neverDomainsMock$;
+    domainSettingsService.resolvedDefaultUriMatchStrategy$ = of(UriMatchStrategy.Domain);
+    jest
+      .spyOn(domainSettingsService, "getUrlEquivalentDomains")
+      .mockReturnValue(of(new Set<string>()));
     logService = mock<LogService>();
     cipherService = mock<CipherService>({
       getAllDecryptedForUrl: jest.fn().mockResolvedValue([]),
@@ -1049,7 +1057,12 @@ describe("OverlayBackground", () => {
       localData: { lastUsedDate: 222 },
       name: "name-1",
       type: CipherType.Login,
-      login: { username: "username-1", password: "password", uri: url },
+      login: {
+        username: "username-1",
+        password: "password",
+        uri: url,
+        uris: [{ uri: url, match: null }],
+      },
     });
     const cardCipher = mock<CipherView>({
       id: "id-2",
@@ -1063,7 +1076,7 @@ describe("OverlayBackground", () => {
       localData: { lastUsedDate: 222 },
       name: "name-3",
       type: CipherType.Login,
-      login: { username: "username-3", uri: url },
+      login: { username: "username-3", uri: url, uris: [{ uri: url, match: null }] },
     });
     const identityCipher = mock<CipherView>({
       id: "id-4",
@@ -1086,6 +1099,7 @@ describe("OverlayBackground", () => {
         username: "username-5",
         password: "password",
         uri: url,
+        uris: [{ uri: url, match: null }],
         fido2Credentials: [
           mock<Fido2CredentialView>({
             credentialId: "credential-id",
@@ -1225,6 +1239,7 @@ describe("OverlayBackground", () => {
         showPasskeysLabels: false,
         inlineMenuFilterIsActive: false,
         focusedFieldHasValue: false,
+        searchEnabled: expect.any(Boolean),
         ciphers: [
           {
             accountCreationFieldType: undefined,
@@ -1246,6 +1261,93 @@ describe("OverlayBackground", () => {
             type: CipherType.Login,
           },
         ],
+      });
+    });
+
+    describe("ranking the ciphers by page", () => {
+      const pageUrl = "http://vault.lvh.me:8811/login";
+      const pageTab = createChromeTabMock({ url: pageUrl });
+      const loginFor = (id: string, uri: string, lastUsedDate?: number) => {
+        const cipher = Object.assign(new CipherView(), { id, name: id, type: CipherType.Login });
+        cipher.login = new LoginView();
+        cipher.login.username = `user-${id}`;
+        const uriView = new LoginUriView();
+        uriView.uri = uri;
+        cipher.login.uris = [uriView];
+        cipher.localData = { lastUsedDate };
+        return cipher;
+      };
+      const drop = loginFor("drop", "http://drop.lvh.me:8811/", 300);
+      const vault = loginFor("vault", "http://vault.lvh.me:8811/", 100);
+      const apex = loginFor("apex", "http://lvh.me:8811/", 200);
+
+      beforeEach(() => {
+        i18nService.t.mockImplementation((key: string, ...args: unknown[]) =>
+          key === "otherSitesOnDomain"
+            ? `Other ${args[0]} sites`
+            : key === "otherPortsOnHost"
+              ? `Other ports on ${args[0]}`
+              : key,
+        );
+        overlayBackground["focusedFieldData"] = createFocusedFieldDataMock({
+          tabId: pageTab.id,
+        });
+        cipherService.sortCiphersByLastUsedThenName.mockImplementation(
+          (a, b) => Number(b.localData?.lastUsedDate ?? 0) - Number(a.localData?.lastUsedDate ?? 0),
+        );
+      });
+
+      it("lists this site first, then the parent domain, then other subdomains under a heading", async () => {
+        cipherService.getAllDecryptedForUrl.mockResolvedValue([drop, vault, apex]);
+        getTabFromCurrentWindowIdSpy.mockResolvedValueOnce(pageTab);
+
+        await overlayBackground.updateOverlayCiphers();
+        await flushPromises();
+
+        expect([...overlayBackground["inlineMenuCiphers"].values()]).toEqual([vault, apex, drop]);
+        const message = jest.mocked(listPortSpy.postMessage).mock.calls.at(-1)[0];
+        expect(message.otherSitesHeading).toBe("Other lvh.me sites");
+        expect(
+          message.ciphers.map((cipher: InlineMenuCipherData) => [
+            cipher.name,
+            cipher.login?.otherSite,
+          ]),
+        ).toEqual([
+          ["vault", undefined],
+          ["apex", undefined],
+          ["drop", { host: "drop.lvh.me:8811" }],
+        ]);
+      });
+
+      it("words the heading by port on an IP address", async () => {
+        const ipTab = createChromeTabMock({ url: "http://127.0.0.1:8812/" });
+        overlayBackground["focusedFieldData"] = createFocusedFieldDataMock({ tabId: ipTab.id });
+        cipherService.getAllDecryptedForUrl.mockResolvedValue([
+          loginFor("local", "http://127.0.0.1:8811/"),
+        ]);
+        getTabFromCurrentWindowIdSpy.mockResolvedValueOnce(ipTab);
+
+        await overlayBackground.updateOverlayCiphers();
+        await flushPromises();
+
+        const message = jest.mocked(listPortSpy.postMessage).mock.calls.at(-1)[0];
+        expect(message.otherSitesHeading).toBe("Other ports on 127.0.0.1");
+      });
+
+      it("keeps rank 4 rows last when the list is filtered by the field value", async () => {
+        autofillSettingsService.filterInlineMenuByFieldValue$ = of(true);
+        overlayBackground["focusedFieldValue"] = "user-";
+        cipherService.getAllDecryptedForUrl.mockResolvedValue([drop, vault]);
+        getTabFromCurrentWindowIdSpy.mockResolvedValueOnce(pageTab);
+
+        await overlayBackground.updateOverlayCiphers();
+        await flushPromises();
+
+        const message = jest.mocked(listPortSpy.postMessage).mock.calls.at(-1)[0];
+        expect(message.ciphers.map((cipher: InlineMenuCipherData) => cipher.name)).toEqual([
+          "vault",
+          "drop",
+        ]);
       });
     });
 
@@ -1558,6 +1660,7 @@ describe("OverlayBackground", () => {
         showPasskeysLabels: false,
         inlineMenuFilterIsActive: false,
         focusedFieldHasValue: false,
+        searchEnabled: expect.any(Boolean),
         ciphers: [
           {
             accountCreationFieldType: undefined,
@@ -1597,6 +1700,7 @@ describe("OverlayBackground", () => {
           showPasskeysLabels: false,
           inlineMenuFilterIsActive: false,
           focusedFieldHasValue: false,
+          searchEnabled: expect.any(Boolean),
           ciphers: [
             {
               accountCreationFieldType: "text",
@@ -1639,6 +1743,7 @@ describe("OverlayBackground", () => {
           showPasskeysLabels: false,
           inlineMenuFilterIsActive: false,
           focusedFieldHasValue: false,
+          searchEnabled: expect.any(Boolean),
           ciphers: [
             {
               accountCreationFieldType: "text",
@@ -1712,6 +1817,7 @@ describe("OverlayBackground", () => {
           showPasskeysLabels: false,
           inlineMenuFilterIsActive: false,
           focusedFieldHasValue: false,
+          searchEnabled: expect.any(Boolean),
           ciphers: [
             {
               accountCreationFieldType: "email",
@@ -1753,6 +1859,7 @@ describe("OverlayBackground", () => {
           showPasskeysLabels: false,
           inlineMenuFilterIsActive: false,
           focusedFieldHasValue: false,
+          searchEnabled: expect.any(Boolean),
           ciphers: [],
         });
       });
@@ -1844,6 +1951,7 @@ describe("OverlayBackground", () => {
         showPasskeysLabels: true,
         inlineMenuFilterIsActive: false,
         focusedFieldHasValue: false,
+        searchEnabled: expect.any(Boolean),
       });
     });
 
@@ -1912,6 +2020,7 @@ describe("OverlayBackground", () => {
         showPasskeysLabels: false,
         inlineMenuFilterIsActive: false,
         focusedFieldHasValue: false,
+        searchEnabled: expect.any(Boolean),
       });
     });
 
@@ -1980,6 +2089,7 @@ describe("OverlayBackground", () => {
         showPasskeysLabels: false,
         inlineMenuFilterIsActive: false,
         focusedFieldHasValue: false,
+        searchEnabled: expect.any(Boolean),
       });
     });
 
@@ -2673,6 +2783,7 @@ describe("OverlayBackground", () => {
           showPasskeysLabels: false,
           inlineMenuFilterIsActive: false,
           focusedFieldHasValue: false,
+          searchEnabled: expect.any(Boolean),
         });
       });
 
@@ -4193,6 +4304,393 @@ describe("OverlayBackground", () => {
         await flushPromises();
 
         expect(openUnlockPopoutSpy).toHaveBeenCalled();
+      });
+    });
+
+    describe("inline menu search", () => {
+      const pageDetails = createAutofillPageDetailsMock({
+        login: { username: "username1", password: "password1" },
+      });
+
+      function buildLogin(
+        id: string,
+        name: string,
+        uri?: string,
+        overrides: Partial<CipherView> = {},
+      ): CipherView {
+        const cipher = new CipherView();
+        cipher.id = id;
+        cipher.name = name;
+        cipher.type = CipherType.Login;
+        cipher.edit = true;
+        cipher.login = new LoginView();
+        cipher.login.username = `user-${id}`;
+        cipher.login.password = "password";
+        if (uri) {
+          const loginUri = new LoginUriView();
+          loginUri.uri = uri;
+          cipher.login.uris = [loginUri];
+        }
+        return Object.assign(cipher, overrides);
+      }
+
+      let pageCipher: CipherView;
+      let otherSubdomainCipher: CipherView;
+      let githubCipher: CipherView;
+      let ciphersForIdsSpy: jest.SpyInstance;
+
+      beforeEach(() => {
+        overlayBackground["focusedFieldData"] = createFocusedFieldDataMock({
+          tabId: sender.tab.id,
+          frameId: 0,
+          inlineMenuFillType: CipherType.Login,
+        });
+        pageCipher = buildLogin("page", "Example", "https://example.com");
+        otherSubdomainCipher = buildLogin("vault", "Vault example", "https://vault.example.com", {
+          login: Object.assign(new LoginView(), {
+            username: "vault-user",
+            password: "password",
+            uris: [
+              Object.assign(new LoginUriView(), {
+                uri: "https://vault.example.com",
+                match: UriMatchStrategy.Host,
+              }),
+            ],
+          }),
+        });
+        githubCipher = buildLogin("github", "GitHub", "https://github.com");
+        const deletedCipher = buildLogin("deleted", "GitHub old", "https://github.com", {
+          deletedDate: new Date(),
+        });
+        overlayBackground["inlineMenuCiphers"] = new Map([["inline-menu-cipher-0", pageCipher]]);
+        cipherService.cipherListViews$.mockReturnValue(
+          of([pageCipher, otherSubdomainCipher, githubCipher, deletedCipher]),
+        );
+        cipherService.sortCiphersByLastUsedThenName.mockReturnValue(0);
+        ciphersForIdsSpy = jest
+          .spyOn(fillCipherPolicy, "ciphersForIds")
+          .mockImplementation(async (_userId, ids) =>
+            [otherSubdomainCipher, githubCipher].filter((cipher) => ids.includes(cipher.id)),
+          );
+      });
+
+      function sendSearch(query: string, requestId: number) {
+        sendPortMessage(listMessageConnectorSpy, {
+          command: "searchInlineMenuCiphers",
+          query,
+          requestId,
+          portKey,
+        });
+      }
+
+      function lastSearchResultsMessage() {
+        const calls = jest
+          .mocked(listPortSpy.postMessage)
+          .mock.calls.filter(
+            ([message]: [Record<string, any>]) =>
+              message.command === "updateAutofillInlineMenuListSearchResults",
+          );
+        return calls[calls.length - 1]?.[0];
+      }
+
+      async function showConfirmation() {
+        sendSearch("git", 1);
+        await flushPromises();
+        const [result] = lastSearchResultsMessage().ciphers;
+        sendPortMessage(listMessageConnectorSpy, {
+          command: "requestInlineMenuFillConfirmation",
+          inlineMenuCipherId: result.id,
+          portKey,
+        });
+        await flushPromises();
+        return result.id as string;
+      }
+
+      function sendConfirmedFill(inlineMenuCipherId: string, saveUri: boolean) {
+        sendPortMessage(listMessageConnectorSpy, {
+          command: "fillConfirmedInlineMenuCipher",
+          inlineMenuCipherId,
+          saveUri,
+          portKey,
+        });
+      }
+
+      describe("searchInlineMenuCiphers message handler", () => {
+        it("posts matching logins with the site they are saved for, without deleted items", async () => {
+          sendSearch("git", 1);
+          await flushPromises();
+
+          const message = lastSearchResultsMessage();
+          expect(message).toEqual(expect.objectContaining({ requestId: 1, hasMore: false }));
+          expect(message.ciphers).toEqual([
+            expect.objectContaining({
+              name: "GitHub",
+              searchResult: { pageMatch: false, savedHost: "github.com" },
+            }),
+          ]);
+          expect(ciphersForIdsSpy).toHaveBeenCalledWith(mockUserId, ["github"], CipherUse.UserFill);
+          expect(overlayBackground["inlineMenuSearchCiphers"].size).toBe(1);
+          expect(overlayBackground["inlineMenuCiphers"].size).toBe(1);
+        });
+
+        it("suggests the page matches, then the items saved on the page's domain, for a blank query", async () => {
+          sendSearch("", 1);
+          await flushPromises();
+
+          expect(lastSearchResultsMessage().ciphers).toEqual([
+            expect.objectContaining({ name: "Example", searchResult: { pageMatch: true } }),
+            expect.objectContaining({
+              name: "Vault example",
+              searchResult: { pageMatch: false, savedHost: "vault.example.com" },
+            }),
+          ]);
+          // The page match is reused, not decrypted again.
+          expect(ciphersForIdsSpy).toHaveBeenCalledWith(mockUserId, ["vault"], CipherUse.UserFill);
+        });
+
+        it("ignores stale request ids, overlong queries and a locked vault", async () => {
+          sendSearch("git", 2);
+          await flushPromises();
+          jest.mocked(listPortSpy.postMessage).mockClear();
+
+          sendSearch("git", 1);
+          sendSearch("x".repeat(129), 3);
+          await flushPromises();
+          activeAccountStatusMock$.next(AuthenticationStatus.Locked);
+          sendSearch("git", 4);
+          await flushPromises();
+
+          expect(lastSearchResultsMessage()).toBeUndefined();
+        });
+
+        it("does not search on fields that do not take a login, card or identity", async () => {
+          overlayBackground["focusedFieldData"].inlineMenuFillType =
+            InlineMenuFillTypes.AccountCreationUsername;
+
+          sendSearch("git", 1);
+          await flushPromises();
+
+          expect(lastSearchResultsMessage()).toBeUndefined();
+        });
+      });
+
+      describe("requestInlineMenuFillConfirmation message handler", () => {
+        it("asks the list to confirm a result saved for another website", async () => {
+          const inlineMenuCipherId = await showConfirmation();
+
+          expect(listPortSpy.postMessage).toHaveBeenCalledWith({
+            command: "showAutofillInlineMenuFillConfirmation",
+            inlineMenuCipherId,
+            title: undefined,
+            savedFor: undefined,
+            canSaveUri: true,
+            blockedReason: undefined,
+          });
+          expect(i18nService.t).toHaveBeenCalledWith("inlineMenuFillOnHost", "example.com");
+          expect(i18nService.t).toHaveBeenCalledWith("inlineMenuSavedForHost", "github.com");
+          expect(overlayBackground["pendingInlineMenuFillConfirmation"]).toEqual(
+            expect.objectContaining({ inlineMenuCipherId, cipherId: "github", frameId: 0 }),
+          );
+        });
+
+        it("offers only Open item for a login with master password re-prompt", async () => {
+          githubCipher.reprompt = CipherRepromptType.Password;
+
+          await showConfirmation();
+
+          expect(listPortSpy.postMessage).toHaveBeenCalledWith(
+            expect.objectContaining({
+              command: "showAutofillInlineMenuFillConfirmation",
+              blockedReason: InlineMenuFillBlockedReason.Reprompt,
+            }),
+          );
+        });
+
+        it("blocks the fill when the field sits in a frame from another origin", async () => {
+          overlayBackground["focusedFieldData"].frameId = 2;
+          getFrameDetailsSpy.mockResolvedValue(
+            mock<chrome.webNavigation.GetFrameResultDetails>({ url: "https://widget.other.test/" }),
+          );
+
+          await showConfirmation();
+
+          expect(listPortSpy.postMessage).toHaveBeenCalledWith(
+            expect.objectContaining({
+              command: "showAutofillInlineMenuFillConfirmation",
+              blockedReason: InlineMenuFillBlockedReason.CrossOriginFrame,
+            }),
+          );
+        });
+
+        it("does not offer saving the site for an item the user cannot edit", async () => {
+          githubCipher.edit = false;
+
+          await showConfirmation();
+
+          expect(listPortSpy.postMessage).toHaveBeenCalledWith(
+            expect.objectContaining({
+              command: "showAutofillInlineMenuFillConfirmation",
+              canSaveUri: false,
+            }),
+          );
+        });
+      });
+
+      describe("fillConfirmedInlineMenuCipher message handler", () => {
+        let now: number;
+
+        beforeEach(() => {
+          now = 1_000_000;
+          jest.spyOn(Date, "now").mockImplementation(() => now);
+          getTabFromCurrentWindowIdSpy.mockResolvedValue(sender.tab);
+          overlayBackground["pageDetailsForTab"][sender.tab.id] = new Map([
+            [0, { frameId: 0, tab: sender.tab, details: pageDetails }],
+            [3, { frameId: 3, tab: sender.tab, details: pageDetails }],
+          ]);
+        });
+
+        it("refuses a fill that was never confirmed", async () => {
+          sendSearch("git", 1);
+          await flushPromises();
+          now += 1000;
+
+          sendConfirmedFill(lastSearchResultsMessage().ciphers[0].id, false);
+          await flushPromises();
+
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+        });
+
+        it("refuses a confirmation within 400ms of the panel showing", async () => {
+          const inlineMenuCipherId = await showConfirmation();
+          now += 200;
+
+          sendConfirmedFill(inlineMenuCipherId, false);
+          await flushPromises();
+
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+        });
+
+        it("refuses a confirmation after the tab navigated", async () => {
+          const inlineMenuCipherId = await showConfirmation();
+          now += 500;
+          listMessageConnectorSpy.sender = {
+            ...sender,
+            tab: { ...sender.tab, url: "https://example.com/next" },
+          };
+
+          sendConfirmedFill(inlineMenuCipherId, false);
+          await flushPromises();
+
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+        });
+
+        it("fills only the focused frame once, without saving the site", async () => {
+          const inlineMenuCipherId = await showConfirmation();
+          now += 500;
+
+          sendConfirmedFill(inlineMenuCipherId, false);
+          await flushPromises();
+          sendConfirmedFill(inlineMenuCipherId, false);
+          await flushPromises();
+
+          expect(autofillOrchestrator.fillCipher).toHaveBeenCalledTimes(1);
+          expect(autofillOrchestrator.fillCipher).toHaveBeenCalledWith(
+            expect.objectContaining({
+              cipher: githubCipher,
+              pageDetails: [{ frameId: 0, tab: sender.tab, details: pageDetails }],
+            }),
+          );
+          expect(cipherService.updateWithServer).not.toHaveBeenCalled();
+          expect(githubCipher.login.uris.map((uri) => uri.uri)).toEqual(["https://github.com"]);
+        });
+
+        it("saves the page origin to the item before filling when asked", async () => {
+          listMessageConnectorSpy.sender = {
+            ...sender,
+            tab: { ...sender.tab, url: "https://example.com/login?next=%2F" },
+          };
+          const inlineMenuCipherId = await showConfirmation();
+          now += 500;
+
+          sendConfirmedFill(inlineMenuCipherId, true);
+          await flushPromises();
+
+          expect(cipherService.updateWithServer).toHaveBeenCalledWith(githubCipher, mockUserId);
+          const savedUri = githubCipher.login.uris[1];
+          expect(savedUri.uri).toBe("https://example.com");
+          expect(savedUri.match).toBeUndefined();
+          expect(autofillOrchestrator.fillCipher).toHaveBeenCalledWith(
+            expect.objectContaining({ cipher: githubCipher }),
+          );
+        });
+
+        it("does not save the site for an item the user cannot edit", async () => {
+          githubCipher.edit = false;
+          const inlineMenuCipherId = await showConfirmation();
+          now += 500;
+
+          sendConfirmedFill(inlineMenuCipherId, true);
+          await flushPromises();
+
+          expect(cipherService.updateWithServer).not.toHaveBeenCalled();
+          expect(autofillOrchestrator.fillCipher).toHaveBeenCalled();
+        });
+
+        it("never fills a blocked confirmation", async () => {
+          githubCipher.reprompt = CipherRepromptType.Password;
+          const inlineMenuCipherId = await showConfirmation();
+          now += 500;
+
+          sendConfirmedFill(inlineMenuCipherId, false);
+          await flushPromises();
+
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+        });
+      });
+
+      describe("fillAutofillInlineMenuCipher with a search result", () => {
+        beforeEach(() => {
+          overlayBackground["pageDetailsForTab"][sender.tab.id] = new Map([
+            [sender.frameId, { frameId: sender.frameId, tab: sender.tab, details: pageDetails }],
+          ]);
+          autofillService.isPasswordRepromptRequired.mockResolvedValue(false);
+        });
+
+        it("refuses a result that does not match the page", async () => {
+          sendSearch("git", 1);
+          await flushPromises();
+
+          sendPortMessage(listMessageConnectorSpy, {
+            command: "fillAutofillInlineMenuCipher",
+            inlineMenuCipherId: lastSearchResultsMessage().ciphers[0].id,
+            portKey,
+          });
+          await flushPromises();
+
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+        });
+
+        it("fills a result that matches the page without adding it to the page ciphers", async () => {
+          sendSearch("example", 1);
+          await flushPromises();
+          const pageResult = lastSearchResultsMessage().ciphers.find(
+            (cipher: InlineMenuCipherData) => cipher.name === "Example",
+          );
+
+          sendPortMessage(listMessageConnectorSpy, {
+            command: "fillAutofillInlineMenuCipher",
+            inlineMenuCipherId: pageResult.id,
+            portKey,
+          });
+          await flushPromises();
+
+          expect(autofillOrchestrator.fillCipher).toHaveBeenCalledWith(
+            expect.objectContaining({ cipher: pageCipher }),
+          );
+          expect(Array.from(overlayBackground["inlineMenuCiphers"].keys())).toEqual([
+            "inline-menu-cipher-0",
+          ]);
+        });
       });
     });
 

@@ -1,6 +1,10 @@
+import { InlineMenuListFieldBounds } from "../../../background/abstractions/overlay.background";
+
 export type AutofillInlineMenuIframeExtensionMessage = {
   command: string;
   styles?: Partial<CSSStyleDeclaration>;
+  /** Sent with the list position: the focused field's edges, for flipping the list above it. */
+  fieldBounds?: InlineMenuListFieldBounds;
   theme?: string;
   portKey?: string;
   generatedPassword?: string;

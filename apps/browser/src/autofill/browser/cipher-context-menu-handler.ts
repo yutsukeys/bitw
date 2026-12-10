@@ -4,6 +4,7 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 import { getOptionalUserId } from "@bitwarden/common/auth/services/account.service";
+import { DomainSettingsService } from "@bitwarden/common/autofill/services/domain-settings.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherType } from "@bitwarden/common/vault/enums";
@@ -11,6 +12,7 @@ import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 
 import { CipherUse, FillCipherPolicy } from "../services/abstractions/fill-cipher-policy";
 import { AutofillCipherTypeId } from "../types";
+import { CipherUrlRank, rankCipherForUrl, sortByCipherUrlRank } from "../utils/cipher-url-rank";
 
 import { MainContextMenuHandler } from "./main-context-menu-handler";
 
@@ -21,6 +23,8 @@ export class CipherContextMenuHandler {
     private cipherService: CipherService,
     private accountService: AccountService,
     private fillCipherPolicy: FillCipherPolicy,
+    /** When set, logins are listed by page rank (this site first, other subdomains last). */
+    private domainSettingsService?: DomainSettingsService,
   ) {}
 
   async update(url: string, currentUriIsBlocked: boolean = false) {
@@ -58,6 +62,7 @@ export class CipherContextMenuHandler {
       },
     );
     ciphers.sort((a, b) => this.cipherService.sortCiphersByLastUsedThenName(a, b));
+    const orderedCiphers = await this.rankCiphers(ciphers, url);
 
     const groupedCiphers: Record<AutofillCipherTypeId, CipherView[]> = ciphers.reduce(
       (ciphersByType, cipher) => {
@@ -94,13 +99,29 @@ export class CipherContextMenuHandler {
       await this.mainContextMenuHandler.noCards();
     }
 
-    for (const cipher of ciphers) {
+    for (const cipher of orderedCiphers) {
       await this.updateForCipher(cipher);
     }
 
     if (currentUriIsBlocked) {
       await this.mainContextMenuHandler.removeBlockedUriMenuItems();
     }
+  }
+
+  /** Orders already sorted ciphers by page rank, keeping their order within a rank. */
+  private async rankCiphers(ciphers: CipherView[], url: string): Promise<CipherView[]> {
+    if (!this.domainSettingsService) {
+      return ciphers;
+    }
+    const [equivalentDomains, defaultMatch] = await Promise.all([
+      firstValueFrom(this.domainSettingsService.getUrlEquivalentDomains(url)),
+      firstValueFrom(this.domainSettingsService.resolvedDefaultUriMatchStrategy$),
+    ]);
+    return sortByCipherUrlRank(ciphers, (cipher) =>
+      cipher == null
+        ? CipherUrlRank.ThisSite
+        : rankCipherForUrl(cipher, url, equivalentDomains, defaultMatch),
+    );
   }
 
   private async updateForCipher(cipher: CipherView) {

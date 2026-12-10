@@ -336,6 +336,10 @@ html {
 :root:root bit-form-field {
   margin-bottom: 10px !important;
 }
+/* honour <bit-form-field disableMargin> (it drops the host's tw-mb-4) */
+:root:root bit-form-field:not(.tw-mb-4) {
+  margin-bottom: 0 !important;
+}
 :root:root bit-form-field label {
   font-size: 12.5px !important;
   margin-bottom: 2px;
@@ -495,6 +499,11 @@ html {
 }
 :root:root tools-password-settings bit-card > div.tw-mb-4.tw-flex {
   margin-bottom: 12px !important;
+}
+/* the character-set checkboxes sit in one wrapped row; their own form-control margin only added a
+   hole between that row and "Minimum numbers" */
+:root:root tools-password-settings bit-card > div.tw-mb-4.tw-flex > bit-form-control {
+  margin-bottom: 0 !important;
 }
 
 /* segmented toggle: the checked label paints the pill, so the library's sliding indicator

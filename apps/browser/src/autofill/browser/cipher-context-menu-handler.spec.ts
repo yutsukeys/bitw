@@ -1,12 +1,21 @@
 import { mock, MockProxy } from "jest-mock-extended";
+import { of } from "rxjs";
 
 import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
+import { DomainSettingsService } from "@bitwarden/common/autofill/services/domain-settings.service";
+import {
+  UriMatchStrategy,
+  UriMatchStrategySetting,
+} from "@bitwarden/common/models/domain/domain-service";
 import { mockAccountServiceWith } from "@bitwarden/common/spec";
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherRepromptType } from "@bitwarden/common/vault/enums/cipher-reprompt-type";
+import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
+import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
+import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 
 import { CipherUse, FillCipherPolicy } from "../services/abstractions/fill-cipher-policy";
 
@@ -160,6 +169,44 @@ describe("CipherContextMenuHandler", () => {
         "7",
         cardCipher,
       );
+    });
+
+    it("lists this site's logins before logins for other subdomains", async () => {
+      const domainSettingsService = mock<DomainSettingsService>();
+      domainSettingsService.getUrlEquivalentDomains.mockReturnValue(of(new Set<string>()));
+      domainSettingsService.resolvedDefaultUriMatchStrategy$ = of(
+        UriMatchStrategy.Domain as UriMatchStrategySetting,
+      );
+      sut = new CipherContextMenuHandler(
+        mainContextMenuHandler,
+        authService,
+        cipherService,
+        accountService,
+        fillCipherPolicy,
+        domainSettingsService,
+      );
+      authService.getAuthStatus.mockResolvedValue(AuthenticationStatus.Unlocked);
+      mainContextMenuHandler.init.mockResolvedValue(true);
+      const loginFor = (id: string, uri: string) => {
+        const cipher = Object.assign(new CipherView(), { id, name: id, type: CipherType.Login });
+        cipher.login = new LoginView();
+        const uriView = new LoginUriView();
+        uriView.uri = uri;
+        cipher.login.uris = [uriView];
+        return cipher;
+      };
+      fillCipherPolicy.ciphersForUrl.mockResolvedValue([
+        null,
+        loginFor("drop", "https://drop.example.com"),
+        loginFor("vault", "https://vault.example.com"),
+      ] as any[]);
+
+      await sut.update("https://vault.example.com/login");
+
+      expect(mainContextMenuHandler.loadOptions.mock.calls.map(([, id]) => id)).toEqual([
+        "vault",
+        "drop",
+      ]);
     });
   });
 });

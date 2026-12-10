@@ -15,6 +15,7 @@ import {
 import {
   createAutofillOverlayCipherDataMock,
   createInitAutofillInlineMenuListMessageMock,
+  overlayPagesTranslations,
 } from "../../../../spec/autofill-mocks";
 import { flushPromises, postWindowMessage } from "../../../../spec/testing-utils";
 import { EventSecurity } from "../../../../utils/event-security";
@@ -1049,6 +1050,683 @@ describe("AutofillInlineMenuList", () => {
           expect.objectContaining({ command: "showAllInlineMenuItems", token: "test-token" }),
           expectedOrigin,
         );
+      });
+    });
+
+    describe("whole-vault search", () => {
+      const container = () => autofillInlineMenuList["inlineMenuListContainer"];
+      const searchInput = () =>
+        container().querySelector(".inline-menu-search-input") as HTMLInputElement;
+      const searchButton = () => container().querySelector("#search-vault-button") as HTMLElement;
+      const postedCommands = (command: string) =>
+        (globalThis.parent.postMessage as jest.Mock).mock.calls
+          .map(([message]) => message)
+          .filter((message) => message.command === command);
+      const searchResult = (index: number, pageMatch: boolean, savedHost?: string) =>
+        createAutofillOverlayCipherDataMock(index, {
+          id: `inline-menu-search-1-${index}`,
+          login: { username: `username${index}`, passkey: null },
+          searchResult: { pageMatch, savedHost },
+        });
+      const sendResults = async (ciphers: InlineMenuCipherData[], hasMore = false) => {
+        const [request] = postedCommands("searchInlineMenuCiphers").slice(-1);
+        postWindowMessage({
+          command: "updateAutofillInlineMenuListSearchResults",
+          requestId: request.requestId,
+          ciphers,
+          hasMore,
+          token: "test-token",
+        });
+        await flushPromises();
+      };
+      const enterSearch = async () => {
+        searchButton().dispatchEvent(new MouseEvent("click"));
+        await flushPromises();
+      };
+
+      beforeEach(() => {
+        jest.useFakeTimers();
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      it("offers no search unless the background enables it", async () => {
+        postWindowMessage(createInitAutofillInlineMenuListMessageMock({ portKey }));
+        await flushPromises();
+
+        expect(searchButton()).toBeNull();
+        expect(container().querySelector(".inline-menu-search")).toBeNull();
+      });
+
+      it("adds a Search vault footer that shares its row with Show all items", async () => {
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            searchEnabled: true,
+            inlineMenuFilterIsActive: true,
+            portKey,
+          }),
+        );
+        await flushPromises();
+
+        const footer = searchButton().parentElement;
+        expect(footer.classList).toContain("inline-menu-list-button-container--split");
+        expect(footer.querySelector("#show-all-items-button")).not.toBeNull();
+        expect(container().querySelectorAll(".inline-menu-list-button-container")).toHaveLength(1);
+        // Nothing takes focus when the menu opens.
+        expect(container().querySelector(".inline-menu-search-input")).toBeNull();
+      });
+
+      it("shows search on card fields only when the list is long", async () => {
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            searchEnabled: true,
+            inlineMenuFillType: CipherType.Card,
+            ciphers: [
+              createAutofillOverlayCipherDataMock(1),
+              createAutofillOverlayCipherDataMock(2),
+            ],
+            portKey,
+          }),
+        );
+        await flushPromises();
+
+        expect(searchButton()).toBeNull();
+      });
+
+      it("shows the search box, the empty message and New login when nothing matches the page", async () => {
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            searchEnabled: true,
+            searchEmptyMessage: "No saved logins for rates.example.com",
+            ciphers: [],
+            portKey,
+          }),
+        );
+        await flushPromises();
+
+        expect(searchInput()).not.toBeNull();
+        expect(globalThis.document.activeElement).not.toBe(autofillInlineMenuList);
+        expect(container().querySelector(".no-items").textContent).toBe(
+          "No saved logins for rates.example.com",
+        );
+        expect(container().querySelector("#new-item-button")).not.toBeNull();
+      });
+
+      describe("search mode", () => {
+        beforeEach(async () => {
+          postWindowMessage(
+            createInitAutofillInlineMenuListMessageMock({ searchEnabled: true, portKey }),
+          );
+          await flushPromises();
+          await enterSearch();
+        });
+
+        it("asks for suggestions right away and hides the footers", () => {
+          expect(postedCommands("searchInlineMenuCiphers")).toEqual([
+            expect.objectContaining({ query: "", requestId: 1 }),
+          ]);
+          expect(container().classList).toContain("inline-menu-list-container--search");
+          expect(container().querySelector(".inline-menu-list-button-container")).toBeNull();
+        });
+
+        it("debounces typing before it searches", () => {
+          searchInput().value = "git";
+          searchInput().dispatchEvent(new Event("input"));
+          searchInput().value = "gith";
+          searchInput().dispatchEvent(new Event("input"));
+          expect(postedCommands("searchInlineMenuCiphers")).toHaveLength(1);
+
+          jest.advanceTimersByTime(150);
+
+          expect(postedCommands("searchInlineMenuCiphers")).toEqual([
+            expect.objectContaining({ query: "" }),
+            expect.objectContaining({ query: "gith", requestId: 2 }),
+          ]);
+        });
+
+        it("waits for an input method to finish composing", () => {
+          searchInput().value = "zh";
+          searchInput().dispatchEvent(new InputEvent("input", { isComposing: true }));
+          jest.advanceTimersByTime(150);
+          expect(postedCommands("searchInlineMenuCiphers")).toHaveLength(1);
+
+          searchInput().value = "中";
+          searchInput().dispatchEvent(new CompositionEvent("compositionend"));
+          jest.advanceTimersByTime(150);
+
+          expect(postedCommands("searchInlineMenuCiphers")[1]).toEqual(
+            expect.objectContaining({ query: "中" }),
+          );
+        });
+
+        it("shows results with the saved host and drops stale responses", async () => {
+          postWindowMessage({
+            command: "updateAutofillInlineMenuListSearchResults",
+            requestId: 99,
+            ciphers: [searchResult(9, false, "stale.example.com")],
+            hasMore: false,
+            token: "test-token",
+          });
+          await flushPromises();
+          expect(container().querySelector(".fill-cipher-button")).toBeNull();
+
+          await sendResults([
+            searchResult(1, true),
+            searchResult(2, false, "github.com"),
+            searchResult(3, false),
+          ]);
+
+          const subtitles = Array.from(container().querySelectorAll(".cipher-subtitle")).map(
+            (element) => element.textContent,
+          );
+          expect(subtitles).toEqual([
+            "username1",
+            "username2 · github.com",
+            `username3 · ${overlayPagesTranslations.inlineMenuNoWebsiteSaved}`,
+          ]);
+        });
+
+        it("shows the narrow-results hint when capped and the no-match message when empty", async () => {
+          await sendResults([searchResult(1, false, "a.example.com")], true);
+          expect(container().querySelector(".inline-menu-list-search-hint")).not.toBeNull();
+
+          searchInput().value = "zzz";
+          searchInput().dispatchEvent(new Event("input"));
+          jest.advanceTimersByTime(150);
+          await sendResults([]);
+
+          expect(container().querySelector(".no-items").textContent).toBe(
+            overlayPagesTranslations.noItemsMatchSearch,
+          );
+        });
+
+        it("keeps the search view when the background pushes page ciphers", async () => {
+          await sendResults([searchResult(1, false, "github.com")]);
+
+          postWindowMessage({
+            command: "updateAutofillInlineMenuListCiphers",
+            ciphers: [createAutofillOverlayCipherDataMock(5)],
+            searchEnabled: true,
+            token: "test-token",
+          });
+          await flushPromises();
+
+          expect(searchInput()).not.toBeNull();
+          expect(container().querySelector(".cipher-subtitle").textContent).toBe(
+            "username1 · github.com",
+          );
+        });
+
+        it("fills a result that matches the page and asks to confirm one that does not", async () => {
+          await sendResults([searchResult(1, true), searchResult(2, false, "github.com")]);
+          const buttons = container().querySelectorAll(".fill-cipher-button");
+
+          buttons[0].dispatchEvent(new MouseEvent("click"));
+          buttons[1].dispatchEvent(new MouseEvent("click"));
+
+          expect(postedCommands("fillAutofillInlineMenuCipher")).toEqual([
+            expect.objectContaining({ inlineMenuCipherId: "inline-menu-search-1-1" }),
+          ]);
+          expect(postedCommands("requestInlineMenuFillConfirmation")).toEqual([
+            expect.objectContaining({ inlineMenuCipherId: "inline-menu-search-1-2" }),
+          ]);
+        });
+
+        it("clears the text on Escape, then lets Escape close the menu", async () => {
+          searchInput().value = "git";
+          const first = new KeyboardEvent("keydown", {
+            code: "Escape",
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+          });
+          searchInput().dispatchEvent(first);
+
+          expect(first.defaultPrevented).toBe(true);
+          expect(searchInput().value).toBe("");
+          // Earlier lists in this suite also listen on the document, so count only this test's posts.
+          expect(postedCommands("redirectAutofillInlineMenuFocusOut")).toHaveLength(0);
+
+          const second = new KeyboardEvent("keydown", {
+            code: "Escape",
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+          });
+          searchInput().dispatchEvent(second);
+          expect(postedCommands("redirectAutofillInlineMenuFocusOut").length).toBeGreaterThan(0);
+          expect(postedCommands("redirectAutofillInlineMenuFocusOut")[0]).toEqual(
+            expect.objectContaining({ direction: "current" }),
+          );
+        });
+
+        it("moves between the search box and the results with the arrow keys", async () => {
+          await sendResults([searchResult(1, true), searchResult(2, true)]);
+          const firstButton = container().querySelector(".fill-cipher-button") as HTMLElement;
+          jest.spyOn(firstButton, "focus");
+          jest.spyOn(searchInput(), "focus");
+
+          searchInput().dispatchEvent(new KeyboardEvent("keyup", { code: "ArrowDown" }));
+          firstButton.dispatchEvent(new KeyboardEvent("keyup", { code: "ArrowUp" }));
+
+          expect(firstButton.focus).toHaveBeenCalled();
+          expect(searchInput().focus).toHaveBeenCalled();
+        });
+
+        it("leaves Escape and the arrow keys to an input method while it composes", () => {
+          searchInput().value = "zhong";
+          const composing = new KeyboardEvent("keydown", {
+            code: "Escape",
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            isComposing: true,
+          });
+
+          searchInput().dispatchEvent(composing);
+
+          expect(composing.defaultPrevented).toBe(false);
+          expect(searchInput().value).toBe("zhong");
+          expect(postedCommands("redirectAutofillInlineMenuFocusOut")).toHaveLength(0);
+        });
+
+        it("fills the first result on Enter once the latest results arrive", async () => {
+          searchInput().value = "git";
+          searchInput().dispatchEvent(new Event("input"));
+          searchInput().dispatchEvent(new KeyboardEvent("keydown", { code: "Enter" }));
+          await sendResults([searchResult(1, true)]);
+
+          expect(postedCommands("fillAutofillInlineMenuCipher")).toEqual([
+            expect.objectContaining({ inlineMenuCipherId: "inline-menu-search-1-1" }),
+          ]);
+        });
+      });
+
+      it("shows the suggestions when the empty state's search box gets focus", async () => {
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            searchEnabled: true,
+            searchEmptyMessage: "No saved logins for rates.example.com",
+            ciphers: [],
+            portKey,
+          }),
+        );
+        await flushPromises();
+        expect(postedCommands("searchInlineMenuCiphers")).toHaveLength(0);
+
+        searchInput().dispatchEvent(new FocusEvent("focus"));
+
+        expect(postedCommands("searchInlineMenuCiphers")).toEqual([
+          expect.objectContaining({ query: "", requestId: 1 }),
+        ]);
+        // The message and footer stay until the suggestions replace them, so the menu keeps its height.
+        expect(container().querySelector(".no-items")).not.toBeNull();
+        expect(container().querySelector("#new-item-button")).not.toBeNull();
+      });
+
+      it("gives the search empty message one style in and out of search mode", async () => {
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            searchEnabled: true,
+            searchEmptyMessage: "No saved logins for rates.example.com",
+            ciphers: [],
+            portKey,
+          }),
+        );
+        await flushPromises();
+        expect(container().querySelector(".no-items").classList).toContain(
+          "inline-menu-list-message--search",
+        );
+
+        searchInput().dispatchEvent(new FocusEvent("focus"));
+        await sendResults([]);
+
+        expect(container().querySelector(".no-items").classList).toContain(
+          "inline-menu-list-message--search",
+        );
+        expect(container().querySelectorAll(".no-items")).toHaveLength(1);
+      });
+
+      describe("the other sites heading in search mode", () => {
+        const headings = () =>
+          Array.from(container().querySelectorAll(".inline-menu-list-heading--other-sites"));
+        const otherSiteResult = (index: number, host: string) =>
+          createAutofillOverlayCipherDataMock(index, {
+            id: `inline-menu-search-1-${index}`,
+            login: { username: `username${index}`, passkey: null, otherSite: { host } },
+            searchResult: { pageMatch: true },
+          });
+
+        beforeEach(async () => {
+          postWindowMessage(
+            createInitAutofillInlineMenuListMessageMock({
+              searchEnabled: true,
+              otherSitesHeading: "Other example.com sites",
+              ciphers: [
+                createAutofillOverlayCipherDataMock(1),
+                createAutofillOverlayCipherDataMock(2, {
+                  login: {
+                    username: "username2",
+                    passkey: null,
+                    otherSite: { host: "drop.example.com" },
+                  },
+                }),
+              ],
+              portKey,
+            }),
+          );
+          await flushPromises();
+          await enterSearch();
+        });
+
+        it("keeps the heading in the suggestions, before the first other-site row", async () => {
+          await sendResults([
+            searchResult(1, true),
+            otherSiteResult(2, "drop.example.com"),
+            searchResult(3, false, "rates.example.com"),
+          ]);
+
+          const items = Array.from(container().querySelector(".inline-menu-list-actions").children);
+          expect(headings()).toHaveLength(1);
+          expect(items.indexOf(headings()[0])).toBe(1);
+        });
+
+        it("starts the group with a same-domain suggestion that is not a page match", async () => {
+          await sendResults([searchResult(1, true), searchResult(3, false, "rates.example.com")]);
+
+          const items = Array.from(container().querySelector(".inline-menu-list-actions").children);
+          expect(headings()).toHaveLength(1);
+          expect(items.indexOf(headings()[0])).toBe(1);
+        });
+
+        it("shows no heading for typed results", async () => {
+          searchInput().value = "drop";
+          searchInput().dispatchEvent(new Event("input"));
+          jest.advanceTimersByTime(150);
+          await sendResults([otherSiteResult(2, "drop.example.com")]);
+
+          expect(headings()).toHaveLength(0);
+        });
+      });
+
+      it("splits the subtitle of a result saved elsewhere so the host is never cut first", async () => {
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({ searchEnabled: true, portKey }),
+        );
+        await flushPromises();
+        await enterSearch();
+        await sendResults([searchResult(1, true), searchResult(2, false, "drop.lvh.me:8811")]);
+
+        const subtitles = container().querySelectorAll(".cipher-subtitle");
+        expect(subtitles[0].classList).not.toContain("cipher-subtitle--split");
+        expect(subtitles[1].querySelector(".cipher-subtitle-user").textContent).toBe("username2");
+        expect(subtitles[1].querySelector(".cipher-subtitle-host").textContent).toBe(
+          " · drop.lvh.me:8811",
+        );
+        expect(subtitles[1].getAttribute("title")).toBe("username2 · drop.lvh.me:8811");
+      });
+
+      it("starts searching when a letter is typed on a list row", async () => {
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({ searchEnabled: true, portKey }),
+        );
+        await flushPromises();
+        const row = container().querySelector(".fill-cipher-button") as HTMLElement;
+
+        row.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "g", bubbles: true, cancelable: true }),
+        );
+
+        expect(searchInput().value).toBe("g");
+        expect(postedCommands("searchInlineMenuCiphers")).toEqual([
+          expect.objectContaining({ query: "g" }),
+        ]);
+      });
+
+      describe("the fill confirmation panel", () => {
+        const showPanel = async (overrides = {}) => {
+          postWindowMessage({
+            command: "showAutofillInlineMenuFillConfirmation",
+            inlineMenuCipherId: "inline-menu-search-1-2",
+            title: "Fill on rates.example.com?",
+            savedFor: "Saved for github.com",
+            canSaveUri: true,
+            token: "test-token",
+            ...overrides,
+          });
+          await flushPromises();
+        };
+        const panelButtons = () =>
+          Array.from(
+            container().querySelectorAll<HTMLButtonElement>(".inline-menu-fill-confirm-button"),
+          );
+        let now: number;
+
+        beforeEach(async () => {
+          now = 1000;
+          jest.spyOn(globalThis.performance, "now").mockImplementation(() => now);
+          postWindowMessage(
+            createInitAutofillInlineMenuListMessageMock({ searchEnabled: true, portKey }),
+          );
+          await flushPromises();
+          await enterSearch();
+          await sendResults([searchResult(1, true), searchResult(2, false, "github.com")]);
+        });
+
+        it("ignores a panel for an item the list does not show", async () => {
+          await showPanel({ inlineMenuCipherId: "inline-menu-search-1-7" });
+
+          expect(container().querySelector(".inline-menu-fill-confirm")).toBeNull();
+        });
+
+        it("shows both fill choices and Back, and ignores clicks for 400ms", async () => {
+          await showPanel();
+
+          expect(container().querySelector(".inline-menu-fill-confirm-title").textContent).toBe(
+            "Fill on rates.example.com?",
+          );
+          expect(panelButtons().map((button) => button.textContent)).toEqual([
+            overlayPagesTranslations.autofillAndSaveThisSite,
+            overlayPagesTranslations.autofillOnly,
+            overlayPagesTranslations.back,
+          ]);
+
+          panelButtons()[0].dispatchEvent(new MouseEvent("click"));
+          expect(postedCommands("fillConfirmedInlineMenuCipher")).toHaveLength(0);
+
+          now += 450;
+          panelButtons()[0].dispatchEvent(new MouseEvent("click"));
+          panelButtons()[1].dispatchEvent(new MouseEvent("click"));
+          expect(postedCommands("fillConfirmedInlineMenuCipher")).toEqual([
+            expect.objectContaining({
+              inlineMenuCipherId: "inline-menu-search-1-2",
+              saveUri: true,
+            }),
+            expect.objectContaining({
+              inlineMenuCipherId: "inline-menu-search-1-2",
+              saveUri: false,
+            }),
+          ]);
+        });
+
+        it("offers only Autofill only for an item that cannot be edited", async () => {
+          await showPanel({ canSaveUri: false });
+
+          expect(panelButtons().map((button) => button.textContent)).toEqual([
+            overlayPagesTranslations.autofillOnly,
+            overlayPagesTranslations.back,
+          ]);
+        });
+
+        it("offers only Open item when the fill is blocked", async () => {
+          await showPanel({ blockedReason: "reprompt" });
+          now += 450;
+
+          expect(container().querySelector(".inline-menu-fill-confirm-note").textContent).toBe(
+            overlayPagesTranslations.inlineMenuRepromptFillBlocked,
+          );
+          panelButtons()[0].dispatchEvent(new MouseEvent("click"));
+          expect(postedCommands("viewSelectedCipher")).toEqual([
+            expect.objectContaining({ inlineMenuCipherId: "inline-menu-search-1-2" }),
+          ]);
+          expect(postedCommands("fillConfirmedInlineMenuCipher")).toHaveLength(0);
+        });
+
+        it("goes back to the results on Escape without closing the menu", async () => {
+          await showPanel();
+          const escape = new KeyboardEvent("keydown", {
+            code: "Escape",
+            bubbles: true,
+            composed: true,
+          });
+
+          panelButtons()[0].dispatchEvent(escape);
+
+          expect(container().querySelector(".inline-menu-fill-confirm")).toBeNull();
+          expect(container().querySelectorAll(".fill-cipher-button")).toHaveLength(2);
+          expect(postedCommands("redirectAutofillInlineMenuFocusOut")).toHaveLength(0);
+        });
+      });
+    });
+
+    describe("the other sites heading", () => {
+      const otherSite = (index: number, host?: string) =>
+        createAutofillOverlayCipherDataMock(index, {
+          login: { username: `username${index}`, passkey: null, otherSite: { host } },
+        });
+      const headings = () =>
+        Array.from(
+          autofillInlineMenuList["inlineMenuListContainer"].querySelectorAll(
+            ".inline-menu-list-heading--other-sites",
+          ),
+        );
+      const initWith = async (ciphers: InlineMenuCipherData[], otherSitesHeading?: string) => {
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({ ciphers, otherSitesHeading, portKey }),
+        );
+        await flushPromises();
+      };
+
+      it("puts the heading once, before the first cipher saved for another subdomain", async () => {
+        await initWith(
+          [
+            createAutofillOverlayCipherDataMock(1),
+            otherSite(2, "drop.example.com"),
+            otherSite(3, "rates.example.com"),
+          ],
+          "Other example.com sites",
+        );
+
+        const items = Array.from(
+          autofillInlineMenuList["inlineMenuListContainer"].querySelector(
+            ".inline-menu-list-actions",
+          ).children,
+        );
+        expect(headings()).toHaveLength(1);
+        expect(items.map((item) => item.textContent?.includes("Other example.com sites"))).toEqual([
+          false,
+          true,
+          false,
+          false,
+        ]);
+        expect(headings()[0].querySelector("button")).toBeNull();
+      });
+
+      it("shows the username and the saved host as the subtitle", async () => {
+        await initWith([otherSite(2, "drop.example.com"), otherSite(3)], "Other example.com sites");
+
+        const subtitles = Array.from(
+          autofillInlineMenuList["inlineMenuListContainer"].querySelectorAll(".cipher-subtitle"),
+        ).map((element) => element.textContent);
+        expect(subtitles).toEqual(["username2 · drop.example.com", "username3"]);
+      });
+
+      it("splits the subtitle so a long username is shortened before the host", async () => {
+        await initWith([otherSite(2, "drop.lvh.me:8811")], "Other example.com sites");
+
+        const subtitle =
+          autofillInlineMenuList["inlineMenuListContainer"].querySelector(".cipher-subtitle");
+        expect(subtitle.classList).toContain("cipher-subtitle--split");
+        expect(subtitle.querySelector(".cipher-subtitle-user").textContent).toBe("username2");
+        expect(subtitle.querySelector(".cipher-subtitle-host").textContent).toBe(
+          " · drop.lvh.me:8811",
+        );
+      });
+
+      it("moves from the footer to the first and last logins past the heading", async () => {
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            ciphers: [otherSite(2, "drop.example.com"), otherSite(3, "rates.example.com")],
+            otherSitesHeading: "Other example.com sites",
+            searchEnabled: true,
+            portKey,
+          }),
+        );
+        await flushPromises();
+        const container = autofillInlineMenuList["inlineMenuListContainer"];
+        const fillButtons = container.querySelectorAll<HTMLElement>(".fill-cipher-button");
+        const footerButton = container.querySelector<HTMLElement>("#search-vault-button");
+        jest.spyOn(fillButtons[0], "focus");
+        jest.spyOn(fillButtons[1], "focus");
+
+        footerButton.dispatchEvent(new KeyboardEvent("keyup", { code: "ArrowDown" }));
+        expect(fillButtons[0].focus).toHaveBeenCalledTimes(1);
+
+        footerButton.dispatchEvent(new KeyboardEvent("keyup", { code: "ArrowUp" }));
+        expect(fillButtons[1].focus).toHaveBeenCalledTimes(1);
+      });
+
+      it("puts the heading first when only other subdomains match", async () => {
+        await initWith([otherSite(2, "drop.example.com")], "Other example.com sites");
+
+        const list = autofillInlineMenuList["inlineMenuListContainer"].querySelector(
+          ".inline-menu-list-actions",
+        );
+        expect(list.firstElementChild?.classList).toContain(
+          "inline-menu-list-heading--other-sites",
+        );
+      });
+
+      it("shows no heading without ciphers for other subdomains", async () => {
+        await initWith([createAutofillOverlayCipherDataMock(1)], "Other example.com sites");
+
+        expect(headings()).toHaveLength(0);
+      });
+
+      it("rebuilds the heading when the list updates", async () => {
+        await initWith([otherSite(2, "drop.example.com")], "Other example.com sites");
+
+        postWindowMessage({
+          command: "updateAutofillInlineMenuListCiphers",
+          ciphers: [createAutofillOverlayCipherDataMock(1), otherSite(2, "drop.example.com")],
+          otherSitesHeading: "Other example.com sites",
+        });
+        await flushPromises();
+
+        expect(headings()).toHaveLength(1);
+      });
+
+      it("skips the heading with the arrow keys", async () => {
+        await initWith(
+          [createAutofillOverlayCipherDataMock(1), otherSite(2, "drop.example.com")],
+          "Other example.com sites",
+        );
+        const fillButtons =
+          autofillInlineMenuList["inlineMenuListContainer"].querySelectorAll<HTMLElement>(
+            ".fill-cipher-button",
+          );
+        jest.spyOn(fillButtons[0], "focus");
+        jest.spyOn(fillButtons[1], "focus");
+
+        fillButtons[0].dispatchEvent(new KeyboardEvent("keyup", { code: "ArrowDown" }));
+        expect(fillButtons[1].focus).toHaveBeenCalledTimes(1);
+        expect(fillButtons[0].focus).not.toHaveBeenCalled();
+
+        fillButtons[1].dispatchEvent(new KeyboardEvent("keyup", { code: "ArrowUp" }));
+        expect(fillButtons[0].focus).toHaveBeenCalledTimes(1);
+        expect(fillButtons[1].focus).toHaveBeenCalledTimes(1);
       });
     });
 

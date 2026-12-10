@@ -55,6 +55,7 @@ import {
   IconButtonModule,
   ItemModule,
   LinkModule,
+  RadioButtonModule,
   SectionComponent,
   SectionHeaderComponent,
   SelectModule,
@@ -70,6 +71,11 @@ import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-heade
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 
 import { FillAssistPopoverComponent } from "./fill-assist-popover/fill-assist-popover.component";
+import {
+  strategyForSubdomainMatching,
+  SubdomainMatching,
+  subdomainMatchingForStrategy,
+} from "./subdomain-matching";
 
 // FIXME(https://bitwarden.atlassian.net/browse/CL-764): Migrate to OnPush
 // eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
@@ -91,6 +97,7 @@ import { FillAssistPopoverComponent } from "./fill-assist-popover/fill-assist-po
     PopOutComponent,
     PopupHeaderComponent,
     PopupPageComponent,
+    RadioButtonModule,
     RouterModule,
     SectionComponent,
     SectionHeaderComponent,
@@ -150,8 +157,18 @@ export class AutofillComponent implements OnInit {
     enableContextMenuItem: new FormControl(),
     enableAutoTotpCopy: new FormControl(),
     clearClipboard: new FormControl(),
-    defaultUriMatch: new FormControl(),
   });
+
+  /**
+   * Website matching: the plain-language "Subdomains" choice and the advanced default URI match
+   * strategy it maps onto. Both edit the same stored setting.
+   */
+  protected websiteMatchingForm = new FormGroup({
+    subdomains: new FormControl<SubdomainMatching>(SubdomainMatching.PreferExact),
+    defaultUriMatch: new FormControl<UriMatchStrategySetting | null>(UriMatchStrategy.Domain),
+  });
+
+  protected readonly SubdomainMatching = SubdomainMatching;
 
   protected isDefaultUriMatchDisabledByPolicy = false;
 
@@ -196,8 +213,8 @@ export class AutofillComponent implements OnInit {
     private restrictedItemTypesService: RestrictedItemTypesService,
   ) {
     this.autofillOnPageLoadOptions = [
-      { name: this.i18nService.t("autoFillOnPageLoadYes"), value: true },
-      { name: this.i18nService.t("autoFillOnPageLoadNo"), value: false },
+      { name: this.i18nService.t("autofillOnPageLoadDefaultNoV2"), value: false },
+      { name: this.i18nService.t("autofillOnPageLoadDefaultYesV2"), value: true },
     ];
     this.clearClipboardOptions = [
       { name: i18nService.t("never"), value: ClearClipboardDelay.Never },
@@ -209,7 +226,7 @@ export class AutofillComponent implements OnInit {
       { name: i18nService.t("fiveMinutes"), value: ClearClipboardDelay.FiveMinutes },
     ];
     this.uriMatchOptions = [
-      { name: i18nService.t("baseDomainOptionRecommended"), value: UriMatchStrategy.Domain },
+      { name: i18nService.t("baseDomain"), value: UriMatchStrategy.Domain },
       { name: i18nService.t("host"), value: UriMatchStrategy.Host },
       { name: i18nService.t("exact"), value: UriMatchStrategy.Exact },
       { name: i18nService.t("never"), value: UriMatchStrategy.Never },
@@ -295,10 +312,6 @@ export class AutofillComponent implements OnInit {
       this.autofillSettingsService.autofillOnPageLoadDefault$,
     );
 
-    if (this.enableAutofillOnPageLoad === false) {
-      this.autofillOnPageLoadForm.controls.defaultAutofill.disable();
-    }
-
     this.autofillOnPageLoadForm.controls.defaultAutofill.patchValue(
       this.autofillOnPageLoadDefault,
       { emitEvent: false },
@@ -308,7 +321,6 @@ export class AutofillComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((value) => {
         void this.autofillSettingsService.setAutofillOnPageLoad(value);
-        this.enableDefaultAutofillControl(value);
       });
 
     this.autofillOnPageLoadForm.controls.defaultAutofill.valueChanges
@@ -391,9 +403,13 @@ export class AutofillComponent implements OnInit {
     );
     this.defaultUriMatch = defaultUriMatch == null ? UriMatchStrategy.Domain : defaultUriMatch;
 
-    this.additionalOptionsForm.controls.defaultUriMatch.patchValue(this.defaultUriMatch, {
+    this.websiteMatchingForm.controls.defaultUriMatch.patchValue(this.defaultUriMatch, {
       emitEvent: false,
     });
+    this.websiteMatchingForm.controls.subdomains.patchValue(
+      subdomainMatchingForStrategy(this.defaultUriMatch),
+      { emitEvent: false },
+    );
 
     this.applyUriMatchPolicy();
 
@@ -416,7 +432,30 @@ export class AutofillComponent implements OnInit {
         void this.autofillSettingsService.setClearClipboardDelay(value);
       });
 
-    this.additionalOptionsForm.controls.defaultUriMatch.valueChanges
+    // The Subdomains choice only ever writes through the advanced control, so the advanced
+    // option warnings and the stored value stay in one place.
+    this.websiteMatchingForm.controls.subdomains.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((choice) => {
+        const strategy = choice == null ? undefined : strategyForSubdomainMatching(choice);
+        if (
+          strategy !== undefined &&
+          strategy !== this.websiteMatchingForm.controls.defaultUriMatch.value
+        ) {
+          this.websiteMatchingForm.controls.defaultUriMatch.setValue(strategy);
+        }
+      });
+
+    this.websiteMatchingForm.controls.defaultUriMatch.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((strategy) => {
+        this.websiteMatchingForm.controls.subdomains.setValue(
+          subdomainMatchingForStrategy(strategy),
+          { emitEvent: false },
+        );
+      });
+
+    this.websiteMatchingForm.controls.defaultUriMatch.valueChanges
       .pipe(
         startWith(this.defaultUriMatch),
         pairwise(),
@@ -490,14 +529,6 @@ export class AutofillComponent implements OnInit {
   }
   async getAutofillOnPageLoadFromPolicy() {
     await firstValueFrom(this.autofillOnPageLoadFromPolicy$);
-  }
-
-  enableDefaultAutofillControl(enable: boolean = true) {
-    if (enable) {
-      this.autofillOnPageLoadForm.controls.defaultAutofill.enable();
-    } else {
-      this.autofillOnPageLoadForm.controls.defaultAutofill.disable();
-    }
   }
 
   private async setAutofillKeyboardHelperText(command: string) {
@@ -633,10 +664,10 @@ export class AutofillComponent implements OnInit {
       .subscribe((value) => {
         if (value !== null) {
           this.isDefaultUriMatchDisabledByPolicy = true;
-          this.additionalOptionsForm.controls.defaultUriMatch.disable({ emitEvent: false });
+          this.websiteMatchingForm.disable({ emitEvent: false });
         } else {
           this.isDefaultUriMatchDisabledByPolicy = false;
-          this.additionalOptionsForm.controls.defaultUriMatch.enable({ emitEvent: false });
+          this.websiteMatchingForm.enable({ emitEvent: false });
         }
       });
   }
@@ -661,11 +692,11 @@ export class AutofillComponent implements OnInit {
     AdvancedUriOptionDialogComponent.open(this.dialogService, {
       contentKey,
       onContinue: async () => {
-        this.additionalOptionsForm.controls.defaultUriMatch.setValue(current);
+        this.websiteMatchingForm.controls.defaultUriMatch.setValue(current);
         await this.domainSettingsService.setDefaultUriMatchStrategy(current);
       },
       onCancel: async () => {
-        this.additionalOptionsForm.controls.defaultUriMatch.setValue(previous);
+        this.websiteMatchingForm.controls.defaultUriMatch.setValue(previous);
         if (previous !== null) {
           await this.domainSettingsService.setDefaultUriMatchStrategy(previous);
         }
@@ -703,8 +734,7 @@ export class AutofillComponent implements OnInit {
 
   getMatchHints() {
     const hints = ["uriMatchDefaultStrategyHint"];
-    const strategy = this.additionalOptionsForm.get("defaultUriMatch")
-      ?.value as UriMatchStrategySetting;
+    const strategy = this.websiteMatchingForm.controls.defaultUriMatch.value;
     if (
       strategy === UriMatchStrategy.StartsWith ||
       strategy === UriMatchStrategy.RegularExpression
@@ -715,6 +745,12 @@ export class AutofillComponent implements OnInit {
       }
     }
     return hints;
+  }
+
+  /** The name of the stored default URI match strategy, for the "Custom" Subdomains state. */
+  protected get customMatchStrategyName(): string | undefined {
+    const strategy = this.websiteMatchingForm.controls.defaultUriMatch.value;
+    return this.uriMatchOptions.find((option) => option.value === strategy)?.name;
   }
 
   /** Navigates the user from the Autofill Nudge to the proper destination based on their browser. */

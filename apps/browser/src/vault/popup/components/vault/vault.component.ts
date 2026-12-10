@@ -222,6 +222,11 @@ export class VaultComponent implements OnInit, OnDestroy {
 
   protected filteredCiphers$ = this.vaultPopupItemsService.filteredCiphers$;
   protected favoriteCiphers$ = this.vaultPopupItemsService.favoriteCiphers$;
+  /** Logins saved for another subdomain of the current tab's domain, listed under the suggestions. */
+  protected otherSiteCiphers$ = this.vaultPopupItemsService.otherSiteCiphers$;
+  protected otherSitesDomain$ = this.vaultPopupItemsService.otherSitesDomain$;
+  protected otherSitesHeadingKey$ = this.vaultPopupItemsService.otherSitesHeadingKey$;
+  protected otherSiteHosts$ = this.vaultPopupItemsService.otherSiteHosts$;
   protected allFilters$ = this.vaultPopupListFiltersService.allFilters$;
   private readonly vaultPopupListTableService = inject(VaultPopupListTableService);
 

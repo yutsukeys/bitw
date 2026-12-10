@@ -205,4 +205,34 @@ describe("VaultListItemsContainerComponent", () => {
       expect(result).toBe("viewItemTitle");
     });
   });
+
+  describe("row subtitle", () => {
+    // A CipherView carries its subtitle (the username for a login) as `subTitle`.
+    const login = { ...mockCipher, subTitle: "user@example.com" } as PopupCipherViewLike;
+    const subtitle = (cipher: PopupCipherViewLike) => component["rowSubtitle"](cipher);
+
+    it("is the cipher's own subtitle when no hosts are given", () => {
+      expect(subtitle(login)).toBe("user@example.com");
+    });
+
+    it("appends the saved host given for the cipher", () => {
+      fixture.componentRef.setInput("subtitleHosts", new Map([["cipher-1", "drop.example.com"]]));
+
+      expect(subtitle(login)).toBe("user@example.com · drop.example.com");
+    });
+
+    it("keeps the own subtitle for a cipher without a host", () => {
+      fixture.componentRef.setInput("subtitleHosts", new Map([["other", "drop.example.com"]]));
+
+      expect(subtitle(login)).toBe("user@example.com");
+    });
+
+    it("is only the host when the cipher has no subtitle", () => {
+      fixture.componentRef.setInput("subtitleHosts", new Map([["cipher-1", "drop.example.com"]]));
+
+      const noSubtitle = { ...mockCipher, subTitle: undefined } as PopupCipherViewLike;
+
+      expect(subtitle(noSubtitle)).toBe("drop.example.com");
+    });
+  });
 });

@@ -1264,7 +1264,11 @@ export default class MainBackground {
       overrides?.fillCipherPolicy?.({
         cipherService: this.cipherService,
         revealedCipherService: this.revealedCipherService,
-      }) ?? new DefaultFillCipherPolicy(this.cipherService);
+      }) ??
+      new DefaultFillCipherPolicy(this.cipherService, {
+        domainSettingsService: this.domainSettingsService,
+        autofillSettingsService: this.autofillSettingsService,
+      });
     this.folderService = new FolderService(
       this.keyService,
       this.encryptService,
@@ -1810,6 +1814,7 @@ export default class MainBackground {
       this.cipherService,
       this.accountService,
       this.fillCipherPolicy,
+      this.domainSettingsService,
     );
 
     if (chrome.webRequest != null && chrome.webRequest.onAuthRequired != null) {

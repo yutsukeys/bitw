@@ -8,7 +8,9 @@ import { OrganizationService } from "@bitwarden/common/admin-console/abstraction
 import { CollectionView } from "@bitwarden/common/admin-console/models/collections";
 import { Organization } from "@bitwarden/common/admin-console/models/domain/organization";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
+import { DomainSettingsService } from "@bitwarden/common/autofill/services/domain-settings.service";
 import { ProductTierType } from "@bitwarden/common/billing/enums";
+import { UriMatchStrategy } from "@bitwarden/common/models/domain/domain-service";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { uuidAsString } from "@bitwarden/common/platform/abstractions/sdk/sdk.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
@@ -84,6 +86,7 @@ describe("VaultPopupItemsService", () => {
   const accountServiceMock = mockAccountServiceWith(userId);
 
   const revealedCipherService = mock<RevealedCipherService>();
+  const domainSettingsServiceMock = mock<DomainSettingsService>();
   let revealed$: BehaviorSubject<ReadonlyMap<CipherId, CipherView>>;
 
   const restrictedItemTypesService = {
@@ -132,6 +135,8 @@ describe("VaultPopupItemsService", () => {
     vaultAutofillServiceMock.currentAutofillTab$ = new BehaviorSubject({
       url: "https://example.com",
     } as chrome.tabs.Tab);
+    domainSettingsServiceMock.getUrlEquivalentDomains.mockReturnValue(of(new Set<string>()));
+    domainSettingsServiceMock.resolvedDefaultUriMatchStrategy$ = of(UriMatchStrategy.Domain);
 
     vaultAutofillServiceMock.nonLoginCipherTypesOnPage$ = new BehaviorSubject({
       [CipherType.Card]: true,
@@ -176,6 +181,7 @@ describe("VaultPopupItemsService", () => {
     testBed = TestBed.configureTestingModule({
       providers: [
         { provide: RevealedCipherService, useValue: revealedCipherService },
+        { provide: DomainSettingsService, useValue: domainSettingsServiceMock },
         { provide: CipherService, useValue: cipherServiceMock },
         { provide: VaultSettingsService, useValue: vaultSettingsServiceMock },
         { provide: SearchService, useValue: searchService },
@@ -389,6 +395,102 @@ describe("VaultPopupItemsService", () => {
 
       expect(deletedCiphers).toHaveLength(2);
       expect(deletedCiphers.map((c) => c.id)).toContain("restricted");
+    });
+  });
+
+  describe("ranking by subdomain", () => {
+    const login = (id: string, uri: string, lastUsedDate?: number) =>
+      ({
+        id,
+        type: CipherType.Login,
+        name: `Login ${id}`,
+        favorite: false,
+        collectionIds: [],
+        login: { username: `user${id}`, uris: [{ uri }] },
+        localData: lastUsedDate ? { lastUsedDate } : undefined,
+      }) as unknown as CipherView;
+
+    let vault: CipherView;
+    let apex: CipherView;
+    let drop: CipherView;
+    let rates: CipherView;
+
+    beforeEach(() => {
+      vault = login("vault", "https://vault.example.com");
+      apex = login("apex", "https://example.com");
+      drop = login("drop", "https://drop.example.com");
+      rates = login("rates", "https://rates.example.com:8443");
+      cipherList$.next([drop, rates, apex, vault]);
+      cipherServiceMock.filterCiphersForUrl.mockImplementation(async (ciphers) => [...ciphers]);
+      cipherServiceMock.sortCiphersByLastUsedThenName.mockReturnValue(0);
+      (vaultAutofillServiceMock.currentAutofillTab$ as BehaviorSubject<any>).next({
+        url: "https://vault.example.com/login",
+      });
+    });
+
+    it("suggests the logins saved for this site and its parent domain, closest first", async () => {
+      const ciphers = await firstValueFrom(service.autoFillCiphers$);
+
+      expect(ciphers.map((c) => c.id)).toEqual(["vault", "apex"]);
+    });
+
+    it("lists logins saved for other subdomains apart, keeping last-used order", async () => {
+      const ciphers = await firstValueFrom(service.otherSiteCiphers$);
+
+      expect(ciphers.map((c) => c.id)).toEqual(["drop", "rates"]);
+    });
+
+    it("gives each other-site login the saved host that tells it apart", async () => {
+      const hosts = await firstValueFrom(service.otherSiteHosts$);
+
+      expect(Object.fromEntries(hosts)).toEqual({
+        drop: "drop.example.com",
+        rates: "rates.example.com:8443",
+      });
+    });
+
+    it("names the page's domain for the other-sites heading", async () => {
+      expect(await firstValueFrom(service.otherSitesDomain$)).toBe("example.com");
+      expect(await firstValueFrom(service.otherSitesHeadingKey$)).toBe("otherSitesOnDomain");
+    });
+
+    it("words the heading by port on an IP address", async () => {
+      (vaultAutofillServiceMock.currentAutofillTab$ as BehaviorSubject<any>).next({
+        url: "http://127.0.0.1:8812/",
+      });
+
+      expect(await firstValueFrom(service.otherSitesHeadingKey$)).toBe("otherPortsOnHost");
+    });
+
+    it("has no other sites when every match is saved for this site", async () => {
+      cipherList$.next([vault, apex]);
+
+      expect(await firstValueFrom(service.otherSiteCiphers$)).toEqual([]);
+    });
+
+    it("ranks with the page's equivalent domains and the resolved default match", async () => {
+      await firstValueFrom(service.autoFillCiphers$);
+
+      expect(domainSettingsServiceMock.getUrlEquivalentDomains).toHaveBeenCalledWith(
+        "https://vault.example.com/login",
+      );
+    });
+
+    it("keeps other-site favorites out of the favorites section", async () => {
+      drop.favorite = true;
+      vault.favorite = true;
+      cipherList$.next([drop, rates, apex, vault]);
+
+      expect(await firstValueFrom(service.favoriteCiphers$)).toEqual([]);
+    });
+
+    it("has nothing for a tab without a URL", async () => {
+      (vaultAutofillServiceMock.currentAutofillTab$ as BehaviorSubject<any>).next(null);
+
+      expect(await firstValueFrom(service.autoFillCiphers$)).toEqual([]);
+      expect(await firstValueFrom(service.otherSiteCiphers$)).toEqual([]);
+      expect(await firstValueFrom(service.otherSitesDomain$)).toBeUndefined();
+      expect((await firstValueFrom(service.otherSiteHosts$)).size).toBe(0);
     });
   });
 
@@ -750,6 +852,7 @@ function cipherFactory(count: number): Record<CipherId, CipherView> {
           login: {
             username: `username${i}`,
             password: `password${i}`,
+            uris: [{ uri: "https://example.com" }],
           },
         } as CipherView);
         break;

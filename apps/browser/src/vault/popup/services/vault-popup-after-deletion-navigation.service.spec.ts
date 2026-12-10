@@ -133,7 +133,7 @@ describe("VaultPopupAfterDeletionNavigationService", () => {
         location.path.mockImplementation(() => path);
         location.subscribe.mockImplementation((next) => {
           onPopState = next as () => void;
-          return { unsubscribe: jest.fn() };
+          return { unsubscribe: jest.fn(), closed: false };
         });
       });
 

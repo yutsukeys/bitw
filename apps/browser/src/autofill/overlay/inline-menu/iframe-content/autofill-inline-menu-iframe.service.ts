@@ -2,6 +2,7 @@ import { EVENTS } from "@bitwarden/common/autofill/constants";
 import { ThemeTypes } from "@bitwarden/common/platform/enums";
 
 import { BrowserApi } from "../../../../platform/browser/browser-api";
+import { InlineMenuListFieldBounds } from "../../../background/abstractions/overlay.background";
 import { sendExtensionMessage, setElementStyles } from "../../../utils";
 import {
   BackgroundPortMessageHandlers,
@@ -54,10 +55,19 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
   private foreignMutationsCount = 0;
   private mutationObserverIterations = 0;
   private mutationObserverIterationsResetTimeout: number | NodeJS.Timeout | null = null;
+  /** List iframe only: the focused field's edges, which the list opens below or above. */
+  private listFieldBounds: InlineMenuListFieldBounds | null = null;
+  /** List iframe only: the height the list page's content asks for, before any cap. */
+  private listContentHeight = 0;
+  /** Space between the field and the list, below or above it. */
+  private readonly listFieldGap = 4;
+  /** When neither side of the field has room, the list still keeps about two rows. */
+  private readonly listMinHeight = 96;
   private readonly backgroundPortMessageHandlers: BackgroundPortMessageHandlers = {
     initAutofillInlineMenuButton: ({ message }) => this.initAutofillInlineMenu(message),
     initAutofillInlineMenuList: ({ message }) => this.initAutofillInlineMenu(message),
-    updateAutofillInlineMenuPosition: ({ message }) => this.updateIframePosition(message.styles),
+    updateAutofillInlineMenuPosition: ({ message }) =>
+      this.updateIframePosition(message.styles, message.fieldBounds),
     toggleAutofillInlineMenuHidden: ({ message }) =>
       this.updateElementStyles(this.iframe, message.styles),
     updateAutofillInlineMenuColorScheme: () => this.updateAutofillInlineMenuColorScheme(),
@@ -278,18 +288,43 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
    * Updates the position of the iframe element. Will also announce
    * to screen readers that the iframe is open.
    *
+   * The list iframe is placed around the focused field (see `getListPositionAroundField`), so
+   * a lack of room below the field flips or shortens the list instead of closing the whole
+   * inline menu. The menu still closes when the field itself leaves the viewport.
+   *
    * @param position - The position styles to apply to the iframe
+   * @param fieldBounds - The focused field's edges, sent with the list iframe's position
    */
-  private updateIframePosition(position?: Partial<CSSStyleDeclaration>) {
+  private updateIframePosition(
+    position?: Partial<CSSStyleDeclaration>,
+    fieldBounds?: InlineMenuListFieldBounds,
+  ) {
     if (!position || !globalThis.document.hasFocus()) {
       return;
     }
 
+    if (fieldBounds) {
+      this.listFieldBounds = fieldBounds;
+    }
+    if (this.listFieldBounds) {
+      const listPosition = this.getListPositionAroundField(position, this.listFieldBounds);
+      if (!listPosition) {
+        this.forceCloseInlineMenu();
+        return;
+      }
+      position = listPosition;
+    }
+
     const styles = this.fadeInTimeout ? Object.assign(position, { opacity: "0" }) : position;
     this.updateElementStyles(this.iframe, styles);
+    if (this.listFieldBounds) {
+      this.keepListWithinViewportWidth();
+    }
 
+    // The list's vertical fit is handled by its placement around the field.
     const elementHeightCompletelyInViewport = this.isElementCompletelyWithinViewport(
       this.iframe.getBoundingClientRect(),
+      !this.listFieldBounds,
     );
 
     if (!elementHeightCompletelyInViewport) {
@@ -307,9 +342,80 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
   }
 
   /**
-   * Check if element is completely within the browser viewport.
+   * Places the list iframe like a native autocomplete popup: below the field when it fits,
+   * otherwise above it, otherwise on the side with more room with its height capped to that
+   * room (the list page then scrolls its rows within the cap). Returns `null` when the field
+   * itself is out of view, which closes the inline menu as before.
+   *
+   * @param position - The position styles from the background, or the list page's new height
+   * @param fieldBounds - The focused field's top and bottom edges in this frame's viewport
    */
-  private isElementCompletelyWithinViewport(elementPosition: DOMRect) {
+  private getListPositionAroundField(
+    position: Partial<CSSStyleDeclaration>,
+    fieldBounds: InlineMenuListFieldBounds,
+  ): Partial<CSSStyleDeclaration> | null {
+    const reportedHeight = parseInt(String(position.height ?? ""), 10);
+    if (reportedHeight > 0) {
+      this.listContentHeight = reportedHeight;
+    }
+
+    const [viewportHeight] = this.getViewportSize();
+    if (fieldBounds.bottom <= 0 || fieldBounds.top >= viewportHeight) {
+      return null;
+    }
+
+    // Until the list page reports its height, open below the field as before.
+    if (!this.listContentHeight) {
+      return position;
+    }
+
+    const maxHeight = parseInt(String(this.iframeStyles.maxHeight ?? ""), 10) || Infinity;
+    const contentHeight = Math.min(this.listContentHeight, maxHeight);
+    // The iframe is content-box, so its border sits outside `height`.
+    const frameEdges = 2 * (parseFloat(String(this.iframeStyles.borderWidth ?? "")) || 0);
+    const gap = this.listFieldGap;
+    const spaceBelow = Math.floor(viewportHeight - fieldBounds.bottom - gap - frameEdges);
+    const spaceAbove = Math.floor(fieldBounds.top - gap - frameEdges);
+
+    let placeAbove = false;
+    let height = contentHeight;
+    if (contentHeight > spaceBelow) {
+      placeAbove = contentHeight <= spaceAbove || spaceAbove > spaceBelow;
+      const space = placeAbove ? spaceAbove : spaceBelow;
+      height = Math.min(contentHeight, Math.max(this.listMinHeight, space));
+    }
+
+    this.postMessageToIFrame({
+      command: "updateAutofillInlineMenuListMaxHeight",
+      maxHeight: height < contentHeight ? height : 0,
+    });
+
+    const top = placeAbove ? fieldBounds.top - gap - frameEdges - height : fieldBounds.bottom + gap;
+    return { ...position, top: `${top}px`, height: `${height}px` };
+  }
+
+  /**
+   * The list has a minimum width, so next to the right edge it can be wider than the room
+   * beside its field. Slide it back inside the viewport rather than closing the inline menu.
+   */
+  private keepListWithinViewportWidth() {
+    const { left, right, width } = this.iframe.getBoundingClientRect();
+    const [, viewportWidth] = this.getViewportSize();
+    if (!width || width > viewportWidth || (left >= 0 && right <= viewportWidth)) {
+      return;
+    }
+
+    const shiftedLeft = Math.floor(Math.min(Math.max(left, 0), viewportWidth - width));
+    this.updateElementStyles(this.iframe, { left: `${shiftedLeft}px` });
+  }
+
+  /**
+   * Check if element is completely within the browser viewport.
+   *
+   * @param elementPosition - The element's rect
+   * @param checkVertical - Whether the top and bottom edges must be in view too
+   */
+  private isElementCompletelyWithinViewport(elementPosition: DOMRect, checkVertical = true) {
     // An element that lacks size should be considered within the viewport
     if (!elementPosition.height || !elementPosition.width) {
       return true;
@@ -325,8 +431,7 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
     return (
       rightSideIsWithinViewport &&
       leftSideIsWithinViewport &&
-      topSideIsWithinViewport &&
-      bottomSideIsWithinViewport
+      (!checkVertical || (topSideIsWithinViewport && bottomSideIsWithinViewport))
     );
   }
 

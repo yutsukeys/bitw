@@ -1,6 +1,9 @@
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 
-import { InlineMenuCipherData } from "../../../background/abstractions/overlay.background";
+import {
+  InlineMenuCipherData,
+  InlineMenuFillBlockedReason,
+} from "../../../background/abstractions/overlay.background";
 import { InlineMenuFillType } from "../../../enums/autofill-overlay.enum";
 
 type AutofillInlineMenuListMessage = { command: string };
@@ -9,6 +12,12 @@ export type UpdateAutofillInlineMenuListCiphersParams = {
   ciphers: InlineMenuCipherData[];
   showInlineMenuAccountCreation?: boolean;
   inlineMenuFilterIsActive?: boolean;
+  /** "Other example.com sites": the heading above the ciphers flagged `login.otherSite`. */
+  otherSitesHeading?: string;
+  /** Whether the list offers whole-vault search for the focused field. */
+  searchEnabled?: boolean;
+  /** "No saved logins for example.com": the empty state line under the search box. */
+  searchEmptyMessage?: string;
 };
 
 export type UpdateAutofillInlineMenuListCiphersMessage = AutofillInlineMenuListMessage &
@@ -28,12 +37,37 @@ export type InitAutofillInlineMenuListMessage = AutofillInlineMenuListMessage & 
   showInlineMenuAccountCreation?: boolean;
   showPasskeysLabels?: boolean;
   inlineMenuFilterIsActive?: boolean;
+  otherSitesHeading?: string;
+  searchEnabled?: boolean;
+  searchEmptyMessage?: string;
   portKey: string;
   token: string;
   generatedPassword?: string;
   showSaveLoginMenu?: boolean;
   showAnimations?: boolean;
   useLitComponents?: boolean;
+};
+
+export type UpdateAutofillInlineMenuListSearchResultsMessage = AutofillInlineMenuListMessage & {
+  requestId: number;
+  ciphers: InlineMenuCipherData[];
+  /** More items matched than the list shows. */
+  hasMore: boolean;
+};
+
+/** The top frame's cap on the list's height, in pixels; 0 when the whole list fits. */
+export type UpdateAutofillInlineMenuListMaxHeightMessage = AutofillInlineMenuListMessage & {
+  maxHeight: number;
+};
+
+export type ShowAutofillInlineMenuFillConfirmationMessage = AutofillInlineMenuListMessage & {
+  inlineMenuCipherId: string;
+  /** "Fill on example.com?" */
+  title: string;
+  /** "Saved for other.example.com" or "No website saved". */
+  savedFor: string;
+  canSaveUri: boolean;
+  blockedReason?: InlineMenuFillBlockedReason;
 };
 
 export type AutofillInlineMenuListWindowMessageHandlers = {
@@ -51,4 +85,19 @@ export type AutofillInlineMenuListWindowMessageHandlers = {
     message: UpdateAutofillInlineMenuGeneratedPasswordMessage;
   }) => void;
   focusAutofillInlineMenuList: () => void;
+  updateAutofillInlineMenuListMaxHeight: ({
+    message,
+  }: {
+    message: UpdateAutofillInlineMenuListMaxHeightMessage;
+  }) => void;
+  updateAutofillInlineMenuListSearchResults: ({
+    message,
+  }: {
+    message: UpdateAutofillInlineMenuListSearchResultsMessage;
+  }) => void;
+  showAutofillInlineMenuFillConfirmation: ({
+    message,
+  }: {
+    message: ShowAutofillInlineMenuFillConfirmationMessage;
+  }) => void;
 };

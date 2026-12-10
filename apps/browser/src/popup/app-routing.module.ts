@@ -36,7 +36,6 @@ import {
 import {
   LoginComponent,
   LoginDecryptionOptionsComponent,
-  LoginSecondaryContentComponent,
   LoginViaAuthRequestComponent,
   NewDeviceVerificationComponent,
   PasswordHintComponent,
@@ -510,7 +509,8 @@ const routes: Routes = [
         } satisfies RouteDataProperties & ExtensionAnonLayoutWrapperData,
         children: [
           { path: "", component: LoginComponent },
-          { path: "", component: LoginSecondaryContentComponent, outlet: "secondary" },
+          // No "New to Bitwarden? Create account" prompt: this fork only signs in to a
+          // self-hosted server with sign-ups turned off.
           {
             path: "",
             component: EnvironmentSelectorComponent,

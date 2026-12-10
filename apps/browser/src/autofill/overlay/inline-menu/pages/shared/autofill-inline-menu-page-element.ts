@@ -171,6 +171,11 @@ export class AutofillInlineMenuPageElement extends HTMLElement {
       return;
     }
 
+    // An input method (Chinese, Japanese) uses these keys to pick a candidate in the search box.
+    if (event.isComposing || event.keyCode === 229) {
+      return;
+    }
+
     event.preventDefault();
     event.stopPropagation();
 

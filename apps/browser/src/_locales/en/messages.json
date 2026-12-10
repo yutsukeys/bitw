@@ -7503,6 +7503,132 @@
     "message": "Passwords",
     "description": "A section header for a list of passwords."
   },
+  "websiteMatching": {
+    "message": "Website matching",
+    "description": "Settings section header for how saved logins are matched to websites."
+  },
+  "subdomainsLabel": {
+    "message": "Subdomains",
+    "description": "Label of the setting that decides how logins for different subdomains of one website are matched."
+  },
+  "subdomainsPreferExact": {
+    "message": "Prefer the exact subdomain (recommended)"
+  },
+  "subdomainsPreferExactHint": {
+    "message": "Logins saved for vault.example.com come first on vault.example.com. Logins for other subdomains appear under 'Other example.com sites' and are never filled automatically."
+  },
+  "subdomainsSeparate": {
+    "message": "Treat subdomains as separate sites"
+  },
+  "subdomainsSeparateHint": {
+    "message": "Each subdomain only shows its own logins. Logins saved for example.com itself won't appear on subdomains."
+  },
+  "subdomainsCustom": {
+    "message": "Custom: $STRATEGY$",
+    "description": "Shown when the default URI match detection is neither Base domain nor Host.",
+    "placeholders": {
+      "strategy": {
+        "content": "$1",
+        "example": "Exact"
+      }
+    }
+  },
+  "subdomainsCustomHint": {
+    "message": "Set by the default match rule below. Choose an option above to replace it."
+  },
+  "autofillOnPageLoadHintV2": {
+    "message": "Fills a matching login when its page opens, preferring the one saved for this exact site over one saved for its parent domain. Never fills a login saved for another subdomain."
+  },
+  "autofillOnPageLoadDefaultLabelV2": {
+    "message": "Logins without their own setting"
+  },
+  "autofillOnPageLoadDefaultNoV2": {
+    "message": "Don't fill (turn on per login)"
+  },
+  "autofillOnPageLoadDefaultYesV2": {
+    "message": "Fill"
+  },
+  "autofillOnPageLoadNothingFillsHint": {
+    "message": "Nothing fills until you set Autofill on page load to Yes on a login (Edit → Autofill options). If a site has its own login, its parent domain's login won't fill there, even when the site's own login isn't set to Yes."
+  },
+  "advancedDefaultMatchRule": {
+    "message": "Advanced: default match rule",
+    "description": "Label of the select under the Subdomains setting that sets the default URI match detection directly."
+  },
+  "otherSitesOnDomain": {
+    "message": "Other $DOMAIN$ sites",
+    "description": "A section header for logins saved for other subdomains of the current website's domain.",
+    "placeholders": {
+      "domain": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
+  "otherPortsOnHost": {
+    "message": "Other ports on $HOST$",
+    "description": "A section header for logins saved for other ports of the current IP address or localhost.",
+    "placeholders": {
+      "host": {
+        "content": "$1",
+        "example": "127.0.0.1"
+      }
+    }
+  },
+  "inlineMenuNoSavedLoginsForHost": {
+    "message": "No saved logins for $HOST$",
+    "description": "Shown in the autofill menu under the search box when no login is saved for the current website.",
+    "placeholders": {
+      "host": {
+        "content": "$1",
+        "example": "rates.example.com"
+      }
+    }
+  },
+  "inlineMenuFillOnHost": {
+    "message": "Fill on $HOST$?",
+    "description": "Title of the autofill menu panel that confirms filling a login saved for another website.",
+    "placeholders": {
+      "host": {
+        "content": "$1",
+        "example": "rates.example.com"
+      }
+    }
+  },
+  "inlineMenuSavedForHost": {
+    "message": "Saved for $HOST$",
+    "description": "The website a login is saved for, shown in the autofill menu's fill confirmation panel.",
+    "placeholders": {
+      "host": {
+        "content": "$1",
+        "example": "vault.example.com"
+      }
+    }
+  },
+  "inlineMenuNoWebsiteSaved": {
+    "message": "No website saved",
+    "description": "Shown in the autofill menu for a login that has no website saved."
+  },
+  "inlineMenuNarrowSearch": {
+    "message": "Type more to narrow results",
+    "description": "Shown at the end of the autofill menu search results when there are more results than it lists."
+  },
+  "inlineMenuNotSavedForThisSite": {
+    "message": "Not saved for this site",
+    "description": "Screen reader description of an autofill menu search result that is saved for another website."
+  },
+  "inlineMenuOpenItem": {
+    "message": "Open item",
+    "description": "Button in the autofill menu that opens the item in a new window."
+  },
+  "inlineMenuFrameFillBlocked": {
+    "message": "This field is inside an embedded frame. Open the item to fill it.",
+    "description": "Explains in the autofill menu why a login saved for another website cannot be filled into this field."
+  },
+  "inlineMenuRepromptFillBlocked": {
+    "message": "This item asks for your master password. Open it to fill.",
+    "description": "Explains in the autofill menu why a login with master password re-prompt is opened instead of filled."
+  },
   "logInWithPasskeyAriaLabel": {
     "message": "Log in with passkey",
     "description": "ARIA label for the inline menu button that logs in with a passkey."

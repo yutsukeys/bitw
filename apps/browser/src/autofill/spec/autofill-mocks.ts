@@ -158,7 +158,7 @@ export function createAutofillScriptMock(
   };
 }
 
-const overlayPagesTranslations = {
+export const overlayPagesTranslations = {
   locale: "en",
   opensInANewWindow: "opensInANewWindow",
   toggleBitwardenVaultOverlay: "toggleBitwardenVaultOverlay",
@@ -170,6 +170,18 @@ const overlayPagesTranslations = {
   noItemsToShow: "noItemsToShow",
   newItem: "newItem",
   addNewVaultItem: "addNewVaultItem",
+  searchVault: "searchVault",
+  clearSearch: "clearSearch",
+  noItemsMatchSearch: "noItemsMatchSearch",
+  autofillAndSaveThisSite: "autofillAndSaveThisSite",
+  autofillOnly: "autofillOnly",
+  back: "back",
+  inlineMenuNarrowSearch: "inlineMenuNarrowSearch",
+  inlineMenuNoWebsiteSaved: "inlineMenuNoWebsiteSaved",
+  inlineMenuNotSavedForThisSite: "inlineMenuNotSavedForThisSite",
+  inlineMenuOpenItem: "inlineMenuOpenItem",
+  inlineMenuFrameFillBlocked: "inlineMenuFrameFillBlocked",
+  inlineMenuRepromptFillBlocked: "inlineMenuRepromptFillBlocked",
 };
 export function createInitAutofillInlineMenuButtonMessageMock(
   customFields = {},

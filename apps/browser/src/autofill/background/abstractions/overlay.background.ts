@@ -57,6 +57,12 @@ export type InlineMenuElementPosition = {
   height: number;
 };
 
+/** The focused field's top and bottom edges, in the top frame's viewport pixels. */
+export type InlineMenuListFieldBounds = {
+  top: number;
+  bottom: number;
+};
+
 export type FieldRect = {
   bottom: number;
   height: number;
@@ -188,6 +194,12 @@ export type OverlayPortMessage = {
   viewsCipherData?: InlineMenuCipherData;
   loginUrl?: string;
   fillGeneratedPassword?: boolean;
+  /** Inline menu search: the text typed in the search box. Never leaves the extension frames. */
+  query?: string;
+  /** Inline menu search: increases with each query, so a stale response can be dropped. */
+  requestId?: number;
+  /** Fill confirmation: also save the page origin to the item before filling. */
+  saveUri?: boolean;
 };
 
 export type InlineMenuCipherData = {
@@ -207,12 +219,45 @@ export type InlineMenuCipherData = {
       rpName: string;
       userName: string;
     } | null;
+    /**
+     * Set when the login is saved for another subdomain of the page's domain (or another port).
+     * The list shows it under the "Other example.com sites" heading with its saved host.
+     */
+    otherSite?: { host?: string };
   };
   card?: string;
   identity?: {
     fullName: string;
     username?: string;
   };
+  /**
+   * Set on whole-vault search results. A result that does not match the page shows its saved host
+   * and needs the in-menu confirmation before it fills.
+   */
+  searchResult?: { pageMatch: boolean; savedHost?: string };
+};
+
+/** Why the inline menu offers only "Open item" for a search result that does not match the page. */
+export const InlineMenuFillBlockedReason = Object.freeze({
+  /** The item asks for the master password again. The popout handles it. */
+  Reprompt: "reprompt",
+  /** The focused field sits in a frame from another origin than the tab. */
+  CrossOriginFrame: "crossOriginFrame",
+} as const);
+export type InlineMenuFillBlockedReason =
+  (typeof InlineMenuFillBlockedReason)[keyof typeof InlineMenuFillBlockedReason];
+
+/** A fill the user is asked to confirm in the inline menu. Single use. */
+export type PendingInlineMenuFillConfirmation = {
+  inlineMenuCipherId: string;
+  cipherId: string;
+  tabId: number;
+  tabUrl: string;
+  frameId: number;
+  frameUrl: string;
+  createdAt: number;
+  canSaveUri: boolean;
+  blockedReason?: InlineMenuFillBlockedReason;
 };
 
 export type BuildCipherDataParams = {
@@ -313,6 +358,12 @@ export type InlineMenuListPortMessageHandlers = {
   fillGeneratedPassword: ({ port }: PortConnectionParam) => Promise<void>;
   refreshOverlayCiphers: () => Promise<void>;
   showAllInlineMenuItems: ({ port }: PortConnectionParam) => void;
+  searchInlineMenuCiphers: ({ message, port }: PortOnMessageHandlerParams) => Promise<void>;
+  requestInlineMenuFillConfirmation: ({
+    message,
+    port,
+  }: PortOnMessageHandlerParams) => Promise<void>;
+  fillConfirmedInlineMenuCipher: ({ message, port }: PortOnMessageHandlerParams) => Promise<void>;
 };
 
 export interface OverlayBackground {

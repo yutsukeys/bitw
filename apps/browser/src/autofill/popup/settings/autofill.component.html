@@ -65,6 +65,138 @@
     }
     <bit-section>
       <bit-section-header>
+        <h2 bitTypography="h6">{{ "websiteMatching" | i18n }}</h2>
+      </bit-section-header>
+      <bit-card>
+        <form [formGroup]="websiteMatchingForm">
+          <bit-radio-group formControlName="subdomains" [block]="true">
+            <bit-label>{{ "subdomainsLabel" | i18n }}</bit-label>
+            <bit-form-control>
+              <input
+                type="radio"
+                bitRadio
+                id="autofill-settings_input_subdomains-prefer-exact"
+                [value]="SubdomainMatching.PreferExact"
+              />
+              <bit-label for="autofill-settings_input_subdomains-prefer-exact">
+                {{ "subdomainsPreferExact" | i18n }}
+              </bit-label>
+              <bit-hint>{{ "subdomainsPreferExactHint" | i18n }}</bit-hint>
+            </bit-form-control>
+            <bit-form-control>
+              <input
+                type="radio"
+                bitRadio
+                id="autofill-settings_input_subdomains-separate"
+                [value]="SubdomainMatching.Separate"
+              />
+              <bit-label for="autofill-settings_input_subdomains-separate">
+                {{ "subdomainsSeparate" | i18n }}
+              </bit-label>
+              <bit-hint>{{ "subdomainsSeparateHint" | i18n }}</bit-hint>
+            </bit-form-control>
+            @if (websiteMatchingForm.controls.subdomains.value === SubdomainMatching.Custom) {
+              <bit-form-control>
+                <input
+                  type="radio"
+                  bitRadio
+                  disabled
+                  id="autofill-settings_input_subdomains-custom"
+                  [value]="SubdomainMatching.Custom"
+                />
+                <bit-label for="autofill-settings_input_subdomains-custom">
+                  {{ "subdomainsCustom" | i18n: customMatchStrategyName }}
+                </bit-label>
+                @if (!isDefaultUriMatchDisabledByPolicy) {
+                  <bit-hint>{{ "subdomainsCustomHint" | i18n }}</bit-hint>
+                }
+              </bit-form-control>
+            }
+            @if (isDefaultUriMatchDisabledByPolicy) {
+              <bit-hint>{{ "enterprisePolicyRequirementsApplied" | i18n }}</bit-hint>
+            }
+          </bit-radio-group>
+          @if (!isDefaultUriMatchDisabledByPolicy) {
+            <bit-form-field>
+              <bit-label for="defaultUriMatch">{{ "advancedDefaultMatchRule" | i18n }}</bit-label>
+              <bit-select
+                formControlName="defaultUriMatch"
+                aria-describedby="defaultUriMatchHelp"
+                bitInput
+                id="defaultUriMatch"
+              >
+                @for (option of uriMatchOptions; track $index) {
+                  <bit-option
+                    [label]="option.name"
+                    [value]="option.value"
+                    [disabled]="option.disabled"
+                  ></bit-option>
+                }
+              </bit-select>
+              @if (getMatchHints(); as hints) {
+                <bit-hint id="defaultUriMatchHelp">
+                  {{ hints[0] | i18n }}
+                  @if (hints.length > 1) {
+                    <b>{{ "warningCapitalized" | i18n }}:</b>
+                    {{ hints[1] | i18n }}
+                  }
+                </bit-hint>
+              }
+            </bit-form-field>
+          }
+        </form>
+        <form [formGroup]="autofillOnPageLoadForm">
+          <bit-form-control
+            [disableMargin]="!autofillOnPageLoadForm.controls.autofillOnPageLoad.value"
+          >
+            <input
+              formControlName="autofillOnPageLoad"
+              bitCheckbox
+              id="autofillOnPageLoad"
+              type="checkbox"
+            />
+            <bit-label for="autofillOnPageLoad">{{ "enableAutoFillOnPageLoad" | i18n }}</bit-label>
+            <bit-hint>
+              {{ "autofillOnPageLoadHintV2" | i18n }}
+              <a
+                bitLink
+                class="tw-no-underline"
+                href="https://bitwarden.com/help/auto-fill-browser/"
+                rel="noreferrer"
+                target="_blank"
+              >
+                {{ "learnMoreAboutAutofillOnPageLoadLinkText" | i18n }}
+              </a>
+              @if (autofillOnPageLoadFromPolicy$ | async) {
+                <span class="tw-block">{{ "enterprisePolicyRequirementsApplied" | i18n }}</span>
+              }
+            </bit-hint>
+          </bit-form-control>
+          @if (autofillOnPageLoadForm.controls.autofillOnPageLoad.value) {
+            <bit-form-field disableMargin class="tw-ml-5">
+              <bit-label for="defaultAutofill">{{
+                "autofillOnPageLoadDefaultLabelV2" | i18n
+              }}</bit-label>
+              <bit-select formControlName="defaultAutofill" bitInput id="defaultAutofill">
+                @for (option of autofillOnPageLoadOptions; track option.value) {
+                  <bit-option [label]="option.name" [value]="option.value"></bit-option>
+                }
+              </bit-select>
+              <bit-hint>
+                {{
+                  (autofillOnPageLoadForm.controls.defaultAutofill.value
+                    ? "defaultAutoFillOnPageLoadDesc"
+                    : "autofillOnPageLoadNothingFillsHint"
+                  ) | i18n
+                }}
+              </bit-hint>
+            </bit-form-field>
+          }
+        </form>
+      </bit-card>
+    </bit-section>
+    <bit-section>
+      <bit-section-header>
         <h2 bitTypography="h6">{{ "autofillSuggestionsSectionTitle" | i18n }}</h2>
       </bit-section-header>
       <bit-card>
@@ -236,59 +368,6 @@
       </bit-item>
     </bit-section>
     <bit-section>
-      <form [formGroup]="autofillOnPageLoadForm">
-        <bit-section-header>
-          <legend>
-            <h2 bitTypography="h6">{{ "enableAutoFillOnPageLoadSectionTitle" | i18n }}</h2>
-          </legend>
-        </bit-section-header>
-        <bit-card>
-          <bit-hint class="tw-mb-6 tw-text-sm">
-            {{ "enableAutoFillOnPageLoadDesc" | i18n }}
-            <span
-              ><b>{{ "warningCapitalized" | i18n }}</b
-              >: {{ "experimentalFeature" | i18n }}</span
-            >
-            <a
-              bitLink
-              class="tw-no-underline"
-              href="https://bitwarden.com/help/auto-fill-browser/"
-              rel="noreferrer"
-              target="_blank"
-            >
-              {{ "learnMoreAboutAutofillOnPageLoadLinkText" | i18n }}
-            </a>
-          </bit-hint>
-          <bit-form-control>
-            <input
-              formControlName="autofillOnPageLoad"
-              bitCheckbox
-              id="autofillOnPageLoad"
-              type="checkbox"
-            />
-            <bit-label for="autofillOnPageLoad">{{ "enableAutoFillOnPageLoad" | i18n }}</bit-label>
-            <bit-hint class="tw-text-sm" *ngIf="autofillOnPageLoadFromPolicy$ | async">{{
-              "enterprisePolicyRequirementsApplied" | i18n
-            }}</bit-hint>
-          </bit-form-control>
-          <bit-form-field disableMargin>
-            <bit-label for="defaultAutofill">{{ "defaultAutoFillOnPageLoad" | i18n }}</bit-label>
-            <bit-select formControlName="defaultAutofill" bitInput id="defaultAutofill">
-              <bit-option
-                *ngFor="let option of autofillOnPageLoadOptions"
-                [label]="option.name"
-                [value]="option.value"
-              >
-              </bit-option>
-            </bit-select>
-            <bit-hint class="tw-text-sm">
-              {{ "defaultAutoFillOnPageLoadDesc" | i18n }}
-            </bit-hint>
-          </bit-form-field>
-        </bit-card>
-      </form>
-    </bit-section>
-    <bit-section>
       <form [formGroup]="additionalOptionsForm">
         <bit-section-header>
           <h2 bitTypography="h6">{{ "additionalOptions" | i18n }}</h2>
@@ -349,10 +428,7 @@
             <input formControlName="enableAutoTotpCopy" bitCheckbox id="totp" type="checkbox" />
             <bit-label for="totp">{{ "enableAutoTotpCopy" | i18n }}</bit-label>
           </bit-form-control>
-          <bit-form-field
-            id="clearClipboardField"
-            [disableMargin]="isDefaultUriMatchDisabledByPolicy"
-          >
+          <bit-form-field id="clearClipboardField" disableMargin>
             <bit-label for="clearClipboard">{{ "clearClipboard" | i18n }}</bit-label>
             <bit-select
               formControlName="clearClipboard"
@@ -368,29 +444,6 @@
             </bit-select>
             <bit-hint class="tw-text-sm" id="clearClipboardHelp">
               {{ "clearClipboardDesc" | i18n }}
-            </bit-hint>
-          </bit-form-field>
-          <bit-form-field disableMargin *ngIf="!isDefaultUriMatchDisabledByPolicy">
-            <bit-label for="defaultUriMatch">{{ "defaultUriMatchDetection" | i18n }}</bit-label>
-            <bit-select
-              formControlName="defaultUriMatch"
-              aria-describedby="defaultUriMatchHelp"
-              bitInput
-              id="defaultUriMatch"
-            >
-              <bit-option
-                *ngFor="let option of uriMatchOptions"
-                [label]="option.name"
-                [value]="option.value"
-                [disabled]="option.disabled"
-              ></bit-option>
-            </bit-select>
-            <bit-hint *ngIf="getMatchHints() as hints">
-              {{ hints[0] | i18n }}
-              <ng-container *ngIf="hints.length > 1">
-                <b>{{ "warningCapitalized" | i18n }}:</b>
-                {{ hints[1] | i18n }}
-              </ng-container>
             </bit-hint>
           </bit-form-field>
         </bit-card>

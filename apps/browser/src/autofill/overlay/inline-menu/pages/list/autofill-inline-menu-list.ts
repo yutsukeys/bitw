@@ -9,7 +9,10 @@ import { EVENTS, UPDATE_PASSKEYS_HEADINGS_ON_SCROLL } from "@bitwarden/common/au
 import { Theme, ThemeTypes } from "@bitwarden/common/platform/enums";
 import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 
-import { InlineMenuCipherData } from "../../../../background/abstractions/overlay.background";
+import {
+  InlineMenuCipherData,
+  InlineMenuFillBlockedReason,
+} from "../../../../background/abstractions/overlay.background";
 import { ActionButton } from "../../../../content/components/buttons/action-button";
 import { Lock, Plus } from "../../../../content/components/icons";
 import {
@@ -19,11 +22,12 @@ import {
   InlineMenuPrompt,
   InlineMenuPasswordGenerator,
 } from "../../../../content/components/inline-menu";
-import { InlineMenuFillType } from "../../../../enums/autofill-overlay.enum";
+import { InlineMenuFillType, InlineMenuFillTypes } from "../../../../enums/autofill-overlay.enum";
 import { buildSvgDomElement, specialCharacterToKeyMap, throttle } from "../../../../utils";
 import { EventSecurity } from "../../../../utils/event-security";
 import { resolveTheme } from "../../../../utils/resolve-theme";
 import {
+  clearIcon,
   creditCardIcon,
   globeIcon,
   idCardIcon,
@@ -33,15 +37,28 @@ import {
   viewCipherIcon,
   keyIcon,
   refreshIcon,
+  searchIcon,
   spinnerIcon,
 } from "../../../../utils/svg-icons";
 import {
   AutofillInlineMenuListWindowMessageHandlers,
   InitAutofillInlineMenuListMessage,
+  ShowAutofillInlineMenuFillConfirmationMessage,
   UpdateAutofillInlineMenuGeneratedPasswordMessage,
   UpdateAutofillInlineMenuListCiphersParams,
+  UpdateAutofillInlineMenuListMaxHeightMessage,
+  UpdateAutofillInlineMenuListSearchResultsMessage,
 } from "../../abstractions/autofill-inline-menu-list";
 import { AutofillInlineMenuPageElement } from "../shared/autofill-inline-menu-page-element";
+
+/** Wait after the last keystroke before the search runs. */
+const SEARCH_DEBOUNCE_MS = 120;
+/** The fill confirmation panel ignores clicks this long after it renders. */
+const FILL_CONFIRMATION_CLICK_GUARD_MS = 400;
+/** Matches the background limit; longer queries are cut. */
+const SEARCH_MAX_QUERY_LENGTH = 128;
+/** Card and identity lists already hold every item, so search helps only when they are long. */
+const SEARCH_MIN_NON_LOGIN_ITEMS = 5;
 
 export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   /** Non-null asserted. Set in initAutofillInlineMenuList before any read. */
@@ -61,6 +78,32 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   private showInlineMenuAccountCreation = false;
   private showPasskeysLabels = false;
   private inlineMenuFilterIsActive = false;
+  /** The background offers whole-vault search for the focused field. */
+  private searchEnabled = false;
+  /** "No saved logins for example.com". */
+  private searchEmptyMessage?: string;
+  /** The list shows the search box and its results instead of the page suggestions. */
+  private searchMode = false;
+  private searchRequestId = 0;
+  private searchDebounceTimeout?: ReturnType<typeof setTimeout>;
+  /** Enter was pressed before the latest results arrived; fill the first one when they do. */
+  private activateFirstSearchResult = false;
+  private searchRowElement?: HTMLDivElement;
+  private searchInputElement?: HTMLInputElement;
+  private searchClearButtonElement?: HTMLButtonElement;
+  /** The "Search vault" footer action. */
+  private searchButtonElement?: HTMLButtonElement;
+  private latestSearchResults?: UpdateAutofillInlineMenuListSearchResultsMessage;
+  private searchHasMore = false;
+  /** Set while the "Fill on …?" panel is shown. */
+  private fillConfirmationElement?: HTMLDivElement;
+  private fillConfirmationShownAt = 0;
+  /** "Other example.com sites", shown above the first cipher flagged `login.otherSite`. */
+  private otherSitesHeading?: string;
+  /** The page's "Other example.com sites" heading from the latest list update, kept in search mode for the empty-query suggestions. */
+  private listOtherSitesHeading?: string;
+  /** Set in buildOtherSitesHeadingElement, cleared when the list is rebuilt. */
+  private otherSitesHeadingElement?: HTMLLIElement;
   /** Conditionally set in buildNewItemButton, cleared on container reset. */
   private newItemButtonElement?: HTMLButtonElement;
   /** Set while the list is filtered; arrow-key navigation moves here at the list edges. */
@@ -74,6 +117,8 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   private passkeysHeadingHeight = 0;
   private lastPasskeysListItemHeight = 0;
   private ciphersListHeight = 0;
+  /** The height the top frame can fit the list into when the field lacks room (0: no cap). */
+  private listMaxHeight = 0;
   private isPasskeyAuthInProgress = false;
   private authStatus: AuthenticationStatus = AuthenticationStatus.Locked;
   private isInitialized = false;
@@ -92,6 +137,12 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
         this.handleUpdateAutofillInlineMenuGeneratedPassword(message),
       showSaveLoginInlineMenuList: () => this.handleShowSaveLoginInlineMenuList(),
       focusAutofillInlineMenuList: () => this.focusInlineMenuList(),
+      updateAutofillInlineMenuListMaxHeight: ({ message }) =>
+        this.handleUpdateListMaxHeight(message),
+      updateAutofillInlineMenuListSearchResults: ({ message }) =>
+        this.handleUpdateSearchResults(message),
+      showAutofillInlineMenuFillConfirmation: ({ message }) =>
+        this.handleShowFillConfirmation(message),
     };
 
   constructor() {
@@ -119,6 +170,9 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       showInlineMenuAccountCreation = false,
       showPasskeysLabels = false,
       inlineMenuFilterIsActive = false,
+      otherSitesHeading,
+      searchEnabled = false,
+      searchEmptyMessage,
       generatedPassword,
       showSaveLoginMenu,
       showAnimations = true,
@@ -148,6 +202,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       this.inlineMenuListContainer.classList.add("no-animations");
     }
     this.resizeObserver.observe(this.inlineMenuListContainer);
+    this.inlineMenuListContainer.addEventListener(EVENTS.KEYDOWN, this.handleTypeToSearchKeyDown);
 
     this.shadowDom.append(linkElement, this.inlineMenuListContainer);
     this.isInitialized = true;
@@ -171,6 +226,9 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       ciphers,
       showInlineMenuAccountCreation,
       inlineMenuFilterIsActive,
+      otherSitesHeading,
+      searchEnabled,
+      searchEmptyMessage,
     });
   }
 
@@ -662,13 +720,29 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     ciphers = [],
     showInlineMenuAccountCreation = false,
     inlineMenuFilterIsActive = false,
+    otherSitesHeading,
+    searchEnabled = false,
+    searchEmptyMessage,
   }: UpdateAutofillInlineMenuListCiphersParams) {
     if (this.isPasskeyAuthInProgress) {
       return;
     }
 
+    this.searchEnabled = searchEnabled && !this.useLitComponents;
+    this.searchEmptyMessage = searchEmptyMessage;
+    this.listOtherSitesHeading = otherSitesHeading;
+    // Background pushes (TOTP refresh, sync, the field-value filter) keep the search view.
+    if (this.searchMode) {
+      return;
+    }
+    this.searchRowElement = undefined;
+    this.searchInputElement = undefined;
+    this.searchClearButtonElement = undefined;
+
     this.ciphers = this.getFilteredCiphersForTotpField(ciphers);
     this.currentCipherIndex = 0;
+    this.otherSitesHeading = otherSitesHeading;
+    this.otherSitesHeadingElement = undefined;
     this.showInlineMenuAccountCreation = showInlineMenuAccountCreation;
     this.inlineMenuFilterIsActive = inlineMenuFilterIsActive;
     this.resetInlineMenuContainer();
@@ -693,6 +767,11 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     this.inlineMenuListContainer.appendChild(this.ciphersList);
     this.toggleScrollClass();
+    if (this.isSearchAvailable()) {
+      this.appendSearchFooter();
+      return;
+    }
+
     if (inlineMenuFilterIsActive) {
       this.appendShowAllItemsButton();
     }
@@ -836,6 +915,8 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       );
       this.newItemButtonElement = undefined;
       this.showAllItemsButtonElement = undefined;
+      this.searchButtonElement = undefined;
+      this.fillConfirmationElement = undefined;
     }
   }
 
@@ -843,7 +924,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    * Gets the action below the cipher list that keyboard navigation moves to at the list edges.
    */
   private getListEdgeActionElement() {
-    return this.newItemButtonElement ?? this.showAllItemsButtonElement;
+    return this.searchButtonElement ?? this.newItemButtonElement ?? this.showAllItemsButtonElement;
   }
 
   /**
@@ -875,6 +956,11 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return;
     }
 
+    if (this.isSearchAvailable() && this.isSearchForLogins()) {
+      this.buildSearchEmptyState();
+      return;
+    }
+
     const noItemsMessage = globalThis.document.createElement("div");
     noItemsMessage.classList.add("no-items", "inline-menu-list-message");
     noItemsMessage.textContent = this.getTranslation("noItemsToShow");
@@ -892,6 +978,13 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    * Builds a "New Item" button and returns the container of that button.
    */
   private buildNewItemButton(showLogin = false) {
+    return this.buildButtonContainer(this.createNewItemButtonElement(showLogin));
+  }
+
+  /**
+   * Creates the "New Item" button and keeps it as the new item button element.
+   */
+  private createNewItemButtonElement(showLogin = false) {
     this.newItemButtonElement = globalThis.document.createElement("button");
     this.newItemButtonElement.tabIndex = -1;
     this.newItemButtonElement.id = "new-item-button";
@@ -905,7 +998,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     this.newItemButtonElement.prepend(buildSvgDomElement(plusIcon));
     this.newItemButtonElement.addEventListener(EVENTS.CLICK, this.handleNewLoginVaultItemAction);
 
-    return this.buildButtonContainer(this.newItemButtonElement);
+    return this.newItemButtonElement;
   }
 
   /**
@@ -977,6 +1070,15 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    * Appends a "Show all items" button below the list, which displays the unfiltered ciphers.
    */
   private appendShowAllItemsButton() {
+    this.inlineMenuListContainer.appendChild(
+      this.buildButtonContainer(this.createShowAllItemsButton()),
+    );
+  }
+
+  /**
+   * Creates the "Show all items" button and keeps it as the show all items button element.
+   */
+  private createShowAllItemsButton() {
     const showAllItemsButton = globalThis.document.createElement("button");
     showAllItemsButton.tabIndex = -1;
     showAllItemsButton.id = "show-all-items-button";
@@ -990,7 +1092,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     showAllItemsButton.addEventListener(EVENTS.KEYUP, this.handleNewItemButtonKeyUpEvent);
     this.showAllItemsButtonElement = showAllItemsButton;
 
-    this.inlineMenuListContainer.appendChild(this.buildButtonContainer(showAllItemsButton));
+    return showAllItemsButton;
   }
 
   /**
@@ -1072,6 +1174,10 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     if (!this.showPasskeysLabels && this.allCiphersLoaded()) {
       this.ciphersList.removeEventListener(EVENTS.SCROLL, this.updateCiphersListOnScroll);
+    }
+
+    if (this.searchMode && this.searchHasMore && this.allCiphersLoaded()) {
+      this.appendSearchHint();
     }
   }
 
@@ -1260,6 +1366,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    */
   private buildInlineMenuListActionsItem(cipher: InlineMenuCipherData) {
     this.buildPasskeysHeadingElements(cipher);
+    this.buildOtherSitesHeadingElement(cipher);
 
     const fillCipherElement = this.buildFillCipherElement(cipher);
     const viewCipherElement = this.buildViewCipherElement(cipher);
@@ -1311,6 +1418,31 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   }
 
   /**
+   * Appends the "Other example.com sites" heading once, before the first cipher saved for another
+   * subdomain. The background orders those ciphers last, so the heading separates them from the
+   * ciphers saved for this site. It is not focusable; keyboard navigation skips it.
+   * In the search suggestions (empty query), items saved elsewhere on the page's domain follow
+   * the page matches, so they start the group too.
+   *
+   * @param cipher - The cipher that will follow the heading.
+   */
+  private buildOtherSitesHeadingElement(cipher: InlineMenuCipherData) {
+    const isOtherSite =
+      !!cipher.login?.otherSite || (this.searchMode && cipher.searchResult?.pageMatch === false);
+    if (this.otherSitesHeadingElement || !this.otherSitesHeading || !isOtherSite) {
+      return;
+    }
+
+    this.otherSitesHeadingElement = globalThis.document.createElement("li");
+    this.otherSitesHeadingElement.classList.add(
+      "inline-menu-list-heading",
+      "inline-menu-list-heading--other-sites",
+    );
+    this.otherSitesHeadingElement.textContent = this.otherSitesHeading;
+    this.ciphersList.appendChild(this.otherSitesHeadingElement);
+  }
+
+  /**
    * Builds the fill cipher button for a given cipher.
    * Wraps the cipher icon and details.
    *
@@ -1353,11 +1485,17 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     if (cipher.login) {
       const passkeyUserName = cipher.login.passkey?.userName || "";
       const username = cipher.login.username || passkeyUserName;
-      if (username) {
-        fillCipherElement.setAttribute(
-          "aria-description",
-          `${this.getTranslation("username")?.toLowerCase()}: ${username}`,
+      const descriptions = username
+        ? [`${this.getTranslation("username")?.toLowerCase()}: ${username}`]
+        : [];
+      if (cipher.searchResult && !cipher.searchResult.pageMatch) {
+        descriptions.push(
+          this.getTranslation("inlineMenuNotSavedForThisSite"),
+          cipher.searchResult.savedHost ?? this.getTranslation("inlineMenuNoWebsiteSaved"),
         );
+      }
+      if (descriptions.length) {
+        fillCipherElement.setAttribute("aria-description", descriptions.join(", "));
       }
       return;
     }
@@ -1412,6 +1550,15 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    * @param usePasskey - Whether the cipher uses a passkey.
    */
   private triggerFillCipherClickEvent = (cipher: InlineMenuCipherData, usePasskey: boolean) => {
+    // A search result saved for another website asks first; the background shows the panel.
+    if (cipher.searchResult && !cipher.searchResult.pageMatch) {
+      this.postMessageToParent({
+        command: "requestInlineMenuFillConfirmation",
+        inlineMenuCipherId: cipher.id,
+      });
+      return;
+    }
+
     if (usePasskey) {
       this.createPasskeyAuthenticatingLoader();
     }
@@ -1467,7 +1614,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    * @param event - The captured keyup event.
    */
   private handleNewItemButtonKeyUpEvent = (event: KeyboardEvent) => {
-    const listenedForKeys = new Set(["ArrowDown", "ArrowUp"]);
+    const listenedForKeys = new Set(["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"]);
     /**
      * Reject synthetic events (not originating from the user agent)
      */
@@ -1479,7 +1626,23 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return;
     }
 
+    // "Search vault" and a second action share one footer row.
+    if (event.code === "ArrowLeft" || event.code === "ArrowRight") {
+      const sibling =
+        event.code === "ArrowLeft"
+          ? event.target.previousElementSibling
+          : event.target.nextElementSibling;
+      if (sibling instanceof HTMLElement) {
+        sibling.focus();
+      }
+      return;
+    }
+
     if (!this.ciphers.length) {
+      if (event.code === "ArrowUp" && this.searchInputElement?.isConnected) {
+        this.focusSearchInput();
+        return;
+      }
       this.focusCounterpartNoResultsAction(event.target);
       return;
     }
@@ -1493,18 +1656,11 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return;
     }
 
-    if (event.code === "ArrowDown") {
-      const firstFillButton = this.ciphersList.firstElementChild?.querySelector(
-        ".fill-cipher-button",
-      ) as HTMLButtonElement;
-      firstFillButton?.focus();
-      return;
-    }
-
-    const lastFillButton = this.ciphersList.lastElementChild?.querySelector(
-      ".fill-cipher-button",
-    ) as HTMLButtonElement;
-    lastFillButton?.focus();
+    // Headings and the search hint are list items without a button, so look past them.
+    const fillButtons = this.ciphersList.querySelectorAll<HTMLButtonElement>(".fill-cipher-button");
+    const target =
+      event.code === "ArrowDown" ? fillButtons[0] : fillButtons[fillButtons.length - 1];
+    target?.focus();
   };
 
   /**
@@ -1688,7 +1844,9 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       }
     }
 
-    if (!cipher.icon?.icon) {
+    // A login without a website (common among search results) gets the same globe as one whose
+    // favicon is missing; the icon font is not loaded in this frame.
+    if (!cipher.icon?.icon || cipher.icon.icon.includes("bwi-globe")) {
       cipherIcon.append(buildSvgDomElement(globeIcon));
       return cipherIcon;
     }
@@ -1734,8 +1892,12 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     if (cipher.login?.totpField && cipher.login?.totp) {
       return this.buildTotpElement(cipher.login?.totp, cipher.login?.username, cipher.reprompt);
     }
-    const subTitleText = this.getSubTitleText(cipher);
-    const cipherSubtitleElement = this.buildCipherSubtitleElement(subTitleText);
+    const host = this.getSubTitleHost(cipher);
+    const username = cipher.login?.username;
+    const cipherSubtitleElement =
+      host && username
+        ? this.buildSplitSubtitleElement(username, host)
+        : this.buildCipherSubtitleElement(this.getSubTitleText(cipher));
     if (cipherSubtitleElement) {
       cipherDetailsElement.appendChild(cipherSubtitleElement);
     }
@@ -1923,6 +2085,46 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   }
 
   /**
+   * Builds a "username · host" subtitle in two parts, so a long username is shortened before the
+   * host, which is what tells these rows apart.
+   *
+   * @param username - The login's username
+   * @param host - The host the login is saved for
+   */
+  private buildSplitSubtitleElement(username: string, host: string): HTMLSpanElement {
+    const subtitleElement = globalThis.document.createElement("span");
+    subtitleElement.classList.add("cipher-subtitle", "cipher-subtitle--split");
+    const usernameElement = globalThis.document.createElement("span");
+    usernameElement.classList.add("cipher-subtitle-user");
+    usernameElement.textContent = username;
+    const hostElement = globalThis.document.createElement("span");
+    hostElement.classList.add("cipher-subtitle-host");
+    hostElement.textContent = ` · ${host}`;
+    subtitleElement.append(usernameElement, hostElement);
+    subtitleElement.setAttribute("title", `${username} · ${host}`);
+
+    return subtitleElement;
+  }
+
+  /**
+   * The saved host shown after the username: for a search result saved for another website, and
+   * for a login saved for another subdomain.
+   *
+   * @param cipher - The cipher to get the host for
+   */
+  private getSubTitleHost(cipher: InlineMenuCipherData): string | undefined {
+    if (cipher.identity) {
+      return undefined;
+    }
+
+    if (cipher.login && cipher.searchResult && !cipher.searchResult.pageMatch) {
+      return cipher.searchResult.savedHost ?? this.getTranslation("inlineMenuNoWebsiteSaved");
+    }
+
+    return cipher.login?.otherSite?.host;
+  }
+
+  /**
    * Gets the subtitle text for a given cipher.
    *
    * @param cipher - The cipher to get the subtitle text for.
@@ -1936,6 +2138,18 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return cipher.identity.fullName;
     }
 
+    if (cipher.login && cipher.searchResult && !cipher.searchResult.pageMatch) {
+      // A search result saved for another website: the saved host is what the user checks.
+      const savedHost =
+        cipher.searchResult.savedHost ?? this.getTranslation("inlineMenuNoWebsiteSaved");
+      return [cipher.login.username, savedHost].filter(Boolean).join(" · ");
+    }
+
+    if (cipher.login?.otherSite) {
+      // The saved host is what differs from the page, so it follows the username.
+      return [cipher.login.username, cipher.login.otherSite.host].filter(Boolean).join(" · ");
+    }
+
     if (cipher.login?.username) {
       return cipher.login.username;
     }
@@ -1946,6 +2160,705 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     return "";
   }
+
+  /**
+   * Whether the list offers whole-vault search right now: the background enabled it for the field,
+   * the vault is unlocked, and on card and identity fields the list is long.
+   */
+  private isSearchAvailable() {
+    if (
+      !this.searchEnabled ||
+      this.useLitComponents ||
+      this.authStatus !== AuthenticationStatus.Unlocked
+    ) {
+      return false;
+    }
+
+    return this.isSearchForLogins() || this.ciphers.length >= SEARCH_MIN_NON_LOGIN_ITEMS;
+  }
+
+  /**
+   * Whether the focused field takes a login, so search covers logins.
+   */
+  private isSearchForLogins() {
+    return (
+      this.inlineMenuFillType === CipherType.Login ||
+      this.inlineMenuFillType === InlineMenuFillTypes.CurrentPasswordUpdate
+    );
+  }
+
+  /**
+   * Appends the footer row with "Search vault" on the left and, when the list has one, its other
+   * action ("Show all items" or "New login") as a right-aligned text button.
+   */
+  private appendSearchFooter() {
+    this.searchButtonElement = globalThis.document.createElement("button");
+    this.searchButtonElement.tabIndex = -1;
+    this.searchButtonElement.id = "search-vault-button";
+    this.searchButtonElement.classList.add(
+      "search-vault-button",
+      "inline-menu-list-button",
+      "inline-menu-list-action",
+    );
+    this.searchButtonElement.textContent = this.getTranslation("searchVault");
+    this.searchButtonElement.prepend(buildSvgDomElement(searchIcon));
+    this.searchButtonElement.addEventListener(EVENTS.CLICK, this.handleSearchButtonClick);
+    this.searchButtonElement.addEventListener(EVENTS.KEYUP, this.handleNewItemButtonKeyUpEvent);
+
+    const footer = this.buildButtonContainer(this.searchButtonElement);
+    footer.classList.add("inline-menu-list-button-container--split");
+
+    let secondaryAction: HTMLButtonElement | undefined;
+    if (this.inlineMenuFilterIsActive) {
+      secondaryAction = this.createShowAllItemsButton();
+    } else if (this.showInlineMenuAccountCreation) {
+      secondaryAction = this.createNewItemButtonElement(true);
+      secondaryAction.addEventListener(EVENTS.KEYUP, this.handleNewItemButtonKeyUpEvent);
+    }
+    if (secondaryAction) {
+      secondaryAction.classList.add("inline-menu-list-button--secondary");
+      footer.appendChild(secondaryAction);
+    }
+
+    this.inlineMenuListContainer.appendChild(footer);
+  }
+
+  /**
+   * Handles a click on the "Search vault" footer action.
+   */
+  private handleSearchButtonClick = (event: MouseEvent) => {
+    if (!EventSecurity.isEventTrusted(event)) {
+      return;
+    }
+
+    this.enterSearchMode();
+  };
+
+  /**
+   * The empty state on a login field: the search box first (not focused), then "No saved logins
+   * for example.com", then the "New login" footer.
+   */
+  private buildSearchEmptyState() {
+    const searchRow = this.buildSearchRow();
+    this.inlineMenuListContainer.append(searchRow);
+    this.appendSearchEmptyMessage();
+  }
+
+  /**
+   * Appends "No saved logins for example.com" and the "New login" footer (plus "Show all items"
+   * while the list is filtered).
+   */
+  private appendSearchEmptyMessage() {
+    const message = globalThis.document.createElement("div");
+    message.classList.add(
+      "no-items",
+      "inline-menu-list-message",
+      "inline-menu-list-message--search",
+    );
+    message.textContent = this.searchEmptyMessage || this.getTranslation("noItemsToShow");
+
+    const newItemButton = this.createNewItemButtonElement();
+    newItemButton.addEventListener(EVENTS.KEYUP, this.handleNewItemButtonKeyUpEvent);
+    const footer = this.buildButtonContainer(newItemButton);
+    if (this.inlineMenuFilterIsActive) {
+      const showAllItemsButton = this.createShowAllItemsButton();
+      showAllItemsButton.classList.add("inline-menu-list-button--secondary");
+      footer.classList.add("inline-menu-list-button-container--split");
+      footer.appendChild(showAllItemsButton);
+    }
+
+    this.inlineMenuListContainer.append(message, footer);
+  }
+
+  /**
+   * Builds the search box row: a magnifier, the input and a clear button shown while it has text.
+   */
+  private buildSearchRow() {
+    this.searchRowElement = globalThis.document.createElement("div");
+    this.searchRowElement.classList.add("inline-menu-search");
+
+    const icon = buildSvgDomElement(searchIcon);
+    icon.classList.add("inline-menu-search-icon");
+    icon.setAttribute("aria-hidden", "true");
+
+    this.searchInputElement = globalThis.document.createElement("input");
+    this.searchInputElement.type = "text";
+    this.searchInputElement.tabIndex = -1;
+    this.searchInputElement.classList.add("inline-menu-search-input");
+    this.searchInputElement.placeholder = this.getTranslation("searchVault");
+    this.searchInputElement.maxLength = SEARCH_MAX_QUERY_LENGTH;
+    this.searchInputElement.autocomplete = "off";
+    this.searchInputElement.spellcheck = false;
+    this.searchInputElement.setAttribute("aria-label", this.getTranslation("searchVault"));
+    this.searchInputElement.addEventListener("focus", this.handleSearchInputFocus);
+    this.searchInputElement.addEventListener(EVENTS.INPUT, this.handleSearchInput);
+    this.searchInputElement.addEventListener("compositionend", this.handleSearchCompositionEnd);
+    this.searchInputElement.addEventListener(EVENTS.KEYDOWN, this.handleSearchInputKeyDown);
+    this.searchInputElement.addEventListener(EVENTS.KEYUP, this.handleSearchInputKeyUp);
+
+    this.searchClearButtonElement = globalThis.document.createElement("button");
+    this.searchClearButtonElement.tabIndex = -1;
+    this.searchClearButtonElement.classList.add("inline-menu-search-clear");
+    this.searchClearButtonElement.hidden = true;
+    this.searchClearButtonElement.setAttribute("aria-label", this.getTranslation("clearSearch"));
+    this.searchClearButtonElement.appendChild(buildSvgDomElement(clearIcon));
+    this.searchClearButtonElement.addEventListener(EVENTS.CLICK, this.handleSearchClearClick);
+
+    this.searchRowElement.append(icon, this.searchInputElement, this.searchClearButtonElement);
+    return this.searchRowElement;
+  }
+
+  /**
+   * Switches the list to search mode: the search box at the top, the results below it and no
+   * footers. Keeps the search box of the empty state, so its focus and text survive.
+   *
+   * @param initialText - Text to start the query with (type-to-search)
+   */
+  private enterSearchMode(initialText?: string) {
+    if (!this.searchMode) {
+      this.searchMode = true;
+      this.showPasskeysLabels = false;
+      this.otherSitesHeadingElement = undefined;
+      const searchRow = this.searchRowElement ?? this.buildSearchRow();
+      // The empty state's message and footer stay until the suggestions replace them, so the
+      // menu does not collapse and grow back while the background answers.
+      if (!this.inlineMenuListContainer.contains(searchRow)) {
+        this.resetInlineMenuContainer();
+        this.inlineMenuListContainer.appendChild(searchRow);
+      }
+      this.inlineMenuListContainer.classList.add("inline-menu-list-container--search");
+    }
+
+    if (initialText !== undefined && this.searchInputElement) {
+      this.searchInputElement.value = (this.searchInputElement.value + initialText).slice(
+        0,
+        SEARCH_MAX_QUERY_LENGTH,
+      );
+    }
+    this.focusSearchInput();
+    this.updateSearchClearButton();
+    this.sendSearchQuery();
+  }
+
+  /**
+   * Removes everything below the search row, along with the footer actions it held.
+   */
+  private removeElementsAfterSearchRow() {
+    if (!this.searchRowElement || !this.inlineMenuListContainer.contains(this.searchRowElement)) {
+      return;
+    }
+
+    while (this.searchRowElement.nextSibling) {
+      this.searchRowElement.nextSibling.remove();
+    }
+    this.newItemButtonElement = undefined;
+    this.showAllItemsButtonElement = undefined;
+    this.searchButtonElement = undefined;
+    this.inlineMenuListContainer.classList.remove(
+      "inline-menu-list-container--with-new-item-button",
+    );
+  }
+
+  /**
+   * Focuses the search box and puts the caret at the end of its text.
+   */
+  private focusSearchInput() {
+    const input = this.searchInputElement;
+    if (!input) {
+      return;
+    }
+
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+
+  /**
+   * Shows the clear button while the search box has text.
+   */
+  private updateSearchClearButton() {
+    if (this.searchClearButtonElement && this.searchInputElement) {
+      this.searchClearButtonElement.hidden = !this.searchInputElement.value;
+    }
+  }
+
+  /**
+   * Shows the suggestions when the empty state's search box gets focus (by click or arrow key).
+   * The menu never focuses the box on its own when it opens.
+   */
+  private handleSearchInputFocus = () => {
+    if (!this.searchMode && !this.fillConfirmationElement) {
+      this.enterSearchMode();
+    }
+  };
+
+  /**
+   * Handles typing in the search box. Waits for an input method to finish composing.
+   */
+  private handleSearchInput = (event: Event) => {
+    if (!EventSecurity.isEventTrusted(event) || (event as InputEvent).isComposing) {
+      return;
+    }
+
+    if (!this.searchMode) {
+      this.enterSearchMode();
+      return;
+    }
+
+    this.updateSearchClearButton();
+    this.scheduleSearchQuery();
+  };
+
+  /**
+   * Runs the search once an input method commits its text.
+   */
+  private handleSearchCompositionEnd = (event: CompositionEvent) => {
+    if (!EventSecurity.isEventTrusted(event)) {
+      return;
+    }
+
+    if (!this.searchMode) {
+      this.enterSearchMode();
+      return;
+    }
+
+    this.updateSearchClearButton();
+    this.scheduleSearchQuery();
+  };
+
+  /**
+   * Handles keys in the search box. Escape clears the text first and closes the menu only once the
+   * box is empty. Enter fills (or asks to confirm) the first result.
+   */
+  private handleSearchInputKeyDown = (event: KeyboardEvent) => {
+    if (!EventSecurity.isEventTrusted(event) || event.isComposing || event.keyCode === 229) {
+      return;
+    }
+
+    if (event.code === "Escape" && this.searchInputElement?.value) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.clearSearch();
+      return;
+    }
+
+    if (event.code === "Enter" || event.code === "NumpadEnter") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!this.searchMode) {
+        this.enterSearchMode();
+        return;
+      }
+      if (
+        this.searchDebounceTimeout ||
+        this.latestSearchResults?.requestId !== this.searchRequestId
+      ) {
+        this.activateFirstSearchResult = true;
+        this.flushSearchQuery();
+        return;
+      }
+      this.fillFirstSearchResult();
+    }
+  };
+
+  /**
+   * Moves from the search box to the first result on ArrowDown. Arrow keys act on keyup like the
+   * rest of the list, so the keyup does not land on the row that just took focus.
+   */
+  private handleSearchInputKeyUp = (event: KeyboardEvent) => {
+    if (!EventSecurity.isEventTrusted(event) || event.isComposing || event.code !== "ArrowDown") {
+      return;
+    }
+
+    const firstAction =
+      (this.ciphersList?.isConnected
+        ? this.ciphersList.querySelector<HTMLElement>(".fill-cipher-button")
+        : null) ?? this.getListEdgeActionElement();
+    firstAction?.focus();
+  };
+
+  /**
+   * Handles a click on the clear button of the search box.
+   */
+  private handleSearchClearClick = (event: MouseEvent) => {
+    if (!EventSecurity.isEventTrusted(event)) {
+      return;
+    }
+
+    this.clearSearch();
+  };
+
+  /**
+   * Empties the search box and shows the suggestions again.
+   */
+  private clearSearch() {
+    if (!this.searchInputElement) {
+      return;
+    }
+
+    this.searchInputElement.value = "";
+    this.updateSearchClearButton();
+    this.focusSearchInput();
+    if (this.searchMode) {
+      this.flushSearchQuery();
+    }
+  }
+
+  /**
+   * Starts typing in the search box when a printable key (or "/") is pressed while a list row or a
+   * footer action has focus. Never takes focus on its own when the menu opens.
+   */
+  private handleTypeToSearchKeyDown = (event: KeyboardEvent) => {
+    if (
+      !EventSecurity.isEventTrusted(event) ||
+      event.isComposing ||
+      event.keyCode === 229 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      this.fillConfirmationElement ||
+      !this.isSearchAvailable()
+    ) {
+      return;
+    }
+
+    const target = event.target;
+    if (
+      !(target instanceof HTMLElement) ||
+      target === this.searchInputElement ||
+      !target.closest(".inline-menu-list-actions, .inline-menu-list-button-container")
+    ) {
+      return;
+    }
+
+    const isSlash = event.key === "/";
+    if (!isSlash && (event.key.length !== 1 || event.key === " ")) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    this.enterSearchMode(isSlash ? undefined : event.key);
+  };
+
+  /**
+   * Runs the search after a short pause in typing.
+   */
+  private scheduleSearchQuery() {
+    if (this.searchDebounceTimeout) {
+      clearTimeout(this.searchDebounceTimeout);
+    }
+    this.searchDebounceTimeout = globalThis.setTimeout(this.flushSearchQuery, SEARCH_DEBOUNCE_MS);
+  }
+
+  /**
+   * Runs a pending search now.
+   */
+  private flushSearchQuery = () => {
+    if (this.searchDebounceTimeout) {
+      clearTimeout(this.searchDebounceTimeout);
+      this.searchDebounceTimeout = undefined;
+    }
+    this.sendSearchQuery();
+  };
+
+  /**
+   * Asks the background to search the vault. The query stays in the extension frames.
+   */
+  private sendSearchQuery() {
+    if (this.searchDebounceTimeout) {
+      clearTimeout(this.searchDebounceTimeout);
+      this.searchDebounceTimeout = undefined;
+    }
+
+    this.searchRequestId++;
+    this.postMessageToParent({
+      command: "searchInlineMenuCiphers",
+      query: (this.searchInputElement?.value ?? "").slice(0, SEARCH_MAX_QUERY_LENGTH),
+      requestId: this.searchRequestId,
+    });
+  }
+
+  /**
+   * Shows the results of the latest search. Older responses are dropped; results that arrive while
+   * the fill confirmation panel is open are kept for "Back".
+   *
+   * @param message - The search results from the background
+   */
+  private handleUpdateSearchResults(message: UpdateAutofillInlineMenuListSearchResultsMessage) {
+    if (!this.searchMode || message.requestId !== this.searchRequestId) {
+      return;
+    }
+
+    this.latestSearchResults = message;
+    if (this.fillConfirmationElement) {
+      return;
+    }
+
+    this.renderSearchResults(message);
+    if (this.activateFirstSearchResult) {
+      this.activateFirstSearchResult = false;
+      this.fillFirstSearchResult();
+    }
+  }
+
+  /**
+   * Renders search results below the search row.
+   *
+   * @param message - The search results to render
+   */
+  private renderSearchResults({
+    ciphers = [],
+    hasMore,
+  }: UpdateAutofillInlineMenuListSearchResultsMessage) {
+    this.removeElementsAfterSearchRow();
+    this.ciphers = Array.isArray(ciphers) ? ciphers : [];
+    this.currentCipherIndex = 0;
+    this.searchHasMore = !!hasMore;
+    this.passkeysHeadingElement = undefined;
+    this.loginHeadingElement = undefined;
+    this.otherSitesHeadingElement = undefined;
+    // Only the suggestions (empty query) keep the "Other example.com sites" grouping.
+    this.otherSitesHeading = this.searchInputElement?.value.trim()
+      ? undefined
+      : this.listOtherSitesHeading;
+
+    if (!this.ciphers.length) {
+      if (this.searchInputElement?.value.trim()) {
+        const message = globalThis.document.createElement("div");
+        message.classList.add(
+          "no-items",
+          "inline-menu-list-message",
+          "inline-menu-list-message--search",
+        );
+        message.textContent = this.getTranslation("noItemsMatchSearch");
+        this.inlineMenuListContainer.appendChild(message);
+        return;
+      }
+
+      this.appendSearchEmptyMessage();
+      return;
+    }
+
+    this.ciphersList = globalThis.document.createElement("ul");
+    this.ciphersList.classList.add("inline-menu-list-actions");
+    this.ciphersList.setAttribute("role", "list");
+    this.ciphersListHeight = 0;
+    this.setupCipherListScrollListeners();
+    this.loadPageOfCiphers();
+    this.inlineMenuListContainer.appendChild(this.ciphersList);
+    this.toggleScrollClass();
+  }
+
+  /**
+   * Appends the "Type more to narrow results" note after the last result.
+   */
+  private appendSearchHint() {
+    if (this.ciphersList.querySelector(".inline-menu-list-search-hint")) {
+      return;
+    }
+
+    const hint = globalThis.document.createElement("li");
+    hint.classList.add("inline-menu-list-search-hint");
+    hint.textContent = this.getTranslation("inlineMenuNarrowSearch");
+    this.ciphersList.appendChild(hint);
+  }
+
+  /**
+   * Fills (or asks to confirm) the first search result.
+   */
+  private fillFirstSearchResult() {
+    const firstCipher = this.ciphers[0];
+    if (this.searchMode && firstCipher) {
+      this.triggerFillCipherClickEvent(firstCipher, false);
+    }
+  }
+
+  /**
+   * Shows the "Fill on …?" panel for a search result saved for another website. The background
+   * sent it after the user chose the result; the buttons ignore clicks for the first 400ms.
+   *
+   * @param message - What the panel shows and which actions it offers
+   */
+  private handleShowFillConfirmation(message: ShowAutofillInlineMenuFillConfirmationMessage) {
+    const cipher = this.ciphers.find(({ id }) => id === message.inlineMenuCipherId);
+    if (!this.searchMode || !cipher) {
+      return;
+    }
+
+    this.resetInlineMenuContainer();
+    this.fillConfirmationShownAt = globalThis.performance.now();
+
+    const panel = globalThis.document.createElement("div");
+    panel.classList.add("inline-menu-fill-confirm");
+    panel.setAttribute("role", "group");
+    panel.setAttribute("aria-labelledby", "inline-menu-fill-confirm-title");
+    panel.addEventListener(EVENTS.KEYDOWN, this.handleFillConfirmationKeyDown);
+    panel.addEventListener(EVENTS.KEYUP, this.handleFillConfirmationKeyUp);
+
+    const title = globalThis.document.createElement("div");
+    title.id = "inline-menu-fill-confirm-title";
+    title.classList.add("inline-menu-fill-confirm-title");
+    title.textContent = message.title;
+    title.setAttribute("title", message.title);
+
+    const savedFor = globalThis.document.createElement("div");
+    savedFor.classList.add("inline-menu-fill-confirm-subtitle");
+    savedFor.textContent = cipher.login?.username
+      ? `${message.savedFor} · ${cipher.login.username}`
+      : message.savedFor;
+    savedFor.setAttribute("title", savedFor.textContent);
+    panel.append(title, savedFor);
+
+    if (message.blockedReason) {
+      const note = globalThis.document.createElement("div");
+      note.classList.add("inline-menu-fill-confirm-note");
+      note.textContent = this.getTranslation(
+        message.blockedReason === InlineMenuFillBlockedReason.Reprompt
+          ? "inlineMenuRepromptFillBlocked"
+          : "inlineMenuFrameFillBlocked",
+      );
+      panel.appendChild(note);
+    }
+
+    const { inlineMenuCipherId } = message;
+    let primaryAction: HTMLButtonElement;
+    let secondaryAction: HTMLButtonElement | undefined;
+    if (message.blockedReason) {
+      primaryAction = this.buildFillConfirmationButton("inlineMenuOpenItem", () =>
+        this.postMessageToParent({ command: "viewSelectedCipher", inlineMenuCipherId }),
+      );
+    } else if (message.canSaveUri) {
+      primaryAction = this.buildFillConfirmationButton("autofillAndSaveThisSite", () =>
+        this.postConfirmedFill(inlineMenuCipherId, true),
+      );
+      secondaryAction = this.buildFillConfirmationButton("autofillOnly", () =>
+        this.postConfirmedFill(inlineMenuCipherId, false),
+      );
+    } else {
+      primaryAction = this.buildFillConfirmationButton("autofillOnly", () =>
+        this.postConfirmedFill(inlineMenuCipherId, false),
+      );
+    }
+    primaryAction.classList.add("inline-menu-fill-confirm-button--primary");
+
+    const backAction = this.buildFillConfirmationButton("back", () => this.closeFillConfirmation());
+    backAction.classList.add("inline-menu-fill-confirm-button--text");
+
+    // With a second choice the primary action takes its own row; otherwise it shares one with Back.
+    const actions = globalThis.document.createElement("div");
+    actions.classList.add("inline-menu-fill-confirm-actions");
+    const lastRow = globalThis.document.createElement("div");
+    lastRow.classList.add("inline-menu-fill-confirm-row");
+    if (secondaryAction) {
+      secondaryAction.classList.add("inline-menu-fill-confirm-button--secondary");
+      lastRow.append(secondaryAction, backAction);
+      actions.append(primaryAction, lastRow);
+    } else {
+      lastRow.append(primaryAction, backAction);
+      actions.appendChild(lastRow);
+    }
+    panel.appendChild(actions);
+
+    this.fillConfirmationElement = panel;
+    this.inlineMenuListContainer.appendChild(panel);
+    primaryAction.focus();
+  }
+
+  /**
+   * Builds a fill confirmation panel button. Clicks within 400ms of the panel rendering are
+   * ignored, so the second click of a double click on the result does not confirm.
+   *
+   * @param labelKey - The translation key of the label
+   * @param action - What the button does
+   */
+  private buildFillConfirmationButton(labelKey: string, action: () => void) {
+    const button = globalThis.document.createElement("button");
+    button.tabIndex = -1;
+    button.classList.add("inline-menu-fill-confirm-button");
+    button.textContent = this.getTranslation(labelKey);
+    button.addEventListener(EVENTS.CLICK, (event: MouseEvent) => {
+      if (
+        !EventSecurity.isEventTrusted(event) ||
+        globalThis.performance.now() - this.fillConfirmationShownAt <
+          FILL_CONFIRMATION_CLICK_GUARD_MS
+      ) {
+        return;
+      }
+
+      action();
+    });
+
+    return button;
+  }
+
+  /**
+   * Asks the background to fill the confirmed search result, saving the page origin to it first
+   * when `saveUri` is set.
+   *
+   * @param inlineMenuCipherId - The inline menu id of the search result
+   * @param saveUri - Whether to save the page origin to the item
+   */
+  private postConfirmedFill(inlineMenuCipherId: string, saveUri: boolean) {
+    this.postMessageToParent({
+      command: "fillConfirmedInlineMenuCipher",
+      inlineMenuCipherId,
+      saveUri,
+    });
+  }
+
+  /**
+   * Closes the fill confirmation panel and shows the search results again.
+   */
+  private closeFillConfirmation() {
+    if (!this.fillConfirmationElement) {
+      return;
+    }
+
+    this.resetInlineMenuContainer();
+    if (this.searchRowElement) {
+      this.inlineMenuListContainer.appendChild(this.searchRowElement);
+    }
+    if (this.latestSearchResults) {
+      this.renderSearchResults(this.latestSearchResults);
+    }
+    this.focusSearchInput();
+  }
+
+  /**
+   * Escape in the fill confirmation panel goes back to the results instead of closing the menu.
+   */
+  private handleFillConfirmationKeyDown = (event: KeyboardEvent) => {
+    if (!EventSecurity.isEventTrusted(event) || event.code !== "Escape") {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    this.closeFillConfirmation();
+  };
+
+  /**
+   * Arrow keys move between the fill confirmation panel buttons.
+   */
+  private handleFillConfirmationKeyUp = (event: KeyboardEvent) => {
+    const listenedForKeys = new Set(["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"]);
+    if (
+      !EventSecurity.isEventTrusted(event) ||
+      !listenedForKeys.has(event.code) ||
+      !this.fillConfirmationElement
+    ) {
+      return;
+    }
+
+    const buttons = Array.from(
+      this.fillConfirmationElement.querySelectorAll<HTMLButtonElement>(
+        ".inline-menu-fill-confirm-button",
+      ),
+    );
+    const index = buttons.findIndex((button) => button === event.target);
+    const step = event.code === "ArrowDown" || event.code === "ArrowRight" ? 1 : -1;
+    buttons[(index + step + buttons.length) % buttons.length]?.focus();
+  };
 
   /**
    * Validates whether the inline menu list iframe is currently focused.
@@ -2007,6 +2920,12 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return;
     }
 
+    // The empty state leads with the search box: it is the useful action there.
+    if (this.searchInputElement && !this.ciphers.length && !this.fillConfirmationElement) {
+      this.focusSearchInput();
+      return;
+    }
+
     const firstListElement = this.inlineMenuListContainer.querySelector(
       ".inline-menu-list-action, [data-testid='inline-menu-save-login-button'], [data-testid='inline-menu-new-item-button'], [data-fill-cipher], [data-fill-generated-password]",
     ) as HTMLElement;
@@ -2035,13 +2954,62 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
       const { height } = entry.contentRect;
       this.toggleScrollClass(height);
+      // Report the height the list wants, not the capped one, so the top frame can lift the
+      // cap (or flip the list) once there is room again.
       this.postMessageToParent({
         command: "updateAutofillInlineMenuListHeight",
-        styles: { height: `${height}px` },
+        styles: { height: `${this.getListHeightWithoutMaxHeight(height)}px` },
       });
       break;
     }
   };
+
+  /**
+   * Handles the top frame's cap on the list height, sent when neither side of the field has
+   * room for the whole list. Shortens the rows' scroll area so the whole list, search row and
+   * footer included, fits the cap and the rows scroll within it. A cap of 0 lifts it.
+   *
+   * @param message - The message holding the cap in pixels
+   */
+  private handleUpdateListMaxHeight({ maxHeight }: UpdateAutofillInlineMenuListMaxHeightMessage) {
+    this.listMaxHeight = maxHeight > 0 ? maxHeight : 0;
+    const scrollElement = this.ciphersList;
+    if (!scrollElement?.isConnected) {
+      return;
+    }
+
+    let rowsMaxHeight = "";
+    if (this.listMaxHeight) {
+      const otherContentHeight =
+        this.inlineMenuListContainer.offsetHeight - scrollElement.offsetHeight;
+      rowsMaxHeight = `${Math.max(0, this.listMaxHeight - otherContentHeight)}px`;
+    }
+    if (scrollElement.style.maxHeight !== rowsMaxHeight) {
+      scrollElement.style.maxHeight = rowsMaxHeight;
+      // The paging threshold caches the rows' height.
+      this.ciphersListHeight = 0;
+    }
+    this.toggleScrollClass();
+  }
+
+  /**
+   * The list's height without the top frame's cap: measured with the rows' cap briefly removed
+   * (the restore happens before the browser paints).
+   *
+   * @param height - The list container's current height
+   */
+  private getListHeightWithoutMaxHeight(height: number) {
+    const scrollElement = this.ciphersList;
+    if (!scrollElement?.isConnected || !scrollElement.style.maxHeight) {
+      return height;
+    }
+
+    const rowsMaxHeight = scrollElement.style.maxHeight;
+    scrollElement.style.maxHeight = "";
+    const uncappedHeight = this.inlineMenuListContainer.getBoundingClientRect().height;
+    scrollElement.style.maxHeight = rowsMaxHeight;
+    return uncappedHeight;
+  }
 
   /**
    * Toggles the scrollbar class on the inline menu list actions container.
@@ -2060,7 +3028,8 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       containerHeight = inlineMenuListContainerRects.height;
     }
 
-    if (containerHeight >= 170) {
+    // A capped list is short but still has rows to scroll to.
+    if (containerHeight >= 170 || this.listMaxHeight) {
       this.ciphersList.classList.add(scrollbarClass);
       return;
     }
@@ -2131,6 +3100,12 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return;
     }
 
+    // The first search result goes back up to the search box instead of wrapping.
+    if (this.searchMode && this.searchInputElement) {
+      this.focusSearchInput();
+      return;
+    }
+
     const listEdgeActionElement = this.getListEdgeActionElement();
     if (listEdgeActionElement) {
       listEdgeActionElement.focus();
@@ -2183,6 +3158,10 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    * @param listItem - The list item to check.
    */
   private listItemIsHeadingElement = (listItem: HTMLElement) => {
-    return listItem === this.passkeysHeadingElement || listItem === this.loginHeadingElement;
+    return (
+      listItem === this.passkeysHeadingElement ||
+      listItem === this.loginHeadingElement ||
+      (!!listItem && listItem === this.otherSitesHeadingElement)
+    );
   };
 }

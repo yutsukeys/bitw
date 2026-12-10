@@ -53,7 +53,7 @@ import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { TotpService } from "@bitwarden/common/vault/abstractions/totp.service";
 import { VaultSettingsService } from "@bitwarden/common/vault/abstractions/vault-settings/vault-settings.service";
-import { CipherType } from "@bitwarden/common/vault/enums";
+import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { buildCipherIcon } from "@bitwarden/common/vault/icon/build-cipher-icon";
 import { CardView } from "@bitwarden/common/vault/models/view/card.view";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
@@ -62,6 +62,7 @@ import { IdentityView } from "@bitwarden/common/vault/models/view/identity.view"
 import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
 import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 import { SshKeyView } from "@bitwarden/common/vault/models/view/ssh-key.view";
+import { CipherViewLike } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { CredentialGeneratorService, GenerateRequest, Type } from "@bitwarden/generator-core";
 import { GeneratorHistoryService } from "@bitwarden/generator-history";
 
@@ -98,8 +99,24 @@ import {
   rectHasSize,
   specialCharacterToKeyMap,
 } from "../utils";
+import {
+  CipherUrlRank,
+  CipherUrlRankDetail,
+  headingDomainForUrl,
+  otherSitesHeadingKey,
+  rankCipherDetailForUrl,
+  sortByCipherUrlRank,
+} from "../utils/cipher-url-rank";
 import { trackGeneratedCredential } from "../utils/credential-history-utils";
 import { filterInlineMenuCiphersByEnteredValue } from "../utils/inline-menu-filter-utils";
+import {
+  INLINE_MENU_SEARCH_LIMIT,
+  INLINE_MENU_SEARCH_MAX_QUERY_LENGTH,
+  pageHostForDisplay,
+  pageOriginForUri,
+  savedHostForCipher,
+  searchCiphersForInlineMenu,
+} from "../utils/inline-menu-search";
 import { getSubFrameUrlVariations } from "../utils/url-variations";
 
 import {
@@ -116,6 +133,8 @@ import {
   FocusedFieldData,
   InlineMenuButtonPortMessageHandlers,
   InlineMenuCipherData,
+  InlineMenuFillBlockedReason,
+  InlineMenuListFieldBounds,
   InlineMenuListPortMessageHandlers,
   InlineMenuPosition,
   NewCardCipherData,
@@ -127,6 +146,7 @@ import {
   OverlayBackgroundExtensionMessageHandlers,
   OverlayPortMessage,
   PageDetailsForTab,
+  PendingInlineMenuFillConfirmation,
   SubFrameOffsetData,
   SubFrameOffsetsForTab,
   ToggleInlineMenuHiddenMessage,
@@ -134,6 +154,11 @@ import {
   UpdateOverlayCiphersParams,
   PasswordGenerateRequestSource,
 } from "./abstractions/overlay.background";
+
+/** How long the fill confirmation panel ignores clicks after it renders, so a double click cannot confirm. */
+const INLINE_MENU_FILL_CONFIRMATION_GUARD_MS = 400;
+/** How long a shown fill confirmation stays valid. */
+const INLINE_MENU_FILL_CONFIRMATION_TTL_MS = 5 * 60 * 1000;
 
 // Non-login cipher types that are fetched and cached for the inline menu regardless of URL match.
 const nonLoginInlineCipherType: CipherType[] = [
@@ -187,6 +212,19 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   private isInlineMenuButtonVisible: boolean = false;
   private isInlineMenuListVisible: boolean = false;
   private showPasskeysLabelsWithinInlineMenu: boolean = false;
+  /** How closely each inline menu cipher belongs to the page it was ranked for. */
+  private inlineMenuCipherRanks = new WeakMap<CipherView, CipherUrlRankDetail>();
+  /** "Other example.com sites", the heading above the rank-4 rows of the inline menu list. */
+  private inlineMenuOtherSitesHeading: string | undefined;
+  /**
+   * Whole-vault search results of the open inline menu list. Kept apart from inlineMenuCiphers so
+   * the page-match count (account creation, save prompt, open gating) does not change.
+   */
+  private inlineMenuSearchCiphers: Map<string, CipherView> = new Map();
+  private latestInlineMenuSearchRequestId = 0;
+  private inlineMenuSearchSequence = 0;
+  /** The fill the user was last asked to confirm in the inline menu. Single use. */
+  private pendingInlineMenuFillConfirmation: PendingInlineMenuFillConfirmation | null = null;
   private passkeyAuthTabId: number | null = null;
   private readonly validPortConnections: Set<string> = new Set([
     AutofillOverlayPort.Button,
@@ -267,6 +305,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     fillGeneratedPassword: ({ port }) => this.fillGeneratedPassword(port),
     refreshOverlayCiphers: () => this.updateOverlayCiphers(false),
     showAllInlineMenuItems: ({ port }) => this.showAllItemsInInlineMenu(port),
+    searchInlineMenuCiphers: ({ message, port }) => this.searchInlineMenuCiphers(message, port),
+    requestInlineMenuFillConfirmation: ({ message, port }) =>
+      this.requestInlineMenuFillConfirmation(message, port),
+    fillConfirmedInlineMenuCipher: ({ message, port }) =>
+      this.fillConfirmedInlineMenuCipher(message, port),
   };
 
   constructor(
@@ -559,8 +602,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       ciphers,
       showInlineMenuAccountCreation: this.shouldShowInlineMenuAccountCreation(),
       showPasskeysLabels: this.showPasskeysLabelsWithinInlineMenu,
+      otherSitesHeading: this.inlineMenuOtherSitesHeading,
       inlineMenuFilterIsActive: this.inlineMenuFilterIsActive,
       focusedFieldHasValue: await this.checkFocusedFieldHasValue(tab),
+      searchEnabled: this.isInlineMenuSearchEnabled(),
+      searchEmptyMessage: this.getInlineMenuSearchEmptyMessage(tab),
     });
   }
 
@@ -585,13 +631,14 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return this.getAllCipherTypeViews(currentTab, activeUserId);
     }
 
-    const cipherViews = (
+    const cipherViews = await this.rankInlineMenuCiphers(
       await this.fillCipherPolicy.ciphersForUrl(
         currentTab.url || "",
         activeUserId,
         CipherUse.UserFill,
-      )
-    ).sort((a, b) => this.cipherService.sortCiphersByLastUsedThenName(a, b));
+      ),
+      currentTab.url || "",
+    );
 
     return this.cardAndIdentityCiphers
       ? cipherViews.concat(...this.cardAndIdentityCiphers)
@@ -613,11 +660,12 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
 
     this.cardAndIdentityCiphers.clear();
-    const cipherViews = (
+    const cipherViews = await this.rankInlineMenuCiphers(
       await this.fillCipherPolicy.ciphersForUrl(currentTab.url || "", userId, CipherUse.UserFill, {
         includeOtherTypes: [CipherType.Card, CipherType.Identity, CipherType.SshKey],
-      })
-    ).sort((a, b) => this.cipherService.sortCiphersByLastUsedThenName(a, b));
+      }),
+      currentTab.url || "",
+    );
 
     if (!this.cardAndIdentityCiphers) {
       return cipherViews;
@@ -638,6 +686,39 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
 
     return cipherViews;
+  }
+
+  /**
+   * Orders the page's ciphers for the inline menu: ciphers saved for this site first, then a parent
+   * domain, then an equivalent domain, then other subdomains of the same domain (rank 4, listed
+   * under the "Other example.com sites" heading). Last used, then name, within a rank.
+   *
+   * @param ciphers - The ciphers that match the page
+   * @param pageUrl - The page URL
+   */
+  private async rankInlineMenuCiphers(
+    ciphers: CipherView[],
+    pageUrl: string,
+  ): Promise<CipherView[]> {
+    const [equivalentDomains, defaultMatch] = await Promise.all([
+      firstValueFrom(this.domainSettingsService.getUrlEquivalentDomains(pageUrl)),
+      firstValueFrom(this.domainSettingsService.resolvedDefaultUriMatchStrategy$),
+    ]);
+    for (const cipher of ciphers) {
+      this.inlineMenuCipherRanks.set(
+        cipher,
+        rankCipherDetailForUrl(cipher, pageUrl, { equivalentDomains, defaultMatch }),
+      );
+    }
+    const domain = headingDomainForUrl(pageUrl);
+    this.inlineMenuOtherSitesHeading = domain
+      ? this.i18nService.t(otherSitesHeadingKey(pageUrl), domain)
+      : undefined;
+
+    return sortByCipherUrlRank(
+      ciphers.sort((a, b) => this.cipherService.sortCiphersByLastUsedThenName(a, b)),
+      (cipher) => this.inlineMenuCipherRanks.get(cipher)?.rank ?? CipherUrlRank.ThisSite,
+    );
   }
 
   /**
@@ -771,6 +852,373 @@ export class OverlayBackground implements OverlayBackgroundInterface {
 
     this.showAllInlineMenuItems = true;
     await this.updateInlineMenuListCiphers(port.sender.tab);
+  }
+
+  /**
+   * Whether the inline menu list offers whole-vault search for the focused field: login, card and
+   * identity fields. The list leaves it out of the locked, generator and save views, and shows it on
+   * card and identity fields only when the list is long.
+   */
+  private isInlineMenuSearchEnabled(): boolean {
+    return this.getInlineMenuSearchCipherTypes().length > 0;
+  }
+
+  /**
+   * The cipher types a search may return for the focused field.
+   */
+  private getInlineMenuSearchCipherTypes(): CipherType[] {
+    if (this.focusedFieldMatchesFillType(CipherType.Login)) {
+      return [CipherType.Login];
+    }
+    if (this.focusedFieldMatchesFillType(CipherType.Card)) {
+      return [CipherType.Card];
+    }
+    if (this.focusedFieldMatchesFillType(CipherType.Identity)) {
+      return [CipherType.Identity];
+    }
+    return [];
+  }
+
+  /**
+   * "No saved logins for example.com", the empty state line under the search box.
+   *
+   * @param tab - The tab of the focused field
+   */
+  private getInlineMenuSearchEmptyMessage(tab: chrome.tabs.Tab | undefined): string | undefined {
+    const host = pageHostForDisplay(tab?.url);
+    return host ? this.i18nService.t("inlineMenuNoSavedLoginsForHost", host) : undefined;
+  }
+
+  /**
+   * Searches the whole vault for the inline menu list and posts the results back to it. A blank
+   * query returns suggestions: the page matches, then the items saved on the page's domain. The
+   * results are limited to the focused field's cipher type and kept in their own map.
+   *
+   * @param message - The search query and its request id
+   * @param port - The inline menu list port that sent the message
+   */
+  private async searchInlineMenuCiphers(
+    { query, requestId }: OverlayPortMessage,
+    { sender }: chrome.runtime.Port,
+  ) {
+    if (
+      !sender?.tab?.url ||
+      !this.senderTabHasFocusedField(sender) ||
+      typeof query !== "string" ||
+      query.length > INLINE_MENU_SEARCH_MAX_QUERY_LENGTH ||
+      typeof requestId !== "number" ||
+      requestId <= this.latestInlineMenuSearchRequestId
+    ) {
+      return;
+    }
+    this.latestInlineMenuSearchRequestId = requestId;
+
+    const types = this.getInlineMenuSearchCipherTypes();
+    const userId = await firstValueFrom(this.accountService.activeAccount$.pipe(getOptionalUserId));
+    if (
+      !types.length ||
+      !userId ||
+      (await this.getAuthStatus()) !== AuthenticationStatus.Unlocked
+    ) {
+      return;
+    }
+
+    const pageUrl = sender.tab.url;
+    const pageCiphers = Array.from(this.inlineMenuCiphers.values());
+    const pageCipherById = new Map(pageCiphers.map((cipher) => [cipher.id, cipher]));
+    const listViews: readonly CipherViewLike[] =
+      (await firstValueFrom(
+        this.cipherService.cipherListViews$(userId).pipe(filter((views) => views != null)),
+      )) ?? [];
+    const { ids, hasMore } = searchCiphersForInlineMenu(listViews, query, {
+      types,
+      requireTotp: types[0] === CipherType.Login && this.isTotpFieldForCurrentField(),
+      pageMatchIds: Array.from(pageCipherById.keys()),
+      pageDomain: Utils.getDomain(pageUrl),
+      compare: (a, b) => this.cipherService.sortCiphersByLastUsedThenName(a, b),
+    });
+
+    const idsToDecrypt = ids.filter((id) => !pageCipherById.has(id));
+    const decrypted = idsToDecrypt.length
+      ? await this.fillCipherPolicy.ciphersForIds(userId, idsToDecrypt, CipherUse.UserFill)
+      : [];
+    const decryptedById = new Map(decrypted.map((cipher) => [cipher.id, cipher]));
+    if (requestId !== this.latestInlineMenuSearchRequestId) {
+      return;
+    }
+
+    const [showFavicons, env] = await Promise.all([
+      firstValueFrom(this.domainSettingsService.showFavicons$),
+      firstValueFrom(this.environmentService.environment$),
+    ]);
+    const iconsServerUrl: string | null = env.getIconsUrl() ?? null;
+    const sequence = ++this.inlineMenuSearchSequence;
+    const searchCiphers = new Map<string, CipherView>();
+    const ciphers: InlineMenuCipherData[] = [];
+    for (const id of ids) {
+      const cipher = pageCipherById.get(id) ?? decryptedById.get(id);
+      if (!cipher || !this.isFillableInlineMenuSearchCipher(cipher)) {
+        continue;
+      }
+
+      const inlineMenuCipherId = `inline-menu-search-${sequence}-${ciphers.length}`;
+      const pageMatch =
+        pageCipherById.has(id) || (await this.inlineMenuCipherMatchesPage(cipher, pageUrl));
+      const cipherData = await this.buildCipherData({
+        inlineMenuCipherId,
+        cipher,
+        iconsServerUrl,
+        showFavicons,
+      });
+      cipherData.searchResult = pageMatch
+        ? { pageMatch }
+        : { pageMatch, savedHost: savedHostForCipher(cipher) };
+      searchCiphers.set(inlineMenuCipherId, cipher);
+      ciphers.push(cipherData);
+    }
+
+    if (requestId !== this.latestInlineMenuSearchRequestId) {
+      return;
+    }
+    this.inlineMenuSearchCiphers = searchCiphers;
+    this.postMessageToPort(this.inlineMenuListPort, {
+      command: "updateAutofillInlineMenuListSearchResults",
+      requestId,
+      ciphers,
+      hasMore: hasMore || ids.length > INLINE_MENU_SEARCH_LIMIT,
+    });
+  }
+
+  /**
+   * Whether a search result can be filled into the focused field: not deleted or archived, not
+   * empty, and of the field's type. Passkey-only logins are left out.
+   *
+   * @param cipher - The decrypted search result
+   */
+  private isFillableInlineMenuSearchCipher(cipher: CipherView): boolean {
+    if (cipher.isDeleted || cipher.isArchived || !this.focusedFieldMatchesFillType(cipher.type)) {
+      return false;
+    }
+
+    switch (cipher.type) {
+      case CipherType.Login:
+        return !areKeyValuesNull(cipher.login, ["username", "password", "totp"]);
+      case CipherType.Card:
+        return !areKeyValuesNull(cipher.card);
+      case CipherType.Identity:
+        return !areKeyValuesNull(cipher.identity);
+      default:
+        return false;
+    }
+  }
+
+  /**
+   * Whether the cipher matches the page by its own URIs, under the user's match settings. Cards
+   * and identities are not bound to a website, so they always match.
+   *
+   * @param cipher - The cipher to check
+   * @param pageUrl - The URL of the page
+   */
+  private async inlineMenuCipherMatchesPage(cipher: CipherView, pageUrl: string) {
+    if (cipher.type !== CipherType.Login) {
+      return true;
+    }
+
+    const [equivalentDomains, defaultMatch] = await Promise.all([
+      firstValueFrom(this.domainSettingsService.getUrlEquivalentDomains(pageUrl)),
+      firstValueFrom(this.domainSettingsService.resolvedDefaultUriMatchStrategy$),
+    ]);
+    return cipher.login.matchesUri(pageUrl, new Set(equivalentDomains), defaultMatch);
+  }
+
+  /**
+   * The URL of the frame that holds the focused field: the tab URL for the top frame.
+   *
+   * @param tab - The tab of the focused field
+   */
+  private async getFocusedFieldFrameUrl(tab: chrome.tabs.Tab): Promise<string | undefined> {
+    const frameId = this.focusedFieldData?.frameId ?? 0;
+    if (frameId === 0 || tab.id == null) {
+      return tab.url;
+    }
+
+    const frame = await BrowserApi.getFrameDetails({ tabId: tab.id, frameId }).catch(
+      (): undefined => undefined,
+    );
+    return frame?.url;
+  }
+
+  /**
+   * Asks the inline menu list to confirm a search result that does not match the page. The
+   * background records the request; only a later {@link fillConfirmedInlineMenuCipher} for the
+   * same item, at least 400ms after the panel was shown and on the same page, fills it.
+   *
+   * @param message - Carries the inline menu id of the search result
+   * @param port - The inline menu list port that sent the message
+   */
+  private async requestInlineMenuFillConfirmation(
+    { inlineMenuCipherId }: OverlayPortMessage,
+    { sender }: chrome.runtime.Port,
+  ) {
+    this.pendingInlineMenuFillConfirmation = null;
+    if (!inlineMenuCipherId || !sender?.tab?.url || !this.senderTabHasFocusedField(sender)) {
+      return;
+    }
+    const tab = sender.tab;
+    const tabUrl = sender.tab.url;
+    const cipher = this.inlineMenuSearchCiphers.get(inlineMenuCipherId);
+    if (!cipher || tab.id == null || (await this.inlineMenuCipherMatchesPage(cipher, tabUrl))) {
+      return;
+    }
+
+    const frameId = this.focusedFieldData?.frameId ?? 0;
+    const frameUrl = await this.getFocusedFieldFrameUrl(tab);
+    const frameOrigin = pageOriginForUri(frameUrl);
+    if (!frameUrl || !frameOrigin) {
+      return;
+    }
+
+    let blockedReason: InlineMenuFillBlockedReason | undefined;
+    if (frameId !== 0 && frameOrigin !== pageOriginForUri(tabUrl)) {
+      blockedReason = InlineMenuFillBlockedReason.CrossOriginFrame;
+    } else if (cipher.reprompt !== CipherRepromptType.None) {
+      blockedReason = InlineMenuFillBlockedReason.Reprompt;
+    }
+    const canSaveUri = cipher.type === CipherType.Login && cipher.edit && !cipher.isDeleted;
+    const savedHost = savedHostForCipher(cipher);
+
+    this.pendingInlineMenuFillConfirmation = {
+      inlineMenuCipherId,
+      cipherId: cipher.id,
+      tabId: tab.id,
+      tabUrl,
+      frameId,
+      frameUrl,
+      createdAt: Date.now(),
+      canSaveUri,
+      blockedReason,
+    };
+    this.postMessageToPort(this.inlineMenuListPort, {
+      command: "showAutofillInlineMenuFillConfirmation",
+      inlineMenuCipherId,
+      title: this.i18nService.t("inlineMenuFillOnHost", pageHostForDisplay(frameUrl) ?? frameUrl),
+      savedFor: savedHost
+        ? this.i18nService.t("inlineMenuSavedForHost", savedHost)
+        : this.i18nService.t("inlineMenuNoWebsiteSaved"),
+      canSaveUri,
+      blockedReason,
+    });
+  }
+
+  /**
+   * Fills a search result the user confirmed in the inline menu, after saving the page origin to
+   * it when asked. Refuses unless it answers the confirmation the background last showed: the same
+   * item, shown at least 400ms ago, not blocked, with the tab and frame still on the same page.
+   *
+   * @param message - Carries the inline menu id and whether to save the page origin
+   * @param port - The inline menu list port that sent the message
+   */
+  private async fillConfirmedInlineMenuCipher(
+    { inlineMenuCipherId, saveUri }: OverlayPortMessage,
+    { sender }: chrome.runtime.Port,
+  ) {
+    const pending = this.pendingInlineMenuFillConfirmation;
+    if (!pending || !sender || !this.senderHasValidTab(sender)) {
+      return;
+    }
+    const tab = sender.tab;
+    const age = Date.now() - pending.createdAt;
+    const cipher = inlineMenuCipherId
+      ? this.inlineMenuSearchCiphers.get(inlineMenuCipherId)
+      : undefined;
+    if (
+      pending.inlineMenuCipherId !== inlineMenuCipherId ||
+      age < INLINE_MENU_FILL_CONFIRMATION_GUARD_MS ||
+      age > INLINE_MENU_FILL_CONFIRMATION_TTL_MS ||
+      pending.blockedReason ||
+      !cipher ||
+      cipher.id !== pending.cipherId ||
+      tab.id !== pending.tabId ||
+      tab.url !== pending.tabUrl ||
+      !this.senderTabHasFocusedField(sender) ||
+      (this.focusedFieldData?.frameId ?? 0) !== pending.frameId
+    ) {
+      return;
+    }
+    // Single use: a second confirmation needs a new panel.
+    this.pendingInlineMenuFillConfirmation = null;
+
+    if ((await this.getFocusedFieldFrameUrl(tab)) !== pending.frameUrl) {
+      return;
+    }
+
+    const userId = await firstValueFrom(this.accountService.activeAccount$.pipe(getOptionalUserId));
+    let savedUri = false;
+    if (saveUri === true && pending.canSaveUri && userId) {
+      savedUri = await this.addPageOriginToCipher(cipher, pending.frameUrl, userId);
+    }
+
+    await this.autofillOrchestrator.collectPageDetails(tab, pending.frameId);
+    const frameDetails = this.pageDetailsForTab[tab.id]?.get(pending.frameId);
+    if (!frameDetails) {
+      return;
+    }
+
+    const result = await this.autofillOrchestrator.fillCipher({
+      tab,
+      cipher,
+      pageDetails: [frameDetails],
+      fillNewPassword: true,
+      allowTotpAutofill: true,
+      focusedFieldForm: this.focusedFieldData?.focusedFieldForm,
+      focusedFieldOpid: this.focusedFieldData?.focusedFieldOpid,
+      inlineMenuFillType: this.focusedFieldData?.inlineMenuFillType,
+    });
+    if (didFillOccur(result) && shouldAutoCopyTotp(result)) {
+      this.platformUtilsService.copyToClipboard(result.totp);
+    }
+    if (savedUri) {
+      await this.updateOverlayCiphers(false);
+    }
+  }
+
+  /**
+   * Adds the page origin (scheme://host[:port]) to a login as a new URI with the default match
+   * detection, and saves the login. Does nothing when the login already has that URI.
+   *
+   * @param cipher - The login to update; its view is changed in place
+   * @param pageUrl - The URL of the page the login is filled on
+   * @param userId - The active user
+   * @returns Whether the login now holds the origin
+   */
+  private async addPageOriginToCipher(
+    cipher: CipherView,
+    pageUrl: string,
+    userId: UserId,
+  ): Promise<boolean> {
+    const origin = pageOriginForUri(pageUrl);
+    if (!origin || cipher.type !== CipherType.Login) {
+      return false;
+    }
+
+    cipher.login.uris ??= [];
+    if (cipher.login.uris.some((loginUri) => loginUri.uri === origin)) {
+      return true;
+    }
+
+    const loginUri = new LoginUriView();
+    loginUri.uri = origin;
+    cipher.login.uris.push(loginUri);
+    try {
+      await this.cipherService.updateWithServer(cipher, userId);
+      return true;
+    } catch {
+      cipher.login.uris = cipher.login.uris.filter((uri) => uri !== loginUri);
+      this.logService.error(
+        "Failed to save the website to the item filled from inline menu search",
+      );
+      return false;
+    }
   }
 
   /**
@@ -1023,6 +1471,14 @@ export class OverlayBackground implements OverlayBackgroundInterface {
             ? { rpName, userName }
             : null,
       };
+      const rank = this.inlineMenuCipherRanks.get(cipher);
+      if (
+        !hasPasskey &&
+        !showInlineMenuAccountCreation &&
+        rank?.rank === CipherUrlRank.OtherSubdomain
+      ) {
+        inlineMenuData.login.otherSite = { host: rank.host };
+      }
       return inlineMenuData;
     }
 
@@ -1576,11 +2032,21 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     if (!inlineMenuCipherId || !pageDetailsForTab?.size) {
       return;
     }
-    const cipher = this.inlineMenuCiphers.get(inlineMenuCipherId);
+    const pageCipher = this.inlineMenuCiphers.get(inlineMenuCipherId);
+    // A search result fills here only when it matches the page by its own URIs. Any other search
+    // result needs the in-menu confirmation (fillConfirmedInlineMenuCipher).
+    const searchCipher = pageCipher
+      ? undefined
+      : this.inlineMenuSearchCiphers.get(inlineMenuCipherId);
+    const cipher =
+      pageCipher ??
+      (searchCipher && tab.url && (await this.inlineMenuCipherMatchesPage(searchCipher, tab.url))
+        ? searchCipher
+        : undefined);
     if (!cipher) {
       return;
     }
-    if (usePasskey && cipher.login?.hasFido2Credentials) {
+    if (usePasskey && pageCipher && cipher.login?.hasFido2Credentials) {
       const credentialId = cipher.login.fido2Credentials[0]?.credentialId;
       if (credentialId) {
         await this.authenticatePasskeyCredential(sender, credentialId);
@@ -1632,8 +2098,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
 
     // Last-used records a credential the user actually placed, so an attempt that filled nothing
-    // leaves the ordering alone.
-    if (result.outcome !== AutofillOutcome.Filled) {
+    // leaves the ordering alone. A search result is not one of the page ciphers.
+    if (result.outcome !== AutofillOutcome.Filled || !pageCipher) {
       return;
     }
 
@@ -1874,6 +2340,17 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     this.inlineMenuListMessageConnectorPort?.disconnect();
     this.inlineMenuListMessageConnectorPort = null;
     this.isInlineMenuListVisible = false;
+    this.resetInlineMenuSearch();
+  }
+
+  /**
+   * Forgets the inline menu search results and any pending fill confirmation. A new list starts
+   * its search request ids from 1 again.
+   */
+  private resetInlineMenuSearch() {
+    this.inlineMenuSearchCiphers = new Map();
+    this.latestInlineMenuSearchRequestId = 0;
+    this.pendingInlineMenuFillConfirmation = null;
   }
 
   /**
@@ -2012,6 +2489,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     this.postMessageToPort(this.inlineMenuListPort, {
       command: "updateAutofillInlineMenuPosition",
       styles: this.getInlineMenuListPosition(subFrameOffsets),
+      // Only the top frame knows its viewport, so it decides whether the list opens below the
+      // field or flips above it; these edges are what it flips around.
+      fieldBounds: this.getInlineMenuListFieldBounds(subFrameOffsets),
     });
     this.startInlineMenuFadeIn$.next();
   }
@@ -2227,6 +2707,24 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   }
 
   /**
+   * Gets the focused field's top and bottom edges in the top frame, which the list iframe uses
+   * to open below the field or, when there is no room below, above it.
+   *
+   * @param subFrameOffsets - The offsets of the sub frame that holds the field, if any
+   */
+  private getInlineMenuListFieldBounds(
+    subFrameOffsets: SubFrameOffsetData | null,
+  ): InlineMenuListFieldBounds | undefined {
+    const { top, height } = this.focusedFieldData?.focusedFieldRects ?? {};
+    if (top === null || top === undefined || height === null || height === undefined) {
+      return undefined;
+    }
+
+    const fieldTop = Math.round(top + (subFrameOffsets?.top ?? 0));
+    return { top: fieldTop, bottom: Math.round(top + (subFrameOffsets?.top ?? 0) + height) };
+  }
+
+  /**
    * Sets the focused field data to the data passed in the extension message.
    *
    * @param focusedFieldData - Contains the rects and styles of the focused field.
@@ -2265,6 +2763,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       // field data is also re-sent for the same field (ArrowDown, repositioning), which keeps them.
       this.showAllInlineMenuItems = false;
       this.focusedFieldValue = "";
+      this.resetInlineMenuSearch();
     }
     this.focusedFieldData = {
       ...focusedFieldData,
@@ -2793,7 +3292,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     ) {
       return;
     }
-    const cipher = this.inlineMenuCiphers.get(inlineMenuCipherId);
+    const cipher =
+      this.inlineMenuCiphers.get(inlineMenuCipherId) ??
+      this.inlineMenuSearchCiphers.get(inlineMenuCipherId);
     if (!cipher || !sender?.tab) {
       return;
     }
@@ -2848,7 +3349,19 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         "addNewIdentityItemAria",
         "addNewLoginItemAria",
         "addNewVaultItem",
+        "autofillAndSaveThisSite",
+        "autofillOnly",
+        "back",
+        "clearSearch",
+        "inlineMenuFrameFillBlocked",
+        "inlineMenuNarrowSearch",
+        "inlineMenuNotSavedForThisSite",
+        "inlineMenuNoWebsiteSaved",
+        "inlineMenuOpenItem",
+        "inlineMenuRepromptFillBlocked",
         "inlineMenuShowAllItems",
+        "noItemsMatchSearch",
+        "searchVault",
         "authenticating",
         "cardNumberEndsWith",
         "fillCredentialsFor",
@@ -3689,6 +4202,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     port.onMessage.addListener(this.handleOverlayElementPortMessage);
 
     const isInlineMenuListPort = port.name === AutofillOverlayPort.List;
+    if (isInlineMenuListPort) {
+      this.resetInlineMenuSearch();
+    }
     const isInlineMenuButtonPort = port.name === AutofillOverlayPort.Button;
     if (!isInlineMenuListPort && !isInlineMenuButtonPort) {
       return;
@@ -3740,6 +4256,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         : AutofillOverlayPort.ButtonMessageConnector,
       inlineMenuFillType: this.focusedFieldData?.inlineMenuFillType,
       showPasskeysLabels: this.showPasskeysLabelsWithinInlineMenu,
+      otherSitesHeading: isInlineMenuListPort ? this.inlineMenuOtherSitesHeading : undefined,
+      searchEnabled: isInlineMenuListPort ? this.isInlineMenuSearchEnabled() : undefined,
+      searchEmptyMessage: isInlineMenuListPort
+        ? this.getInlineMenuSearchEmptyMessage(port.sender.tab)
+        : undefined,
       inlineMenuFilterIsActive: this.inlineMenuFilterIsActive,
       generatedPassword: showInlineMenuPasswordGenerator ? this.credential$.value : null,
       showSaveLoginMenu,

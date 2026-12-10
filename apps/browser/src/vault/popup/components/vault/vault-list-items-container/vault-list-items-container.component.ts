@@ -274,6 +274,24 @@ export class VaultListItemsContainerComponent {
   readonly disableDescriptionMargin = input(false, { transform: booleanAttribute });
 
   /**
+   * Optional saved host per cipher id, appended to the row subtitle ("user · drop.example.com").
+   * Used where the host is what tells the rows apart, e.g. "Other example.com sites".
+   */
+  readonly subtitleHosts = input<ReadonlyMap<PopupCipherViewLike["id"], string> | null | undefined>(
+    undefined,
+  );
+
+  /** The row subtitle: the cipher's own subtitle, plus its saved host when one is given. */
+  protected rowSubtitle(cipher: PopupCipherViewLike): string | undefined {
+    const base = CipherViewLikeUtils.subtitle(cipher, this.i18nService);
+    const host = cipher.id ? this.subtitleHosts()?.get(cipher.id) : undefined;
+    if (!host) {
+      return base;
+    }
+    return base ? `${base} · ${host}` : host;
+  }
+
+  /**
    * The tooltip text for the organization icon for ciphers that belong to an organization.
    * @param cipher
    */
