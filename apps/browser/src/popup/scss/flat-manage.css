@@ -752,3 +752,117 @@ html.body-full .toast-container.toast-top-full-width .ngx-toastr {
 .vm-thead.vm-hidden {
   display: none;
 }
+
+/* ---------- detail panel: the open item beside the list ---------- */
+/*
+ * The list keeps its place: the page's scroll region narrows to leave room on the right, and the
+ * panel (fixed, its own scroll) shows the item with its actions. Narrow tabs get the panel over
+ * the whole width instead.
+ */
+.vault-manage-page {
+  --vm-panel-w: 440px;
+}
+.vault-manage-page.vm-has-panel [data-testid="popup-layout-scroll-region"] {
+  width: calc(100% - var(--vm-panel-w));
+}
+/* with the panel open the list is narrower: drop the website and type columns below 1500px */
+@media (max-width: 1500px) {
+  .vm-has-panel .vm .vm-hide-s {
+    padding: 0;
+    font-size: 0;
+    border-left: 0;
+  }
+  .vm-has-panel .vm .vm-hide-s > * {
+    display: none;
+  }
+  .vm-has-panel .vm .vm-c-site,
+  .vm-has-panel .vm .vm-c-type {
+    width: 0;
+  }
+}
+.vm-row.vm-opened td {
+  background: var(--flat-soft);
+}
+.vm-row.vm-opened td:first-child {
+  box-shadow: inset 2px 0 0 var(--flat-acc);
+}
+.vm-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: var(--vm-panel-w);
+  border-left: 1px solid var(--flat-line2);
+  background: var(--flat-bg);
+  color: var(--flat-fg);
+  font-size: 14px;
+  animation: vm-panel-in 160ms ease-out;
+}
+@keyframes vm-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+/* 59px: the bar's rule lands on the same pixel row as the manager header's (measured in Firefox). */
+.vm-panel-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 59px;
+  padding: 0 16px 0 12px;
+  border-bottom: 1px solid var(--flat-line2);
+}
+.vm-panel-title {
+  padding-left: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+:root:root .vm-panel-save {
+  height: 30px;
+  min-height: 0;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.vm-panel-gap {
+  flex: 1;
+}
+.vm-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 20px 40px;
+}
+.vm-panel-note {
+  color: var(--flat-mute);
+  font-size: 13px;
+}
+.vm-panel-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 8px;
+}
+@media (max-width: 900px) {
+  .vault-manage-page {
+    --vm-panel-w: 100vw;
+  }
+  .vault-manage-page.vm-has-panel [data-testid="popup-layout-scroll-region"] {
+    width: 100%;
+  }
+  .vm-panel {
+    border-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vm-panel {
+    animation: none;
+  }
+}

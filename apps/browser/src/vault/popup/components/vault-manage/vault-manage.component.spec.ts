@@ -1,6 +1,6 @@
 import { ScrollingModule } from "@angular/cdk/scrolling";
 import { CommonModule, Location } from "@angular/common";
-import { ChangeDetectionStrategy, Component, input } from "@angular/core";
+import { ChangeDetectionStrategy, Component, input, output } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { provideRouter, Router } from "@angular/router";
 import { mock } from "jest-mock-extended";
@@ -38,6 +38,20 @@ import { VaultManageComponent } from "./vault-manage.component";
 class StubVaultIconComponent {
   readonly cipher = input<unknown>();
   readonly size = input<number>();
+}
+
+@Component({
+  selector: "app-vault-manage-detail",
+  template: "<span data-testid='stub-detail'>{{ name() }}</span>",
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class StubDetailComponent {
+  readonly cipher = input<PopupCipherViewLike>();
+  readonly busy = input(false);
+  readonly closed = output<void>();
+  readonly remove = output<void>();
+  readonly restore = output<void>();
+  protected name = () => this.cipher()?.name;
 }
 
 describe("VaultManageComponent", () => {
@@ -122,6 +136,7 @@ describe("VaultManageComponent", () => {
             ScrollLayoutDirective,
             SkeletonComponent,
             StubVaultIconComponent,
+            StubDetailComponent,
           ],
           providers: [{ provide: VaultManageBulkService, useValue: bulk }],
         },
@@ -424,7 +439,7 @@ describe("VaultManageComponent", () => {
     expect(selectedCount()).toBe(0);
   });
 
-  it("opens an item on row click", async () => {
+  it("opens an item in the side panel on row click, keeping the list", async () => {
     const router = TestBed.inject(Router);
     const navigate = jest.spyOn(router, "navigate").mockResolvedValue(true);
     const reprompt = TestBed.inject(
@@ -433,10 +448,28 @@ describe("VaultManageComponent", () => {
     reprompt.passwordRepromptCheck.mockResolvedValue(true);
 
     click(el().querySelector("tbody tr.vm-row .vm-sub")!);
-    await fixture.whenStable();
+    await settle();
 
-    expect(navigate).toHaveBeenCalledWith(["/view-cipher"], {
-      queryParams: { cipherId: "a", type: CipherType.SecureNote, routeAfterDeletion: "/manage" },
-    });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(el().querySelector("[data-testid=stub-detail]")?.textContent).toBe("Alpha");
+    expect(el().querySelector("tr.vm-opened .vm-open")?.textContent?.trim()).toBe("Alpha");
+    expect(location.replaceState).toHaveBeenLastCalledWith(expect.stringContaining("open=a"));
+
+    // Escape closes the panel
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await settle();
+    expect(el().querySelector("[data-testid=stub-detail]")).toBeNull();
+  });
+
+  it("does not open an item when the master password prompt is cancelled", async () => {
+    const reprompt = TestBed.inject(
+      PasswordRepromptService,
+    ) as jest.Mocked<PasswordRepromptService>;
+    reprompt.passwordRepromptCheck.mockResolvedValue(false);
+
+    click(el().querySelector("tbody tr.vm-row .vm-sub")!);
+    await settle();
+
+    expect(el().querySelector("[data-testid=stub-detail]")).toBeNull();
   });
 });

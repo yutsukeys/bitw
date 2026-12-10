@@ -309,6 +309,7 @@
               *cdkVirtualFor="let row of rows(); trackBy: trackRow"
               class="vm-row"
               [class.vm-sel]="selection.has(row.id)"
+              [class.vm-opened]="row.id === openId()"
               [attr.aria-selected]="selection.has(row.id)"
               (click)="onRowClick(row, $event)"
             >
@@ -386,6 +387,16 @@
     }
   </div>
 </popup-page>
+
+@if (openRow(); as row) {
+  <app-vault-manage-detail
+    [cipher]="row.cipher"
+    [busy]="busy()"
+    (closed)="closeDetail()"
+    (remove)="removeOpen()"
+    (restore)="restoreOpen()"
+  ></app-vault-manage-detail>
+}
 
 <bit-menu #newMenu>
   @for (item of newItemTypes(); track item.type) {

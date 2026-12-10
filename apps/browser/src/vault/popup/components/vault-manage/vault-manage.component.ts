@@ -2,7 +2,6 @@ import { ScrollingModule } from "@angular/cdk/scrolling";
 import { CommonModule, Location } from "@angular/common";
 import {
   afterNextRender,
-  ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
@@ -39,6 +38,7 @@ import { ROUTES_AFTER_EDIT_DELETION } from "../../services/vault-popup-after-del
 import { VaultPopupItemsService } from "../../services/vault-popup-items.service";
 
 import { VaultManageBulkService } from "./vault-manage-bulk.service";
+import { VaultManageDetailComponent } from "./vault-manage-detail.component";
 import {
   buildRows,
   countBy,
@@ -70,6 +70,10 @@ const NON_TEXT_INPUTS = ["checkbox", "radio", "button", "submit", "reset"];
  * Search, filters, trash mode and sort live in the URL; selection and scroll position are kept by
  * {@link VaultManageStateService}, so returning from an item page restores the same view.
  */
+// Default change detection on purpose: the detail panel hosts the shared item form, which updates
+// itself asynchronously (it loads the item, and the password generator answers from a dialog).
+// Under an OnPush ancestor those updates would not show until the next click.
+// eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
 @Component({
   selector: "app-vault-manage",
   templateUrl: "vault-manage.component.html",
@@ -81,11 +85,12 @@ const NON_TEXT_INPUTS = ["checkbox", "radio", "button", "submit", "reset"];
     ScrollingModule,
     ScrollLayoutDirective,
     SkeletonComponent,
+    VaultManageDetailComponent,
   ],
   providers: [VaultManageBulkService],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: "vault-manage-page",
+    "[class.vm-has-panel]": "openRow() != null",
     "(document:keydown)": "onKeydown($event)",
   },
 })
@@ -123,6 +128,8 @@ export class VaultManageComponent {
     toCipherType(this.params.get("type")),
   );
   protected readonly trash = signal(this.params.get("trash") === "1");
+  /** The item shown in the detail panel beside the list; kept in the URL so Back from Edit returns to it. */
+  protected readonly openId = signal<string | null>(this.params.get("open"));
   protected readonly sortKey = signal<ManageSortKey>(
     toManageSortKey(this.params.get("sort")) ?? ManageSortKey.Name,
   );
@@ -211,6 +218,12 @@ export class VaultManageComponent {
     this.typeFilter() === CipherType.Login ? "username" : "itemDetailsColumn",
   );
 
+  /** The open item's row; `null` when nothing is open or the item left the current list. */
+  protected readonly openRow = computed(() => {
+    const id = this.openId();
+    return id == null ? null : (this.sourceRows().find((r) => r.id === id) ?? null);
+  });
+
   /** Search and filters only help when the list has something to narrow down. */
   protected readonly showFilters = computed(
     () => this.filtering() || this.loading() || this.sourceRows().length > 0,
@@ -224,6 +237,7 @@ export class VaultManageComponent {
       trash: this.trash() ? "1" : null,
       sort: this.sortKey() === ManageSortKey.Name ? null : this.sortKey(),
       dir: this.sortDir() === ManageSortDir.Asc ? null : this.sortDir(),
+      open: this.openId(),
     };
     return this.router.serializeUrl(
       this.router.createUrlTree([`/${VAULT_MANAGE_ROUTE}`], { queryParams }),
@@ -346,6 +360,7 @@ export class VaultManageComponent {
   protected setTrash(on: boolean): void {
     if (this.trash() !== on) {
       this.selection.clear();
+      this.openId.set(null);
       this.trash.set(on);
     }
   }
@@ -406,16 +421,49 @@ export class VaultManageComponent {
       });
       return;
     }
+    if (this.openId() === row.id) {
+      return;
+    }
     if (!(await this.passwordRepromptService.passwordRepromptCheck(cipher))) {
       return;
     }
-    await this.router.navigate(["/view-cipher"], {
-      queryParams: {
-        cipherId: row.id,
-        type: row.type,
-        routeAfterDeletion: ROUTES_AFTER_EDIT_DELETION.manage,
-      },
-    });
+    this.openId.set(row.id);
+  }
+
+  protected closeDetail(): void {
+    this.openId.set(null);
+  }
+
+  /** Delete (or, in the trash, delete permanently) the open item, with the usual confirmation. */
+  protected async removeOpen(): Promise<void> {
+    const row = this.openRow();
+    if (row == null || this.busy()) {
+      return;
+    }
+    await this.runSingle(() =>
+      this.trash()
+        ? this.bulk.deletePermanently([row.cipher])
+        : this.bulk.moveToTrash([row.cipher]),
+    );
+  }
+
+  protected async restoreOpen(): Promise<void> {
+    const row = this.openRow();
+    if (row == null || this.busy()) {
+      return;
+    }
+    await this.runSingle(() => this.bulk.restore([row.cipher]));
+  }
+
+  private async runSingle(action: () => Promise<boolean>): Promise<void> {
+    this.pending.set(true);
+    try {
+      if (await action()) {
+        this.openId.set(null);
+      }
+    } finally {
+      this.pending.set(false);
+    }
   }
 
   protected async newItem(type: CipherType): Promise<void> {
@@ -479,7 +527,12 @@ export class VaultManageComponent {
     const mod = event.ctrlKey || event.metaKey;
 
     if (event.key === "Escape") {
-      if (this.selection.count() > 0) {
+      // Escape closes the panel, but never while it holds an unsaved edit.
+      const editing = !!this.host.nativeElement.querySelector(".vm-panel vault-cipher-form");
+      if (this.openId() != null && !typing && !editing) {
+        this.closeDetail();
+        event.preventDefault();
+      } else if (this.selection.count() > 0) {
         this.selection.clear();
         event.preventDefault();
       } else if (typing && target === this.searchInput()?.nativeElement && this.query()) {

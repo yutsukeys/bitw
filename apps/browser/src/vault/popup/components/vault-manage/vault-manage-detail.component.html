@@ -1,0 +1,108 @@
+<aside class="vm-panel" [attr.aria-label]="cipher().name">
+  <!-- Each mode's bar and body share one block: the Save button and the form refer to each other. -->
+  @if (editConfig(); as config) {
+    <div class="vm-panel-bar">
+      <span class="vm-panel-title">{{ "editItem" | i18n }}</span>
+      <span class="vm-panel-gap"></span>
+      <button
+        type="button"
+        id="vault-manage-detail_button_cancel"
+        class="vm-btn vm-btn-ghost"
+        (click)="cancelEdit()"
+      >
+        {{ "cancel" | i18n }}
+      </button>
+      <button
+        #saveBtn
+        type="submit"
+        form="vault-manage-detail-form"
+        id="vault-manage-detail_button_save"
+        class="vm-panel-save"
+        bitButton
+        buttonType="primary"
+        size="small"
+      >
+        {{ "save" | i18n }}
+      </button>
+    </div>
+    <div class="vm-panel-body">
+      <vault-cipher-form
+        formId="vault-manage-detail-form"
+        [config]="config"
+        [submitBtn]="saveBtn"
+        (cipherSaved)="onSaved($event)"
+      ></vault-cipher-form>
+    </div>
+  } @else {
+    <div class="vm-panel-bar">
+      <button
+        type="button"
+        id="vault-manage-detail_button_close"
+        class="vm-ib"
+        [title]="'close' | i18n"
+        [attr.aria-label]="'close' | i18n"
+        (click)="closed.emit()"
+      >
+        <i class="bwi bwi-close" aria-hidden="true"></i>
+      </button>
+      <span class="vm-panel-gap"></span>
+      @if (deleted()) {
+        <button
+          type="button"
+          id="vault-manage-detail_button_restore"
+          class="vm-btn"
+          [disabled]="busy()"
+          (click)="restore.emit()"
+        >
+          <i class="bwi bwi-undo" aria-hidden="true"></i>
+          {{ "restore" | i18n }}
+        </button>
+        <button
+          type="button"
+          id="vault-manage-detail_button_delete-permanently"
+          class="vm-btn vm-btn-danger vm-btn-ghost"
+          [disabled]="busy()"
+          (click)="remove.emit()"
+        >
+          <i class="bwi bwi-trash" aria-hidden="true"></i>
+          {{ "permanentlyDelete" | i18n }}
+        </button>
+      } @else {
+        <button
+          type="button"
+          id="vault-manage-detail_button_delete"
+          class="vm-btn vm-btn-danger vm-btn-ghost"
+          [disabled]="busy()"
+          (click)="remove.emit()"
+        >
+          <i class="bwi bwi-trash" aria-hidden="true"></i>
+          {{ "delete" | i18n }}
+        </button>
+        <button
+          type="button"
+          id="vault-manage-detail_button_edit"
+          class="vm-btn vm-btn-primary"
+          [disabled]="busy() || !canEdit()"
+          (click)="startEdit()"
+        >
+          <i class="bwi bwi-pencil-square" aria-hidden="true"></i>
+          {{ "edit" | i18n }}
+        </button>
+      }
+    </div>
+    <div class="vm-panel-body">
+      @if (view(); as item) {
+        <app-cipher-view [cipher]="item" [hideFolder]="true"></app-cipher-view>
+      } @else if (failed()) {
+        <p class="vm-panel-note">{{ "errorOccurred" | i18n }}</p>
+      } @else {
+        <div class="vm-panel-skel" aria-busy="true">
+          <bit-skeleton class="vm-sk vm-sk-56"></bit-skeleton>
+          <bit-skeleton class="vm-sk"></bit-skeleton>
+          <bit-skeleton class="vm-sk"></bit-skeleton>
+          <bit-skeleton class="vm-sk vm-sk-40"></bit-skeleton>
+        </div>
+      }
+    </div>
+  }
+</aside>
