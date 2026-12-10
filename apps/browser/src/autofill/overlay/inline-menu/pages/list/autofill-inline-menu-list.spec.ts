@@ -1222,9 +1222,9 @@ describe("AutofillInlineMenuList", () => {
             (element) => element.textContent,
           );
           expect(subtitles).toEqual([
-            "username1",
-            "username2 · github.com",
-            `username3 · ${overlayPagesTranslations.inlineMenuNoWebsiteSaved}`,
+            "website login 1",
+            "website login 2 · github.com",
+            `website login 3 · ${overlayPagesTranslations.inlineMenuNoWebsiteSaved}`,
           ]);
         });
 
@@ -1255,7 +1255,7 @@ describe("AutofillInlineMenuList", () => {
 
           expect(searchInput()).not.toBeNull();
           expect(container().querySelector(".cipher-subtitle").textContent).toBe(
-            "username1 · github.com",
+            "website login 1 · github.com",
           );
         });
 
@@ -1461,11 +1461,13 @@ describe("AutofillInlineMenuList", () => {
 
         const subtitles = container().querySelectorAll(".cipher-subtitle");
         expect(subtitles[0].classList).not.toContain("cipher-subtitle--split");
-        expect(subtitles[1].querySelector(".cipher-subtitle-user").textContent).toBe("username2");
+        expect(subtitles[1].querySelector(".cipher-subtitle-user").textContent).toBe(
+          "website login 2",
+        );
         expect(subtitles[1].querySelector(".cipher-subtitle-host").textContent).toBe(
           " · drop.lvh.me:8811",
         );
-        expect(subtitles[1].getAttribute("title")).toBe("username2 · drop.lvh.me:8811");
+        expect(subtitles[1].getAttribute("title")).toBe("website login 2 · drop.lvh.me:8811");
       });
 
       it("starts searching when a letter is typed on a list row", async () => {
@@ -1640,7 +1642,12 @@ describe("AutofillInlineMenuList", () => {
         const subtitles = Array.from(
           autofillInlineMenuList["inlineMenuListContainer"].querySelectorAll(".cipher-subtitle"),
         ).map((element) => element.textContent);
-        expect(subtitles).toEqual(["username2 · drop.example.com", "username3"]);
+        expect(subtitles).toEqual(["website login 2 · drop.example.com", "website login 3"]);
+        // the username leads each login row
+        const names = Array.from(
+          autofillInlineMenuList["inlineMenuListContainer"].querySelectorAll(".cipher-name"),
+        ).map((element) => element.textContent);
+        expect(names).toEqual(["username2", "username3"]);
       });
 
       it("splits the subtitle so a long username is shortened before the host", async () => {
@@ -1649,7 +1656,7 @@ describe("AutofillInlineMenuList", () => {
         const subtitle =
           autofillInlineMenuList["inlineMenuListContainer"].querySelector(".cipher-subtitle");
         expect(subtitle.classList).toContain("cipher-subtitle--split");
-        expect(subtitle.querySelector(".cipher-subtitle-user").textContent).toBe("username2");
+        expect(subtitle.querySelector(".cipher-subtitle-user").textContent).toBe("website login 2");
         expect(subtitle.querySelector(".cipher-subtitle-host").textContent).toBe(
           " · drop.lvh.me:8811",
         );

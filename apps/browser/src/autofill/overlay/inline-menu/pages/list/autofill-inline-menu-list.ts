@@ -1880,6 +1880,34 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     const cipherDetailsElement = globalThis.document.createElement("span");
     cipherDetailsElement.classList.add("cipher-details");
 
+    // A login with a username leads with the username: on a login form it is what tells the
+    // accounts for one site apart. The item name (and the saved host, when shown) follows.
+    const leadingUsername = cipher.login?.username;
+    if (
+      cipher.type === CipherType.Login &&
+      leadingUsername &&
+      !cipher.login?.passkey &&
+      !(cipher.login?.totpField && cipher.login?.totp)
+    ) {
+      const usernameElement = globalThis.document.createElement("span");
+      usernameElement.classList.add("cipher-name");
+      usernameElement.textContent = leadingUsername;
+      usernameElement.setAttribute("title", leadingUsername);
+      cipherDetailsElement.appendChild(usernameElement);
+
+      const itemHost = this.getSubTitleHost(cipher);
+      const itemName = cipher.name || "";
+      const secondLine = itemHost
+        ? itemName
+          ? this.buildSplitSubtitleElement(itemName, itemHost)
+          : this.buildCipherSubtitleElement(itemHost)
+        : this.buildCipherSubtitleElement(itemName);
+      if (secondLine) {
+        cipherDetailsElement.appendChild(secondLine);
+      }
+      return cipherDetailsElement;
+    }
+
     const cipherNameElement = this.buildCipherNameElement(cipher);
     if (cipherNameElement) {
       cipherDetailsElement.appendChild(cipherNameElement);
@@ -2085,10 +2113,10 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   }
 
   /**
-   * Builds a "username · host" subtitle in two parts, so a long username is shortened before the
-   * host, which is what tells these rows apart.
+   * Builds a "text · host" subtitle in two parts, so a long first part (a username, or the item
+   * name under a username) is shortened before the host, which is what tells these rows apart.
    *
-   * @param username - The login's username
+   * @param username - The first part: the login's username or the item name
    * @param host - The host the login is saved for
    */
   private buildSplitSubtitleElement(username: string, host: string): HTMLSpanElement {

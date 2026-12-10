@@ -309,15 +309,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 1"
-            >
-              website login 1
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username1"
             >
               username1
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 1"
+            >
+              website login 1
             </span>
           </span>
         </button>
@@ -372,15 +372,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 2"
-            >
-              website login 2
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username2"
             >
               username2
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 2"
+            >
+              website login 2
             </span>
           </span>
         </button>
@@ -500,15 +500,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 4"
-            >
-              website login 4
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username4"
             >
               username4
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 4"
+            >
+              website login 4
             </span>
           </span>
         </button>
@@ -564,15 +564,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 5"
-            >
-              website login 5
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username5"
             >
               username5
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 5"
+            >
+              website login 5
             </span>
           </span>
         </button>
@@ -628,15 +628,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 6"
-            >
-              website login 6
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username6"
             >
               username6
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 6"
+            >
+              website login 6
             </span>
           </span>
         </button>
@@ -821,15 +821,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 1"
-            >
-              website login 1
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username1"
             >
               username1
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 1"
+            >
+              website login 1
             </span>
           </span>
         </button>
@@ -884,15 +884,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 2"
-            >
-              website login 2
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username2"
             >
               username2
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 2"
+            >
+              website login 2
             </span>
           </span>
         </button>
@@ -1012,15 +1012,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 4"
-            >
-              website login 4
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username4"
             >
               username4
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 4"
+            >
+              website login 4
             </span>
           </span>
         </button>
@@ -1076,15 +1076,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 5"
-            >
-              website login 5
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username5"
             >
               username5
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 5"
+            >
+              website login 5
             </span>
           </span>
         </button>
@@ -1140,15 +1140,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 6"
-            >
-              website login 6
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username6"
             >
               username6
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 6"
+            >
+              website login 6
             </span>
           </span>
         </button>
@@ -1216,15 +1216,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 1"
-            >
-              website login 1
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username1"
             >
               username1
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 1"
+            >
+              website login 1
             </span>
           </span>
         </button>
@@ -1279,15 +1279,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 2"
-            >
-              website login 2
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username2"
             >
               username2
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 2"
+            >
+              website login 2
             </span>
           </span>
         </button>
@@ -1407,15 +1407,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 4"
-            >
-              website login 4
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username4"
             >
               username4
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 4"
+            >
+              website login 4
             </span>
           </span>
         </button>
@@ -1471,15 +1471,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 5"
-            >
-              website login 5
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username5"
             >
               username5
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 5"
+            >
+              website login 5
             </span>
           </span>
         </button>
@@ -1535,15 +1535,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 6"
-            >
-              website login 6
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username6"
             >
               username6
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 6"
+            >
+              website login 6
             </span>
           </span>
         </button>
@@ -1860,15 +1860,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 1"
-            >
-              website login 1
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username1"
             >
               username1
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 1"
+            >
+              website login 1
             </span>
           </span>
         </button>
@@ -1924,15 +1924,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 2"
-            >
-              website login 2
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username2"
             >
               username2
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 2"
+            >
+              website login 2
             </span>
           </span>
         </button>
@@ -1988,15 +1988,15 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           >
             <span
               class="cipher-name"
-              title="website login 3"
-            >
-              website login 3
-            </span>
-            <span
-              class="cipher-subtitle"
               title="username3"
             >
               username3
+            </span>
+            <span
+              class="cipher-subtitle"
+              title="website login 3"
+            >
+              website login 3
             </span>
           </span>
         </button>
