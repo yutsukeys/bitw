@@ -432,6 +432,8 @@ import {
 } from "../platform/system-notifications/browser-system-notification.service";
 import { fromChromeRuntimeMessaging } from "../platform/utils/from-chrome-runtime-messaging";
 import { ListViewsAnnouncerService } from "../vault/background/list-views-announcer.service";
+import { QUICK_POPUP_URL } from "../vault/background/quick-popup";
+import { QuickPopupBackground } from "../vault/background/quick-popup.background";
 import { AtRiskCipherBadgeUpdaterService } from "../vault/services/at-risk-cipher-badge-updater.service";
 
 import CommandsBackground from "./commands.background";
@@ -467,6 +469,8 @@ export default class MainBackground {
   userDecryptionOptionsService: InternalUserDecryptionOptionsServiceAbstraction;
   collectionService: CollectionService;
   lockService: LockService;
+  /** Serves the quick popup (popup/quick.html), the toolbar popup's first view. */
+  quickPopupBackground: QuickPopupBackground;
   vaultTimeoutService?: VaultTimeoutService;
   vaultTimeoutSettingsService: VaultTimeoutSettingsService;
   passwordGenerationService: PasswordGenerationServiceAbstraction;
@@ -1651,6 +1655,24 @@ export default class MainBackground {
     // message shape, and receiver interface stay stable across the swap.
     this.fillAssistEventReceiver = new NoopFillAssistEventReceiver(this.logService);
 
+    this.quickPopupBackground = new QuickPopupBackground(
+      this.accountService,
+      this.authService,
+      this.cipherService,
+      this.fillCipherPolicy,
+      this.autofillOrchestrator,
+      this.domainSettingsService,
+      this.vaultSettingsService,
+      this.environmentService,
+      this.restrictedItemTypesService,
+      this.totpService,
+      this.eventCollectionService,
+      this.lockService,
+      (value) => this.clearClipboard(value, null),
+      this.logService,
+      this.globalStateProvider,
+    );
+
     this.runtimeBackground = new RuntimeBackground(
       this,
       this.autofillService,
@@ -2232,7 +2254,7 @@ export default class MainBackground {
       // Reset the popup route to the default route so any subsequent
       // popup openings will not open to the at-risk-passwords page.
       await browserAction.setPopup({
-        popup: ExtensionPageUrls.Index,
+        popup: QUICK_POPUP_URL,
       });
     }
   }
@@ -2264,7 +2286,7 @@ export default class MainBackground {
       // Reset the popup route to the default route so any subsequent
       // popup openings will not open to the at-risk-passwords page.
       await browserAction.setPopup({
-        popup: ExtensionPageUrls.Index,
+        popup: QUICK_POPUP_URL,
       });
     }
   }

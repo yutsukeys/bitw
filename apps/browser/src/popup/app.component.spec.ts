@@ -29,6 +29,7 @@ import { BiometricsService, BiometricStateService, KeyService } from "@bitwarden
 
 import { PopupCompactModeService } from "../platform/popup/layout/popup-compact-mode.service";
 import { PopupSizeService } from "../platform/popup/layout/popup-size.service";
+import { PopupRouterCacheService } from "../platform/popup/view-cache/popup-router-cache.service";
 
 import { AppComponent } from "./app.component";
 
@@ -84,6 +85,7 @@ describe("AppComponent (browser popup)", () => {
         { provide: PopupCompactModeService, useValue: compactModeService },
         { provide: SdkService, useValue: sdkService },
         { provide: PremiumCheckoutReturnService, useValue: premiumCheckoutReturnService },
+        { provide: PopupRouterCacheService, useValue: mock<PopupRouterCacheService>() },
       ],
     });
 

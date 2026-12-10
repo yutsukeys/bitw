@@ -1129,3 +1129,45 @@ describe("RuntimeBackground runFillAssistHeuristicFallback", () => {
     ).resolves.not.toThrow();
   });
 });
+
+describe("RuntimeBackground quickPopup", () => {
+  const popupSender = { origin: "chrome-extension://abc" } as chrome.runtime.MessageSender;
+  const contentScriptSender = {
+    frameId: 0,
+    tab: createChromeTabMock({ id: 1 }),
+    origin: "https://evil.example.com",
+  } as chrome.runtime.MessageSender;
+  let main: MockProxy<MainBackground>;
+  let runtimeBackground: RuntimeBackground;
+
+  beforeEach(() => {
+    (chrome.runtime as any).onInstalled = { addListener: jest.fn() };
+    jest.spyOn(BrowserApi, "getRuntimeURL").mockReturnValue("chrome-extension://abc/");
+    main = mock<MainBackground>();
+    (main as any).quickPopupBackground = { handle: jest.fn().mockResolvedValue({ ok: true }) };
+    runtimeBackground = createRuntimeBackground({ main });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("passes an extension page's request to the quick popup service", async () => {
+    const msg = { command: "quickPopup", op: "state" };
+
+    const result = await runtimeBackground.processMessageWithSender(msg, popupSender);
+
+    expect(main.quickPopupBackground.handle).toHaveBeenCalledWith(msg);
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("ignores the request from a content script", async () => {
+    const result = await runtimeBackground.processMessageWithSender(
+      { command: "quickPopup", op: "copy", id: "1", field: "password" },
+      contentScriptSender,
+    );
+
+    expect(main.quickPopupBackground.handle).not.toHaveBeenCalled();
+    expect(result).toBeNull();
+  });
+});
