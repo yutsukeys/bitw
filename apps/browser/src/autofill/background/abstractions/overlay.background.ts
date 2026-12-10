@@ -181,7 +181,23 @@ export type OverlayPortCommand =
   | "updateColorScheme"
   | "unlockVault"
   | "refreshGeneratedPassword"
-  | "fillGeneratedPassword";
+  | "fillGeneratedPassword"
+  | "getInlineMenuGeneratorOptions"
+  | "setInlineMenuGeneratorOptions";
+
+/**
+ * The password generator settings the dropdown lets the user change in place. They are the same
+ * stored settings as the popup's generator; the bounds come from the generator's policy constraints.
+ */
+export type InlineMenuGeneratorOptions = {
+  length: number;
+  uppercase: boolean;
+  lowercase: boolean;
+  number: boolean;
+  special: boolean;
+  lengthMin: number;
+  lengthMax: number;
+};
 
 export type OverlayPortMessage = {
   command: OverlayPortCommand;
@@ -194,6 +210,8 @@ export type OverlayPortMessage = {
   viewsCipherData?: InlineMenuCipherData;
   loginUrl?: string;
   fillGeneratedPassword?: boolean;
+  /** Generator options changed in the dropdown (only the fields that changed). */
+  generatorOptions?: Partial<InlineMenuGeneratorOptions>;
   /** Inline menu search: the text typed in the search box. Never leaves the extension frames. */
   query?: string;
   /** Inline menu search: increases with each query, so a stale response can be dropped. */
@@ -356,6 +374,8 @@ export type InlineMenuListPortMessageHandlers = {
   updateAutofillInlineMenuListHeight: ({ message, port }: PortOnMessageHandlerParams) => void;
   refreshGeneratedPassword: () => Promise<void>;
   fillGeneratedPassword: ({ port }: PortConnectionParam) => Promise<void>;
+  getInlineMenuGeneratorOptions: () => Promise<void>;
+  setInlineMenuGeneratorOptions: ({ message }: PortOnMessageHandlerParams) => Promise<void>;
   refreshOverlayCiphers: () => Promise<void>;
   showAllInlineMenuItems: ({ port }: PortConnectionParam) => void;
   searchInlineMenuCiphers: ({ message, port }: PortOnMessageHandlerParams) => Promise<void>;

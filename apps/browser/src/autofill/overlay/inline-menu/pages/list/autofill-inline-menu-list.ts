@@ -12,6 +12,7 @@ import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import {
   InlineMenuCipherData,
   InlineMenuFillBlockedReason,
+  InlineMenuGeneratorOptions,
 } from "../../../../background/abstractions/overlay.background";
 import { ActionButton } from "../../../../content/components/buttons/action-button";
 import { Lock, Plus } from "../../../../content/components/icons";
@@ -38,6 +39,7 @@ import {
   keyIcon,
   refreshIcon,
   searchIcon,
+  slidersIcon,
   spinnerIcon,
 } from "../../../../utils/svg-icons";
 import {
@@ -59,6 +61,8 @@ const FILL_CONFIRMATION_CLICK_GUARD_MS = 400;
 const SEARCH_MAX_QUERY_LENGTH = 128;
 /** Card and identity lists already hold every item, so search helps only when they are long. */
 const SEARCH_MIN_NON_LOGIN_ITEMS = 5;
+
+const GENERATOR_CHARACTER_SETS = ["uppercase", "lowercase", "number", "special"] as const;
 
 export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   /** Non-null asserted. Set in initAutofillInlineMenuList before any read. */
@@ -135,6 +139,8 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       updateAutofillInlineMenuListCiphers: ({ message }) => this.updateListItems(message),
       updateAutofillInlineMenuGeneratedPassword: ({ message }) =>
         this.handleUpdateAutofillInlineMenuGeneratedPassword(message),
+      updateAutofillInlineMenuGeneratorOptions: ({ message }) =>
+        this.renderGeneratorOptions(message.generatorOptions ?? null),
       showSaveLoginInlineMenuList: () => this.handleShowSaveLoginInlineMenuList(),
       focusAutofillInlineMenuList: () => this.focusInlineMenuList(),
       updateAutofillInlineMenuListMaxHeight: ({ message }) =>
@@ -469,7 +475,23 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       this.handleRefreshGeneratedPasswordKeyUp,
     );
 
-    passwordGeneratorActions.append(fillGeneratedPasswordButton, refreshGeneratedPasswordButton);
+    const generatorOptionsButton = globalThis.document.createElement("button");
+    generatorOptionsButton.tabIndex = -1;
+    generatorOptionsButton.id = "generator-options-button";
+    generatorOptionsButton.classList.add("generator-options-button", "inline-menu-list-action");
+    generatorOptionsButton.setAttribute("aria-label", this.getTranslation("options"));
+    generatorOptionsButton.setAttribute("title", this.getTranslation("options"));
+    generatorOptionsButton.setAttribute("aria-expanded", "false");
+    generatorOptionsButton.setAttribute("aria-controls", "generator-options");
+    generatorOptionsButton.appendChild(buildSvgDomElement(slidersIcon));
+    generatorOptionsButton.addEventListener(EVENTS.CLICK, this.handleGeneratorOptionsClick);
+    generatorOptionsButton.addEventListener(EVENTS.KEYUP, this.handleGeneratorOptionsKeyUp);
+
+    passwordGeneratorActions.append(
+      fillGeneratedPasswordButton,
+      generatorOptionsButton,
+      refreshGeneratedPasswordButton,
+    );
 
     this.passwordGeneratorContainer.appendChild(passwordGeneratorActions);
     this.inlineMenuListContainer.appendChild(this.passwordGeneratorContainer);
@@ -593,6 +615,163 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return;
     }
   };
+
+  /**
+   * Shows or hides the generator options under the generated password. The options are the stored
+   * settings of the popup's generator; they are asked for each time the panel opens.
+   */
+  private handleGeneratorOptionsClick = (event: MouseEvent) => {
+    if (!EventSecurity.isEventTrusted(event)) {
+      return;
+    }
+    const button = this.passwordGeneratorContainer?.querySelector("#generator-options-button");
+    const open = this.passwordGeneratorContainer?.querySelector("#generator-options");
+    if (open) {
+      open.remove();
+      button?.setAttribute("aria-expanded", "false");
+      return;
+    }
+    button?.setAttribute("aria-expanded", "true");
+    this.postMessageToParent({ command: "getInlineMenuGeneratorOptions" });
+  };
+
+  /** Left and right move between the generator row's buttons; Space and Enter open the options. */
+  private handleGeneratorOptionsKeyUp = (event: KeyboardEvent) => {
+    if (!EventSecurity.isEventTrusted(event) || event.shiftKey || event.ctrlKey || event.altKey) {
+      return;
+    }
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (event.code === "Space" || event.code === "Enter") {
+      target?.click();
+      return;
+    }
+    const sibling =
+      event.code === "ArrowRight"
+        ? target?.nextElementSibling
+        : event.code === "ArrowLeft"
+          ? target?.previousElementSibling
+          : null;
+    if (sibling instanceof HTMLElement) {
+      sibling.focus();
+      target?.parentElement?.classList.add("remove-outline");
+    }
+  };
+
+  /**
+   * Builds or updates the generator options panel: a length slider and one switch per kind of
+   * character. `null` means the user's generator is not the password generator (a passphrase,
+   * say): the options button goes away.
+   */
+  private renderGeneratorOptions(options: InlineMenuGeneratorOptions | null) {
+    const container = this.passwordGeneratorContainer;
+    if (!container?.isConnected) {
+      return;
+    }
+    const button = container.querySelector<HTMLButtonElement>("#generator-options-button");
+    if (options == null) {
+      container.querySelector("#generator-options")?.remove();
+      button?.remove();
+      return;
+    }
+    if (button?.getAttribute("aria-expanded") !== "true") {
+      return;
+    }
+
+    let panel = container.querySelector<HTMLDivElement>("#generator-options");
+    if (!panel) {
+      panel = this.buildGeneratorOptionsPanel();
+      container.appendChild(panel);
+    }
+
+    const slider = panel.querySelector<HTMLInputElement>("#generator-length")!;
+    slider.min = String(options.lengthMin);
+    slider.max = String(options.lengthMax);
+    if (globalThis.document.activeElement !== slider) {
+      slider.value = String(options.length);
+    }
+    panel.querySelector(".generator-length-value")!.textContent = slider.value;
+
+    for (const key of GENERATOR_CHARACTER_SETS) {
+      const toggle = panel.querySelector<HTMLButtonElement>(`[data-generator-set="${key}"]`)!;
+      toggle.setAttribute("aria-pressed", String(options[key]));
+    }
+  }
+
+  private buildGeneratorOptionsPanel(): HTMLDivElement {
+    const panel = globalThis.document.createElement("div");
+    panel.id = "generator-options";
+    panel.classList.add("generator-options");
+
+    const lengthRow = globalThis.document.createElement("div");
+    lengthRow.classList.add("generator-length");
+    const label = globalThis.document.createElement("label");
+    label.htmlFor = "generator-length";
+    label.textContent = this.getTranslation("length");
+    const slider = globalThis.document.createElement("input");
+    slider.type = "range";
+    slider.id = "generator-length";
+    slider.step = "1";
+    const value = globalThis.document.createElement("span");
+    value.classList.add("generator-length-value");
+    value.setAttribute("aria-hidden", "true");
+    slider.addEventListener(EVENTS.INPUT, () => (value.textContent = slider.value));
+    // Generate once the slider is let go, not on every step of the drag.
+    slider.addEventListener("change", (event) => {
+      if (!EventSecurity.isEventTrusted(event)) {
+        return;
+      }
+      this.postMessageToParent({
+        command: "setInlineMenuGeneratorOptions",
+        generatorOptions: { length: Number(slider.value) },
+      });
+    });
+    lengthRow.append(label, slider, value);
+
+    const sets = globalThis.document.createElement("div");
+    sets.classList.add("generator-sets");
+    sets.setAttribute("role", "group");
+    const labels: Record<(typeof GENERATOR_CHARACTER_SETS)[number], [string, string]> = {
+      uppercase: [
+        this.getTranslation("uppercaseLabel"),
+        this.getTranslation("uppercaseDescription"),
+      ],
+      lowercase: [
+        this.getTranslation("lowercaseLabel"),
+        this.getTranslation("lowercaseDescription"),
+      ],
+      number: [this.getTranslation("numbersLabel"), this.getTranslation("numbersDescription")],
+      special: ["!@#$%^&*", this.getTranslation("specialCharactersDescription")],
+    };
+    for (const key of GENERATOR_CHARACTER_SETS) {
+      const toggle = globalThis.document.createElement("button");
+      toggle.type = "button";
+      toggle.classList.add("generator-set");
+      toggle.dataset.generatorSet = key;
+      toggle.textContent = labels[key][0];
+      toggle.setAttribute("title", labels[key][1]);
+      toggle.setAttribute("aria-label", labels[key][1]);
+      toggle.addEventListener(EVENTS.CLICK, (event) => {
+        if (!EventSecurity.isEventTrusted(event)) {
+          return;
+        }
+        const on = toggle.getAttribute("aria-pressed") === "true";
+        // A password needs at least one kind of character: the last one on stays on.
+        const othersOn = [...sets.querySelectorAll('[aria-pressed="true"]')].length - (on ? 1 : 0);
+        if (on && othersOn === 0) {
+          return;
+        }
+        toggle.setAttribute("aria-pressed", String(!on));
+        this.postMessageToParent({
+          command: "setInlineMenuGeneratorOptions",
+          generatorOptions: { [key]: !on },
+        });
+      });
+      sets.appendChild(toggle);
+    }
+
+    panel.append(lengthRow, sets);
+    return panel;
+  }
 
   /**
    * Handles the click event of the password regenerator button.

@@ -644,7 +644,8 @@ button {
     }
   }
 
-  .refresh-generated-password-button {
+  .refresh-generated-password-button,
+  .generator-options-button {
     display: flex;
     flex: none;
     align-items: center;
@@ -728,6 +729,181 @@ button {
       @include themify($themes) {
         color: themed("passwordNumberColor") !important;
       }
+    }
+  }
+}
+
+// Generator options under the generated password: a length slider and one switch per kind of
+// character. Same column as the row's text; the settings are the popup generator's.
+.generator-options-button[aria-expanded="true"] {
+  @include themify($themes) {
+    background-color: themed("primarySoftColor");
+  }
+
+  svg path {
+    @include themify($themes) {
+      fill: themed("primaryColor") !important;
+    }
+  }
+}
+
+.generator-options {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem 1.2rem 1.2rem;
+  border-top: 0.1rem solid;
+
+  @include themify($themes) {
+    border-color: themed("borderColor");
+  }
+}
+
+.generator-length {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font-size: 1.2rem;
+
+  label {
+    flex: none;
+
+    @include themify($themes) {
+      color: themed("mutedTextColor");
+    }
+  }
+
+  input[type="range"] {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 1.6rem;
+    margin: 0;
+    cursor: pointer;
+
+    @include themify($themes) {
+      accent-color: themed("primaryColor");
+    }
+
+    appearance: none;
+    background: transparent;
+
+    // A thin hairline track, the chosen part in the accent colour.
+    &::-moz-range-track {
+      height: 0.4rem;
+      border-radius: 0.2rem;
+
+      @include themify($themes) {
+        background: themed("borderColor");
+      }
+    }
+
+    &::-moz-range-progress {
+      height: 0.4rem;
+      border-radius: 0.2rem;
+
+      @include themify($themes) {
+        background: themed("primaryColor");
+      }
+    }
+
+    &::-webkit-slider-runnable-track {
+      height: 0.4rem;
+      border-radius: 0.2rem;
+
+      @include themify($themes) {
+        background: themed("borderColor");
+      }
+    }
+
+    // The thumb in the accent colour with a ring of the menu's background, as in the popup.
+    &::-moz-range-thumb {
+      width: 1.4rem;
+      height: 1.4rem;
+      border: 0.2rem solid;
+      border-radius: 50%;
+
+      @include themify($themes) {
+        background: themed("primaryColor");
+        border-color: themed("backgroundColor");
+        box-shadow: 0 0 0 0.1rem themed("primaryColor");
+      }
+    }
+
+    &::-webkit-slider-thumb {
+      width: 1.4rem;
+      height: 1.4rem;
+      border: 0.2rem solid;
+      margin-top: -0.5rem;
+      border-radius: 50%;
+      appearance: none;
+
+      @include themify($themes) {
+        background: themed("primaryColor");
+        border-color: themed("backgroundColor");
+        box-shadow: 0 0 0 0.1rem themed("primaryColor");
+      }
+    }
+  }
+
+  .generator-length-value {
+    flex: none;
+    min-width: 2.6rem;
+    font-family: $font-family-monospace;
+    font-size: 1.3rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+
+    @include themify($themes) {
+      color: themed("textColor");
+    }
+  }
+}
+
+.generator-sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.generator-set {
+  height: 2.6rem;
+  padding: 0 1rem;
+  border: 0.1rem solid;
+  border-radius: 0.6rem;
+  background: transparent;
+  font-family: $font-family-monospace;
+  font-size: 1.2rem;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease-out,
+    color 0.12s ease-out,
+    border-color 0.12s ease-out;
+
+  @include themify($themes) {
+    border-color: themed("borderColor");
+    color: themed("mutedTextColor");
+  }
+
+  &:hover {
+    @include themify($themes) {
+      background-color: themed("backgroundOffsetColor");
+    }
+  }
+
+  &[aria-pressed="true"] {
+    @include themify($themes) {
+      border-color: themed("primaryColor");
+      background-color: themed("primarySoftColor");
+      color: themed("primaryColor");
+    }
+  }
+
+  &:focus-visible {
+    outline: 0.2rem solid;
+    outline-offset: -0.2rem;
+
+    @include themify($themes) {
+      outline-color: themed("focusOutlineColor");
     }
   }
 }
@@ -1054,6 +1230,7 @@ button {
   .view-cipher-button,
   .password-generator-actions,
   .refresh-generated-password-button,
+  .generator-set,
   .inline-menu-search,
   .inline-menu-search-clear,
   .inline-menu-fill-confirm-button {

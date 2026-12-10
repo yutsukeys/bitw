@@ -3,6 +3,7 @@ import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authenticatio
 import {
   InlineMenuCipherData,
   InlineMenuFillBlockedReason,
+  InlineMenuGeneratorOptions,
 } from "../../../background/abstractions/overlay.background";
 import { InlineMenuFillType } from "../../../enums/autofill-overlay.enum";
 
@@ -25,6 +26,11 @@ export type UpdateAutofillInlineMenuListCiphersMessage = AutofillInlineMenuListM
 
 export type UpdateAutofillInlineMenuGeneratedPasswordMessage = AutofillInlineMenuListMessage & {
   generatedPassword: string;
+};
+
+export type UpdateAutofillInlineMenuGeneratorOptionsMessage = AutofillInlineMenuListMessage & {
+  /** `null` when the user's generator is not the password generator. */
+  generatorOptions: InlineMenuGeneratorOptions | null;
 };
 
 export type InitAutofillInlineMenuListMessage = AutofillInlineMenuListMessage & {
@@ -83,6 +89,11 @@ export type AutofillInlineMenuListWindowMessageHandlers = {
     message,
   }: {
     message: UpdateAutofillInlineMenuGeneratedPasswordMessage;
+  }) => void;
+  updateAutofillInlineMenuGeneratorOptions: ({
+    message,
+  }: {
+    message: UpdateAutofillInlineMenuGeneratorOptionsMessage;
   }) => void;
   focusAutofillInlineMenuList: () => void;
   updateAutofillInlineMenuListMaxHeight: ({

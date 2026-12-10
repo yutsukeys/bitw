@@ -48,7 +48,7 @@ import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { Fido2CredentialView } from "@bitwarden/common/vault/models/view/fido2-credential.view";
 import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
 import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
-import { CredentialGeneratorService } from "@bitwarden/generator-core";
+import { BuiltIn, CredentialGeneratorService } from "@bitwarden/generator-core";
 import { GeneratedCredential, GeneratorHistoryService } from "@bitwarden/generator-history";
 
 import { BrowserApi } from "../../platform/browser/browser-api";
@@ -5281,6 +5281,113 @@ describe("OverlayBackground", () => {
           generatedPassword,
           "password",
           expect.any(Date),
+        );
+      });
+    });
+
+    describe("generator options", () => {
+      // A stand-in for the stored generator settings: a subject that keeps what it is given.
+      const stored = new BehaviorSubject<any>({
+        length: 14,
+        uppercase: true,
+        lowercase: true,
+        number: true,
+        special: false,
+        minNumber: 1,
+        minSpecial: 0,
+      });
+      const settingsSubject = {
+        withConstraints$: stored.pipe(
+          map((state) => ({ state, constraints: { length: { min: 5, max: 128 } } })),
+        ),
+        next: jest.fn((value) => stored.next(value)),
+      };
+
+      beforeEach(() => {
+        settingsSubject.next.mockClear();
+        stored.next({
+          length: 14,
+          uppercase: true,
+          lowercase: true,
+          number: true,
+          special: false,
+          minNumber: 1,
+          minSpecial: 0,
+        });
+        generatorService.preferredAlgorithm$.mockReturnValue(
+          of({ id: BuiltIn.password.id, capabilities: { autogenerate: true } } as any),
+        );
+        generatorService.settings.mockReturnValue(settingsSubject as any);
+      });
+
+      it("sends the stored password generator options to the list", async () => {
+        sendPortMessage(listMessageConnectorSpy, {
+          command: "getInlineMenuGeneratorOptions",
+          portKey,
+        });
+        await flushPromises();
+
+        expect(listPortSpy.postMessage).toHaveBeenCalledWith({
+          command: "updateAutofillInlineMenuGeneratorOptions",
+          generatorOptions: {
+            length: 14,
+            uppercase: true,
+            lowercase: true,
+            number: true,
+            special: false,
+            lengthMin: 5,
+            lengthMax: 128,
+          },
+        });
+      });
+
+      it("sends no options when the user's generator is not the password generator", async () => {
+        generatorService.preferredAlgorithm$.mockReturnValue(
+          of({ id: BuiltIn.passphrase.id, capabilities: { autogenerate: true } } as any),
+        );
+
+        sendPortMessage(listMessageConnectorSpy, {
+          command: "getInlineMenuGeneratorOptions",
+          portKey,
+        });
+        await flushPromises();
+
+        expect(listPortSpy.postMessage).toHaveBeenCalledWith({
+          command: "updateAutofillInlineMenuGeneratorOptions",
+          generatorOptions: null,
+        });
+      });
+
+      it("saves changed options, clamped to the policy, then generates a new password", async () => {
+        sendPortMessage(listMessageConnectorSpy, {
+          command: "setInlineMenuGeneratorOptions",
+          generatorOptions: { special: true, length: 500 },
+          portKey,
+        });
+        await flushPromises();
+
+        expect(settingsSubject.next).toHaveBeenCalledWith(
+          expect.objectContaining({ special: true, minSpecial: 1, length: 128 }),
+        );
+        expect(generatorService.generate$).toHaveBeenCalled();
+        expect(listPortSpy.postMessage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            command: "updateAutofillInlineMenuGeneratedPassword",
+            refreshPassword: true,
+          }),
+        );
+      });
+
+      it("never saves a password with no kind of character", async () => {
+        sendPortMessage(listMessageConnectorSpy, {
+          command: "setInlineMenuGeneratorOptions",
+          generatorOptions: { uppercase: false, lowercase: false, number: false, special: false },
+          portKey,
+        });
+        await flushPromises();
+
+        expect(settingsSubject.next).toHaveBeenCalledWith(
+          expect.objectContaining({ lowercase: true, number: false, minNumber: 0 }),
         );
       });
     });

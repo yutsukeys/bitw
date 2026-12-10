@@ -42,3 +42,6 @@ export const searchIcon =
 
 export const clearIcon =
   '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 16 16"><path fill="#1B2029" d="M4.22 4.22a.75.75 0 0 1 1.06 0L8 6.94l2.72-2.72a.75.75 0 1 1 1.06 1.06L9.06 8l2.72 2.72a.75.75 0 1 1-1.06 1.06L8 9.06l-2.72 2.72a.75.75 0 0 1-1.06-1.06L6.94 8 4.22 5.28a.75.75 0 0 1 0-1.06Z"/></svg>';
+
+export const slidersIcon =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 16 16"><path fill="#1B2029" fill-rule="evenodd" d="M5 2.25a.75.75 0 0 1 .75.75v.5h7.75a.75.75 0 0 1 0 1.5H5.75v.5a.75.75 0 0 1-1.5 0V5H2.5a.75.75 0 0 1 0-1.5h1.75V3A.75.75 0 0 1 5 2.25Zm6 4.5a.75.75 0 0 1 .75.75v.5h1.75a.75.75 0 0 1 0 1.5h-1.75v.5a.75.75 0 0 1-1.5 0V7.5a.75.75 0 0 1 .75-.75ZM2.5 8a.75.75 0 0 0 0 1.5h6.75a.75.75 0 0 0 0-1.5H2.5Zm4.5 3a.75.75 0 0 1 .75.75v.5h5.75a.75.75 0 0 1 0 1.5H7.75v.5a.75.75 0 0 1-1.5 0v-2.5A.75.75 0 0 1 7 11Zm-4.5 1.25a.75.75 0 0 0 0 1.5h2a.75.75 0 0 0 0-1.5h-2Z" clip-rule="evenodd"/></svg>';

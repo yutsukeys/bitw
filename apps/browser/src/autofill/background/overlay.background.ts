@@ -49,6 +49,7 @@ import {
 } from "@bitwarden/common/platform/messaging";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
 import { ThemeStateService } from "@bitwarden/common/platform/theming/theme-state.service";
+import { UserStateSubject } from "@bitwarden/common/tools/state/user-state-subject";
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { TotpService } from "@bitwarden/common/vault/abstractions/totp.service";
@@ -63,7 +64,13 @@ import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view
 import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 import { SshKeyView } from "@bitwarden/common/vault/models/view/ssh-key.view";
 import { CipherViewLike } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
-import { CredentialGeneratorService, GenerateRequest, Type } from "@bitwarden/generator-core";
+import {
+  BuiltIn,
+  CredentialGeneratorService,
+  GenerateRequest,
+  PasswordGeneratorSettings,
+  Type,
+} from "@bitwarden/generator-core";
 import { GeneratorHistoryService } from "@bitwarden/generator-history";
 
 // FIXME (PM-22628): Popup imports are forbidden in background
@@ -134,6 +141,7 @@ import {
   InlineMenuButtonPortMessageHandlers,
   InlineMenuCipherData,
   InlineMenuFillBlockedReason,
+  InlineMenuGeneratorOptions,
   InlineMenuListFieldBounds,
   InlineMenuListPortMessageHandlers,
   InlineMenuPosition,
@@ -186,6 +194,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   private readonly requestGeneratedPassword$ = new Subject<GenerateRequest>();
   private readonly clearGeneratedPassword$ = new Subject<void>();
   private credential$ = new BehaviorSubject<string>("");
+  /** The stored password generator settings (the popup generator's), edited from the dropdown. */
+  private passwordGeneratorSettings: UserStateSubject<PasswordGeneratorSettings> | null = null;
   private credentialPipelineSubscription: Subscription | undefined;
   private pageDetailsForTab: PageDetailsForTab = {};
   private subFrameOffsetsForTab: SubFrameOffsetsForTab = {};
@@ -303,6 +313,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     updateAutofillInlineMenuListHeight: ({ message }) => this.updateInlineMenuListHeight(message),
     refreshGeneratedPassword: () => this.updateGeneratedPassword(true),
     fillGeneratedPassword: ({ port }) => this.fillGeneratedPassword(port),
+    getInlineMenuGeneratorOptions: () => this.sendInlineMenuGeneratorOptions(),
+    setInlineMenuGeneratorOptions: ({ message }) => this.setInlineMenuGeneratorOptions(message),
     refreshOverlayCiphers: () => this.updateOverlayCiphers(false),
     showAllInlineMenuItems: ({ port }) => this.showAllItemsInInlineMenu(port),
     searchInlineMenuCiphers: ({ message, port }) => this.searchInlineMenuCiphers(message, port),
@@ -2933,6 +2945,113 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     });
   }
 
+  private generatorSettings(): UserStateSubject<PasswordGeneratorSettings> {
+    if (this.passwordGeneratorSettings == null) {
+      this.passwordGeneratorSettings = this.generatorService.settings(BuiltIn.password, {
+        account$: this.accountService.activeAccount$.pipe(filter((a): a is Account => a !== null)),
+      });
+    }
+    return this.passwordGeneratorSettings;
+  }
+
+  /**
+   * The generator options the dropdown shows, or `null` when the user's generator is not the
+   * password generator (a passphrase, say), whose options the dropdown does not edit.
+   */
+  private async inlineMenuGeneratorOptions(): Promise<InlineMenuGeneratorOptions | null> {
+    try {
+      const preferred = await firstValueFrom(
+        this.generatorService.preferredAlgorithm$("password", {
+          account$: this.accountService.activeAccount$.pipe(
+            filter((a): a is Account => a !== null),
+          ),
+        }),
+      );
+      if (preferred?.id !== BuiltIn.password.id) {
+        return null;
+      }
+      const { state, constraints } = await firstValueFrom(
+        this.generatorSettings().withConstraints$.pipe(timeout(3_000)),
+      );
+      return {
+        length: state.length ?? 14,
+        uppercase: !!state.uppercase,
+        lowercase: !!state.lowercase,
+        number: !!state.number,
+        special: !!state.special,
+        lengthMin: constraints.length?.min ?? 5,
+        lengthMax: constraints.length?.max ?? 128,
+      };
+    } catch (e) {
+      this.logService.error(e);
+      return null;
+    }
+  }
+
+  private async sendInlineMenuGeneratorOptions(): Promise<void> {
+    this.postMessageToPort(this.inlineMenuListPort, {
+      command: "updateAutofillInlineMenuGeneratorOptions",
+      generatorOptions: await this.inlineMenuGeneratorOptions(),
+    });
+  }
+
+  /**
+   * Saves generator options changed in the dropdown to the stored generator settings (policy
+   * constraints still apply), then generates a new password with them and sends both back.
+   */
+  private async setInlineMenuGeneratorOptions(message: OverlayPortMessage): Promise<void> {
+    const requested = message.generatorOptions;
+    if (!requested) {
+      return;
+    }
+    try {
+      const settings = this.generatorSettings();
+      const { state, constraints } = await firstValueFrom(
+        settings.withConstraints$.pipe(timeout(3_000)),
+      );
+      const next: PasswordGeneratorSettings = { ...state };
+      if (typeof requested.length === "number" && Number.isFinite(requested.length)) {
+        // Within the policy's bounds, so the saved value can be recognised below.
+        const min = constraints.length?.min ?? 5;
+        const max = constraints.length?.max ?? 128;
+        next.length = Math.min(max, Math.max(min, Math.round(requested.length)));
+      }
+      for (const key of ["uppercase", "lowercase", "number", "special"] as const) {
+        if (typeof requested[key] === "boolean") {
+          next[key] = requested[key];
+        }
+      }
+      // A password needs at least one kind of character.
+      if (!next.uppercase && !next.lowercase && !next.number && !next.special) {
+        next.lowercase = true;
+      }
+      // Keep the minimums in step with the switches, as the popup generator does.
+      next.minNumber = next.number ? Math.max(1, state.minNumber ?? 1) : 0;
+      next.minSpecial = next.special ? Math.max(1, state.minSpecial ?? 1) : 0;
+      next.minUppercase = next.uppercase ? (state.minUppercase ?? 0) : 0;
+      next.minLowercase = next.lowercase ? (state.minLowercase ?? 0) : 0;
+      settings.next(next);
+      // Wait for the store to take the change before generating with it.
+      await firstValueFrom(
+        settings.withConstraints$.pipe(
+          filter(
+            ({ state: saved }) =>
+              saved.length === next.length &&
+              saved.uppercase === next.uppercase &&
+              saved.lowercase === next.lowercase &&
+              saved.number === next.number &&
+              saved.special === next.special,
+          ),
+          timeout(1_500),
+        ),
+      ).catch((): null => null);
+      await this.updateGeneratedPassword(true);
+    } catch (e) {
+      this.logService.error(e);
+    }
+    await this.sendInlineMenuGeneratorOptions();
+  }
+
   /**
    * Triggers a fill of the generated password into the current tab. Will trigger
    * a focus of the last focused field after filling the password.
@@ -3381,6 +3500,16 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         "passwordRegenerated",
         "passwords",
         "regeneratePassword",
+        // the generator options under the generated password
+        "options",
+        "length",
+        "uppercaseLabel",
+        "lowercaseLabel",
+        "numbersLabel",
+        "numbersDescription",
+        "specialCharactersDescription",
+        "lowercaseDescription",
+        "uppercaseDescription",
         "saveToBitwarden",
         "toggleBitwardenVaultOverlay",
         "totpCodeAria",

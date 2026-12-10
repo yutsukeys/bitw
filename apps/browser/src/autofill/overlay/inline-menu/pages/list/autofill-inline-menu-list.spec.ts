@@ -2422,6 +2422,117 @@ describe("AutofillInlineMenuList", () => {
         expect(autofillInlineMenuList["passwordGeneratorContainer"]).toMatchSnapshot();
       });
 
+      describe("generator options", () => {
+        const options = {
+          length: 14,
+          uppercase: true,
+          lowercase: true,
+          number: true,
+          special: false,
+          lengthMin: 5,
+          lengthMax: 128,
+        };
+        const container = () => autofillInlineMenuList["passwordGeneratorContainer"];
+        const optionsButton = () =>
+          container().querySelector<HTMLButtonElement>("#generator-options-button");
+        const setToggle = (key: string) =>
+          container().querySelector<HTMLButtonElement>(`[data-generator-set="${key}"]`);
+
+        beforeEach(async () => {
+          postWindowMessage(
+            createInitAutofillInlineMenuListMessageMock({ generatedPassword, portKey }),
+          );
+          await flushPromises();
+        });
+
+        it("asks for the options when the options button is clicked, and shows them", async () => {
+          optionsButton().dispatchEvent(new Event("click"));
+
+          expect(globalThis.parent.postMessage).toHaveBeenCalledWith(
+            { command: "getInlineMenuGeneratorOptions", portKey, token: "test-token" },
+            expectedOrigin,
+          );
+          expect(optionsButton().getAttribute("aria-expanded")).toBe("true");
+
+          postWindowMessage({
+            command: "updateAutofillInlineMenuGeneratorOptions",
+            generatorOptions: options,
+            token: "test-token",
+          });
+          await flushPromises();
+
+          const slider = container().querySelector<HTMLInputElement>("#generator-length");
+          expect(slider.value).toBe("14");
+          expect(slider.min).toBe("5");
+          expect(slider.max).toBe("128");
+          expect(setToggle("special").getAttribute("aria-pressed")).toBe("false");
+          expect(setToggle("number").getAttribute("aria-pressed")).toBe("true");
+        });
+
+        it("saves a switched character set and a new length", async () => {
+          optionsButton().dispatchEvent(new Event("click"));
+          postWindowMessage({
+            command: "updateAutofillInlineMenuGeneratorOptions",
+            generatorOptions: options,
+            token: "test-token",
+          });
+          await flushPromises();
+
+          setToggle("special").dispatchEvent(new Event("click"));
+          expect(globalThis.parent.postMessage).toHaveBeenCalledWith(
+            {
+              command: "setInlineMenuGeneratorOptions",
+              generatorOptions: { special: true },
+              portKey,
+              token: "test-token",
+            },
+            expectedOrigin,
+          );
+
+          const slider = container().querySelector<HTMLInputElement>("#generator-length");
+          slider.value = "20";
+          slider.dispatchEvent(new Event("change"));
+          expect(globalThis.parent.postMessage).toHaveBeenCalledWith(
+            {
+              command: "setInlineMenuGeneratorOptions",
+              generatorOptions: { length: 20 },
+              portKey,
+              token: "test-token",
+            },
+            expectedOrigin,
+          );
+        });
+
+        it("keeps the last character set on", async () => {
+          optionsButton().dispatchEvent(new Event("click"));
+          postWindowMessage({
+            command: "updateAutofillInlineMenuGeneratorOptions",
+            generatorOptions: { ...options, uppercase: false, number: false },
+            token: "test-token",
+          });
+          await flushPromises();
+          jest.mocked(globalThis.parent.postMessage).mockClear();
+
+          setToggle("lowercase").dispatchEvent(new Event("click"));
+
+          expect(setToggle("lowercase").getAttribute("aria-pressed")).toBe("true");
+          expect(globalThis.parent.postMessage).not.toHaveBeenCalled();
+        });
+
+        it("drops the options button when the generator is not the password generator", async () => {
+          optionsButton().dispatchEvent(new Event("click"));
+          postWindowMessage({
+            command: "updateAutofillInlineMenuGeneratorOptions",
+            generatorOptions: null,
+            token: "test-token",
+          });
+          await flushPromises();
+
+          expect(optionsButton()).toBeNull();
+          expect(container().querySelector("#generator-options")).toBeNull();
+        });
+      });
+
       describe("fill generated password button event listeners", () => {
         beforeEach(async () => {
           postWindowMessage(
@@ -2474,20 +2585,20 @@ describe("AutofillInlineMenuList", () => {
             );
           });
 
-          it("focuses the refresh generated password button on `ArrowRight`", () => {
+          it("focuses the generator options button on `ArrowRight`", () => {
             const fillGeneratedPasswordButton = autofillInlineMenuList[
               "passwordGeneratorContainer"
             ].querySelector(".fill-generated-password-button");
-            const refreshGeneratedPasswordButton = autofillInlineMenuList[
+            const optionsButton = autofillInlineMenuList[
               "passwordGeneratorContainer"
-            ].querySelector(".refresh-generated-password-button");
-            jest.spyOn(refreshGeneratedPasswordButton as HTMLElement, "focus");
+            ].querySelector(".generator-options-button");
+            jest.spyOn(optionsButton as HTMLElement, "focus");
 
             fillGeneratedPasswordButton.dispatchEvent(
               new KeyboardEvent("keyup", { code: "ArrowRight" }),
             );
 
-            expect((refreshGeneratedPasswordButton as HTMLElement).focus).toHaveBeenCalled();
+            expect((optionsButton as HTMLElement).focus).toHaveBeenCalled();
           });
         });
       });
@@ -2544,18 +2655,32 @@ describe("AutofillInlineMenuList", () => {
             );
           });
 
-          it("focuses the fill generated password button on `ArrowLeft`", () => {
-            const fillGeneratedPasswordButton = autofillInlineMenuList[
+          it("focuses the generator options button on `ArrowLeft`", () => {
+            const optionsButton = autofillInlineMenuList[
               "passwordGeneratorContainer"
-            ].querySelector(".fill-generated-password-button");
+            ].querySelector(".generator-options-button");
             const refreshGeneratedPasswordButton = autofillInlineMenuList[
               "passwordGeneratorContainer"
             ].querySelector(".refresh-generated-password-button");
-            jest.spyOn(fillGeneratedPasswordButton as HTMLElement, "focus");
+            jest.spyOn(optionsButton as HTMLElement, "focus");
 
             refreshGeneratedPasswordButton.dispatchEvent(
               new KeyboardEvent("keyup", { code: "ArrowLeft" }),
             );
+
+            expect((optionsButton as HTMLElement).focus).toHaveBeenCalled();
+          });
+
+          it("moves from the options button to the fill button on `ArrowLeft`", () => {
+            const fillGeneratedPasswordButton = autofillInlineMenuList[
+              "passwordGeneratorContainer"
+            ].querySelector(".fill-generated-password-button");
+            const optionsButton = autofillInlineMenuList[
+              "passwordGeneratorContainer"
+            ].querySelector(".generator-options-button");
+            jest.spyOn(fillGeneratedPasswordButton as HTMLElement, "focus");
+
+            optionsButton.dispatchEvent(new KeyboardEvent("keyup", { code: "ArrowLeft" }));
 
             expect((fillGeneratedPasswordButton as HTMLElement).focus).toHaveBeenCalled();
           });

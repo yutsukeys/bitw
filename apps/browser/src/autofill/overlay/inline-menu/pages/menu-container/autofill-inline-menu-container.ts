@@ -23,6 +23,8 @@ const ALLOWED_BG_COMMANDS = new Set<string>([
   "fillGeneratedPassword",
   "redirectAutofillInlineMenuFocusOut",
   "refreshGeneratedPassword",
+  "getInlineMenuGeneratorOptions",
+  "setInlineMenuGeneratorOptions",
   "refreshOverlayCiphers",
   "requestInlineMenuFillConfirmation",
   "searchInlineMenuCiphers",
