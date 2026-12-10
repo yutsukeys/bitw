@@ -43,8 +43,8 @@ const editButtonStyles = ({ disabled, theme }: { disabled?: boolean; theme: Them
   justify-content: center;
   width: ${editButtonSize};
   height: ${editButtonSize};
-  border: 1px solid transparent;
-  border-radius: ${editButtonInset};
+  border: 0;
+  border-radius: 6px;
   background-color: transparent;
   padding: ${editButtonInset};
 
@@ -54,7 +54,7 @@ const editButtonStyles = ({ disabled, theme }: { disabled?: boolean; theme: Them
     cursor: pointer;
 
     :hover {
-      border-color: ${themes[theme].primary["600"]};
+      background-color: ${themes[theme].secondary["100"]};
     }
   `
       : ""

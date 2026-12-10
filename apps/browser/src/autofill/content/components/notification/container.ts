@@ -9,24 +9,21 @@ import {
   NotificationType,
 } from "../../../notification/abstractions/notification-bar";
 import { NotificationCipherData } from "../cipher/types";
-import { CollectionView, FolderView, I18n, OrgView } from "../common-types";
-import { themes, spacing } from "../constants/styles";
+import { CollectionView, I18n, OrgView } from "../common-types";
 
-import { NotificationBody, componentClassPrefix as notificationBodyClassPrefix } from "./body";
+import { NotificationBody } from "./body";
 import { NotificationFooter } from "./footer";
-import {
-  NotificationHeader,
-  componentClassPrefix as notificationHeaderClassPrefix,
-} from "./header";
+import { NotificationHeader } from "./header";
+import { notificationSurfaceStyles } from "./surface";
 
 export type NotificationContainerProps = NotificationBarIframeInitData & {
   handleCloseNotification: (e: Event) => void;
   handleSaveAction: (e: Event) => void;
   handleEditOrUpdateAction: (e: Event) => void;
+  handleNeverAction?: (e: Event) => void;
 } & {
   ciphers?: NotificationCipherData[];
   collections?: CollectionView[];
-  folders?: FolderView[];
   headerMessage?: string;
   i18n: I18n;
   isLoading?: boolean;
@@ -40,9 +37,9 @@ export function NotificationContainer({
   handleCloseNotification,
   handleEditOrUpdateAction,
   handleSaveAction,
+  handleNeverAction,
   ciphers,
   collections,
-  folders,
   headerMessage,
   i18n,
   isLoading,
@@ -75,8 +72,8 @@ export function NotificationContainer({
       }
       ${NotificationFooter({
         handleSaveAction,
+        handleNeverAction,
         collections,
-        folders,
         i18n,
         isLoading,
         notificationType: type,
@@ -89,20 +86,5 @@ export function NotificationContainer({
 }
 
 const notificationContainerStyles = (theme: Theme) => css`
-  position: absolute;
-  right: 20px;
-  border: 1px solid ${themes[theme].secondary["300"]};
-  border-radius: ${spacing["4"]};
-  box-shadow: -2px 4px 6px 0px #0000001a;
-  background-color: ${themes[theme].background.alt};
-  width: 400px;
-
-  [class*="${notificationHeaderClassPrefix}-"] {
-    border-radius: ${spacing["4"]} ${spacing["4"]} 0 0;
-  }
-
-  [class*="${notificationBodyClassPrefix}-"] {
-    margin: ${spacing["3"]} 0 0 ${spacing["3"]};
-    padding-right: ${spacing["3"]};
-  }
+  ${notificationSurfaceStyles(theme)}
 `;

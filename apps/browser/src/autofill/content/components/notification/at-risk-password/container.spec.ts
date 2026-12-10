@@ -25,7 +25,8 @@ jest.mock("../../constants/styles", () => ({
   themes: {
     light: {
       secondary: { "300": "#e0e0e0" },
-      background: { alt: "#ffffff" },
+      background: { alt: "#ffffff", DEFAULT: "#ffffff" },
+      text: { main: "#1d1d1f" },
     },
   },
   spacing: { "4": "16px" },

@@ -2,126 +2,129 @@ import { Theme } from "@bitwarden/common/platform/enums";
 
 import { IconProps } from "../common-types";
 
+// Fork: the in-page UI (save prompt, confirmation, lit inline menu) uses the popup's flat palette
+// (apps/browser/src/popup/scss/flat-theme.css): white surfaces, hairline borders, one blue accent.
+// The shape of these objects is unchanged, so every component keeps working with new values.
 const lightTheme = {
   transparent: {
-    hover: `rgb(0 0 0 / 0.02)`,
+    hover: `rgb(0 0 0 / 0.03)`,
   },
-  shadow: `rgba(168 179 200)`,
+  shadow: `rgba(0, 0, 0, 0.08)`,
   primary: {
-    100: `rgba(219, 229, 246)`,
-    300: `rgba(121, 161, 233)`,
-    600: `rgba(23, 93, 220)`,
-    700: `rgba(26, 65, 172)`,
+    100: `#e8f0fb`,
+    300: `#a9c8ef`,
+    600: `#2a78d6`,
+    700: `#1f63b8`,
   },
   secondary: {
-    100: `rgba(230, 233, 239)`,
-    300: `rgba(168, 179, 200)`,
-    500: `rgba(90, 109, 145)`,
-    600: `rgba(83, 99, 131)`,
-    700: `rgba(63, 75, 99)`,
+    100: `#f4f4f6`,
+    300: `#e3e3e7`,
+    500: `#a1a1a6`,
+    600: `#6b6b70`,
+    700: `#4a4a4f`,
   },
   success: {
-    100: `rgba(219, 229, 246)`,
-    600: `rgba(121, 161, 233)`,
-    700: `rgba(26, 65, 172)`,
+    100: `#e7f4ec`,
+    600: `#2f8a4c`,
+    700: `#236b3a`,
   },
   danger: {
-    100: `rgba(255, 236, 239)`,
-    600: `rgba(203, 38, 58)`,
-    700: `rgba(149, 27, 42)`,
+    100: `#fbeceb`,
+    600: `#c4372d`,
+    700: `#9c2b23`,
   },
   warning: {
-    100: `rgba(255, 248, 228)`,
-    600: `rgba(255, 191, 0)`,
-    700: `rgba(172, 88, 0)`,
+    100: `#fbf3e4`,
+    600: `#b7791f`,
+    700: `#8a5a14`,
   },
   info: {
-    100: `rgba(219, 229, 246)`,
-    600: `rgba(121, 161, 233)`,
-    700: `rgba(26, 65, 172)`,
+    100: `#e8f0fb`,
+    600: `#2a78d6`,
+    700: `#1f63b8`,
   },
   art: {
-    primary: `rgba(2, 15, 102)`,
-    accent: `rgba(44, 221, 223)`,
+    primary: `#1d1d1f`,
+    accent: `#2a78d6`,
   },
   text: {
-    main: `rgba(27, 32, 41)`,
-    muted: `rgba(90, 109, 145)`,
-    contrast: `rgba(255, 255, 255)`,
-    alt2: `rgba(255, 255, 255)`,
-    code: `rgba(192, 17, 118)`,
+    main: `#1d1d1f`,
+    muted: `#6b6b70`,
+    contrast: `#ffffff`,
+    alt2: `#ffffff`,
+    code: `#c4372d`,
   },
   background: {
-    DEFAULT: `rgba(255, 255, 255)`,
-    alt: `rgba(243, 246, 249)`,
-    alt2: `rgba(23, 92, 219)`,
-    alt3: `rgba(26, 65, 172)`,
-    alt4: `rgba(2, 15, 102)`,
+    DEFAULT: `#ffffff`,
+    alt: `#ffffff`,
+    alt2: `#2a78d6`,
+    alt3: `#1f63b8`,
+    alt4: `#1d1d1f`,
   },
-  brandLogo: `rgba(23, 93, 220)`,
-  passwordSpecial: `rgba(184, 0, 23)`,
-  passwordNumber: `rgba(20, 82, 193)`,
+  brandLogo: `#2a78d6`,
+  passwordSpecial: `#c4372d`,
+  passwordNumber: `#2a78d6`,
 };
 
 const darkTheme = {
   transparent: {
-    hover: `rgb(255 255 255 / 0.02)`,
+    hover: `rgb(255 255 255 / 0.04)`,
   },
-  shadow: `rgba(0, 0, 0)`,
+  shadow: `rgba(0, 0, 0, 0.45)`,
   primary: {
-    100: `rgba(26, 39, 78)`,
-    300: `rgba(26, 65, 172)`,
-    600: `rgba(101, 171, 255)`,
-    700: `rgba(170, 195, 239)`,
+    100: `#1d2a3b`,
+    300: `#2c4a70`,
+    600: `#3987e5`,
+    700: `#5a9cec`,
   },
   secondary: {
-    100: `rgba(48, 57, 70)`,
-    300: `rgba(82, 91, 106)`,
-    500: `rgba(121, 128, 142)`,
-    600: `rgba(143, 152, 166)`,
-    700: `rgba(158, 167, 181)`,
+    100: `#222225`,
+    300: `#2e2e32`,
+    500: `#66666c`,
+    600: `#9a9aa0`,
+    700: `#b8b8bd`,
   },
   success: {
-    100: `rgba(11, 111, 21)`,
-    600: `rgba(107, 241, 120)`,
-    700: `rgba(191, 236, 195)`,
+    100: `#1b2e22`,
+    600: `#4caf6e`,
+    700: `#7cc896`,
   },
   danger: {
-    100: `rgba(149, 27, 42)`,
-    600: `rgba(255, 78, 99)`,
-    700: `rgba(255, 236, 239)`,
+    100: `#3a1f1d`,
+    600: `#e0574c`,
+    700: `#ee8a82`,
   },
   warning: {
-    100: `rgba(172, 88, 0)`,
-    600: `rgba(255, 191, 0)`,
-    700: `rgba(255, 248, 228)`,
+    100: `#33291a`,
+    600: `#d69e2e`,
+    700: `#e6bd6c`,
   },
   info: {
-    100: `rgba(26, 65, 172)`,
-    600: `rgba(121, 161, 233)`,
-    700: `rgba(219, 229, 246)`,
+    100: `#1d2a3b`,
+    600: `#3987e5`,
+    700: `#5a9cec`,
   },
   art: {
-    primary: `rgba(243, 246, 249)`,
-    accent: `rgba(44, 221, 233)`,
+    primary: `#e8e8ea`,
+    accent: `#3987e5`,
   },
   text: {
-    main: `rgba(243, 246, 249)`,
-    muted: `rgba(136, 152, 181)`,
-    contrast: `rgba(18 26 39)`,
-    alt2: `rgba(255, 255, 255)`,
-    code: `rgba(255, 143, 208)`,
+    main: `#e8e8ea`,
+    muted: `#9a9aa0`,
+    contrast: `#ffffff`,
+    alt2: `#ffffff`,
+    code: `#ee8a82`,
   },
   background: {
-    DEFAULT: `rgba(32, 39, 51)`,
-    alt: `rgba(18, 26, 39)`,
-    alt2: `rgba(47, 52, 61)`,
-    alt3: `rgba(48, 57, 70)`,
-    alt4: `rgba(18, 26, 39)`,
+    DEFAULT: `#18181a`,
+    alt: `#18181a`,
+    alt2: `#2e2e32`,
+    alt3: `#38383c`,
+    alt4: `#111113`,
   },
-  brandLogo: `rgba(255, 255, 255)`,
-  passwordSpecial: `rgba(255, 141, 133)`,
-  passwordNumber: `rgba(111, 157, 241)`,
+  brandLogo: `#3987e5`,
+  passwordSpecial: `#ee8a82`,
+  passwordNumber: `#5a9cec`,
 };
 
 export const themes = {
@@ -150,17 +153,17 @@ export const border = {
 export const typography = {
   body1: `
     line-height: 24px;
-    font-family: Inter, sans-serif;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     font-size: 16px;
   `,
   body2: `
     line-height: 20px;
-    font-family: Inter, sans-serif;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     font-size: 14px;
   `,
   helperMedium: `
     line-height: 16px;
-    font-family: Inter, sans-serif;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     font-size: 12px;
   `,
 };

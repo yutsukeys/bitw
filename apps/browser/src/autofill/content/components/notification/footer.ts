@@ -7,14 +7,13 @@ import {
   NotificationType,
   NotificationTypes,
 } from "../../../notification/abstractions/notification-bar";
-import { OrgView, FolderView, I18n, CollectionView } from "../common-types";
+import { OrgView, I18n, CollectionView } from "../common-types";
 import { spacing } from "../constants/styles";
 
 import { NotificationButtonRow } from "./button-row";
 
 export type NotificationFooterProps = {
   collections?: CollectionView[];
-  folders?: FolderView[];
   i18n: I18n;
   isLoading?: boolean;
   notificationType?: NotificationType;
@@ -22,11 +21,12 @@ export type NotificationFooterProps = {
   personalVaultIsAllowed: boolean;
   theme: Theme;
   handleSaveAction: (e: Event) => void;
+  /** "Never" for this site; offered on the save prompt only. */
+  handleNeverAction?: (e: Event) => void;
 };
 
 export function NotificationFooter({
   collections,
-  folders,
   i18n,
   isLoading,
   notificationType,
@@ -34,6 +34,7 @@ export function NotificationFooter({
   personalVaultIsAllowed,
   theme,
   handleSaveAction,
+  handleNeverAction,
 }: NotificationFooterProps) {
   const isChangeNotification = notificationType === NotificationTypes.Change;
   const isUnlockNotification = notificationType === NotificationTypes.Unlock;
@@ -50,7 +51,6 @@ export function NotificationFooter({
         !isChangeNotification
           ? NotificationButtonRow({
               collections,
-              folders,
               organizations,
               i18n,
               primaryButton: {
@@ -58,6 +58,10 @@ export function NotificationFooter({
                 isLoading,
                 text: primaryButtonText,
               },
+              secondaryButton:
+                !isUnlockNotification && handleNeverAction
+                  ? { text: i18n.never, handleClick: handleNeverAction }
+                  : undefined,
               personalVaultIsAllowed,
               theme,
             })
@@ -73,10 +77,5 @@ const notificationFooterStyles = ({
   isChangeNotification: boolean;
 }) => css`
   display: flex;
-  padding: ${spacing[2]} ${spacing[4]} ${isChangeNotification ? spacing[1] : spacing[4]}
-    ${spacing[4]};
-
-  :last-child {
-    border-radius: 0 0 ${spacing["4"]} ${spacing["4"]};
-  }
+  padding: ${isChangeNotification ? `0 ${spacing[1]}` : `10px 12px 12px 14px`};
 `;

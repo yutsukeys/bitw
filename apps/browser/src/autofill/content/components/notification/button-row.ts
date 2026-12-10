@@ -3,11 +3,10 @@ import { html } from "lit";
 import { ProductTierType } from "@bitwarden/common/billing/enums";
 import { Theme } from "@bitwarden/common/platform/enums";
 
-import { Option, OrgView, FolderView, I18n, CollectionView } from "../common-types";
-import { Business, Family, Folder, User, CollectionShared } from "../icons";
+import { Option, OrgView, I18n, CollectionView } from "../common-types";
+import { Business, Family, User, CollectionShared } from "../icons";
 import { ButtonRow } from "../rows/button-row";
 import { selectedCollection as selectedCollectionSignal } from "../signals/selected-collection";
-import { selectedFolder as selectedFolderSignal } from "../signals/selected-folder";
 import { selectedVault as selectedVaultSignal } from "../signals/selected-vault";
 
 function getVaultIconByProductTier(productTierType?: ProductTierType): Option["icon"] {
@@ -29,7 +28,6 @@ const defaultNoneSelectValue = "0";
 
 export type NotificationButtonRowProps = {
   collections?: CollectionView[];
-  folders?: FolderView[];
   i18n: I18n;
   organizations?: OrgView[];
   primaryButton: {
@@ -37,16 +35,20 @@ export type NotificationButtonRowProps = {
     isLoading?: boolean;
     handlePrimaryButtonClick: (args: any) => void;
   };
+  secondaryButton?: {
+    text: string;
+    handleClick: (e: Event) => void;
+  };
   personalVaultIsAllowed: boolean;
   theme: Theme;
 };
 
 export function NotificationButtonRow({
   collections,
-  folders,
   i18n,
   organizations,
   primaryButton,
+  secondaryButton,
   personalVaultIsAllowed,
   theme,
 }: NotificationButtonRowProps) {
@@ -75,21 +77,6 @@ export function NotificationButtonRow({
         ];
       }, initialVaultOptions)
     : initialVaultOptions;
-
-  const folderOptions: Option[] = folders?.length
-    ? folders.reduce<Option[]>(
-        (options, { id, name }: FolderView) => [
-          ...options,
-          {
-            icon: Folder,
-            text: name,
-            value: !id ? defaultNoneSelectValue : id,
-            default: !id,
-          },
-        ],
-        [],
-      )
-    : [];
 
   const collectionOptions: Option[] = collections?.length
     ? collections.reduce<Option[]>(
@@ -124,6 +111,8 @@ export function NotificationButtonRow({
     ${ButtonRow({
       theme,
       primaryButton,
+      secondaryButton,
+      // No folder picker: the vault is one flat list, so a saved login goes in no folder.
       selectButtons: [
         ...(vaultOptions.length > 1
           ? [
@@ -132,16 +121,6 @@ export function NotificationButtonRow({
                 label: i18n.vault,
                 options: vaultOptions,
                 selectedSignal: selectedVaultSignal,
-              },
-            ]
-          : []),
-        ...(folderOptions.length > 1 && !collectionOptions.length
-          ? [
-              {
-                id: "folder",
-                label: i18n.folder,
-                options: folderOptions,
-                selectedSignal: selectedFolderSignal,
               },
             ]
           : []),

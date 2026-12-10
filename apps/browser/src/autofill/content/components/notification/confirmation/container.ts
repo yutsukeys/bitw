@@ -10,11 +10,8 @@ import {
   NotificationTypes,
 } from "../../../../notification/abstractions/notification-bar";
 import { I18n } from "../../common-types";
-import { themes, spacing } from "../../constants/styles";
-import {
-  NotificationHeader,
-  componentClassPrefix as notificationHeaderClassPrefix,
-} from "../header";
+import { NotificationHeader } from "../header";
+import { notificationSurfaceStyles } from "../surface";
 
 import { NotificationConfirmationBody } from "./body";
 import { NotificationConfirmationFooter } from "./footer";
@@ -104,19 +101,7 @@ export function NotificationConfirmationContainer({
 }
 
 const notificationContainerStyles = (theme: Theme) => css`
-  position: absolute;
-  right: 20px;
-  border: 1px solid ${themes[theme].secondary["300"]};
-  border-radius: ${spacing["4"]};
-  box-shadow: -2px 4px 6px 0px #0000001a;
-  background-color: ${themes[theme].background.alt};
-  width: 400px;
-  overflow: hidden;
-
-  [class*="${notificationHeaderClassPrefix}-"] {
-    border-radius: ${spacing["4"]} ${spacing["4"]} 0 0;
-    border-bottom: 0.5px solid ${themes[theme].secondary["300"]};
-  }
+  ${notificationSurfaceStyles(theme)}
 `;
 
 function getConfirmationMessage(i18n: I18n, type?: NotificationType, error?: string) {

@@ -2,7 +2,6 @@ import { render } from "lit";
 
 import { Theme, ThemeTypes } from "@bitwarden/common/platform/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
-import type { FolderView } from "@bitwarden/common/vault/models/view/folder.view";
 
 import { NotificationCipherData } from "../content/components/cipher/types";
 import { CollectionView, I18n, OrgView } from "../content/components/common-types";
@@ -257,22 +256,19 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
   // Default scenario: add or update password
   const orgId = selectedVaultSignal.get();
 
+  // No folder data: the vault is one flat list, so the prompt offers no folder picker.
   await Promise.all([
     new Promise<OrgView[]>((resolve) => sendPlatformMessage({ command: "bgGetOrgData" }, resolve)),
-    new Promise<FolderView[]>((resolve) =>
-      sendPlatformMessage({ command: "bgGetFolderData" }, resolve),
-    ),
     new Promise<NotificationCipherData[]>((resolve) =>
       sendPlatformMessage({ command: "bgGetDecryptedCiphers" }, resolve),
     ),
     new Promise<CollectionView[]>((resolve) =>
       sendPlatformMessage({ command: "bgGetCollectionData", orgId }, resolve),
     ),
-  ]).then(([organizations, folders, ciphers, collections]) => {
+  ]).then(([organizations, ciphers, collections]) => {
     notificationBarIframeInitData = {
       ...notificationBarIframeInitData,
       organizations,
-      folders,
       ciphers,
       collections,
     };
@@ -289,6 +285,8 @@ async function initNotificationBar(message: NotificationBarWindowMessage) {
         handleCloseNotification,
         handleSaveAction,
         handleEditOrUpdateAction,
+        handleNeverAction:
+          notificationType === NotificationTypes.Add ? handleNeverAction : undefined,
         i18n,
       }),
       document.body,
@@ -306,6 +304,12 @@ function handleChangePasswordClick(e: Event) {
   // the background service worker message triggers navigation.
   e.preventDefault();
   sendPlatformMessage({ command: "bgOpenChangePasswordUrl" });
+}
+
+/** "Never" on the save prompt: stop offering to save logins for this site, and close. */
+function handleNeverAction(e: Event) {
+  e.preventDefault();
+  sendPlatformMessage({ command: "bgNeverSave" });
 }
 
 function handleCloseNotification(e: Event) {

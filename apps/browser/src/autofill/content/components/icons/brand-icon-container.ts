@@ -13,9 +13,10 @@ export function BrandIconContainer({ iconLink, theme }: { iconLink?: URL; theme:
 
 const brandIconContainerStyles = css`
   display: flex;
+  flex: none;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
 
   > svg {
     width: auto;

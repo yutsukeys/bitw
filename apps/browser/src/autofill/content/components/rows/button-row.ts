@@ -15,6 +15,11 @@ export type ButtonRowProps = {
     isLoading?: boolean;
     handlePrimaryButtonClick: (args: any) => void;
   };
+  /** Optional quiet button left of the primary one. */
+  secondaryButton?: {
+    text: string;
+    handleClick: (e: Event) => void;
+  };
   selectButtons?: {
     id: string;
     label?: string;
@@ -24,15 +29,14 @@ export type ButtonRowProps = {
   }[];
 };
 
-export function ButtonRow({ theme, primaryButton, selectButtons }: ButtonRowProps) {
+export function ButtonRow({
+  theme,
+  primaryButton,
+  secondaryButton,
+  selectButtons,
+}: ButtonRowProps) {
   return html`
     <div class=${buttonRowStyles}>
-      ${ActionButton({
-        handleClick: primaryButton.handlePrimaryButtonClick,
-        buttonText: primaryButton.text,
-        isLoading: primaryButton.isLoading,
-        theme,
-      })}
       <div class=${optionSelectionsStyles}>
         ${selectButtons?.map(
           ({ id, label, options, handleSelectionUpdate, selectedSignal }) =>
@@ -49,40 +53,61 @@ export function ButtonRow({ theme, primaryButton, selectButtons }: ButtonRowProp
             ` || nothing,
         )}
       </div>
+      <div class=${buttonsStyles}>
+        ${
+          secondaryButton
+            ? ActionButton({
+                handleClick: secondaryButton.handleClick,
+                buttonText: secondaryButton.text,
+                fullWidth: false,
+                theme,
+                variant: "secondary",
+              })
+            : nothing
+        }
+        ${ActionButton({
+          handleClick: primaryButton.handlePrimaryButtonClick,
+          buttonText: primaryButton.text,
+          isLoading: primaryButton.isLoading,
+          fullWidth: false,
+          theme,
+        })}
+      </div>
     </div>
   `;
 }
 
 const buttonRowStyles = css`
-  gap: ${spacing[4]};
+  gap: ${spacing[2]};
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  max-height: 52px;
   white-space: nowrap;
-  padding-top: ${spacing[1]};
+`;
+
+const buttonsStyles = css`
+  gap: ${spacing[2]};
+  display: flex;
+  flex: none;
+  align-items: center;
 
   > button {
-    max-width: min-content;
-    flex: 1 1 25%;
-  }
-
-  > div {
-    flex: 1 1 min-content;
+    min-width: 72px;
   }
 `;
 
 const optionSelectionsStyles = css`
   gap: ${spacing["2"]};
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  justify-content: flex-end;
+  min-width: 0;
   overflow: hidden;
 
   > ${optionSelectionTagName} {
     /* assumes two option selections */
     max-width: calc(50% - ${spacing["1.5"]});
-    min-width: 120px;
+    min-width: 0;
   }
 `;

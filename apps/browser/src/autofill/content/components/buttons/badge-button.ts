@@ -4,7 +4,7 @@ import { html } from "lit";
 import { Theme } from "@bitwarden/common/platform/enums";
 
 import { EventSecurity } from "../../../utils/event-security";
-import { border, themes, typography, spacing } from "../constants/styles";
+import { themes, typography } from "../constants/styles";
 
 export type BadgeButtonProps = {
   buttonAction: (e: Event) => void;
@@ -44,37 +44,33 @@ export function BadgeButton({
 
 const badgeButtonStyles = ({ disabled, theme }: { disabled: boolean; theme: Theme }) => css`
   ${typography.helperMedium}
-
   user-select: none;
-  border-radius: ${border.radius.full};
-  padding: ${spacing["1"]} ${spacing["2"]};
-  max-height: fit-content;
+  height: 26px;
+  border-radius: 6px;
+  padding: 0 10px;
   overflow: hidden;
   text-align: center;
   text-overflow: ellipsis;
-  font-weight: 500;
-
+  font-weight: 600;
   ${
     disabled
       ? `
-    border: 0.5px solid ${themes[theme].secondary["300"]};
-    background-color: ${themes[theme].secondary["300"]};
+    border: 1px solid ${themes[theme].secondary["300"]};
+    background-color: ${themes[theme].secondary["100"]};
     color: ${themes[theme].text.muted};
   `
       : `
-    border: 0.5px solid ${themes[theme].primary["700"]};
-    background-color: ${themes[theme].primary["100"]};
+    border: 1px solid ${themes[theme].secondary["300"]};
+    background-color: ${themes[theme].background.DEFAULT};
     cursor: pointer;
-    color: ${themes[theme].primary["700"]};
-
+    color: ${themes[theme].primary["600"]};
     :hover {
       border-color: ${themes[theme].primary["600"]};
-      background-color: ${themes[theme].primary["600"]};
-      color: ${themes[theme].text.contrast};
+      background-color: ${themes[theme].primary["100"]};
     }
-    :focus {
+    :focus-visible {
       outline: 2px solid ${themes[theme].primary["600"]};
-      outline-offset: 2px;
+      outline-offset: 1px;
     }
   `
   }

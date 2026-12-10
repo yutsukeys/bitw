@@ -38,21 +38,17 @@ export function CipherItemRow({
 }
 
 const cipherItemRowStyles = ({ theme }: { theme: Theme }) => css`
-  ${typography.body1}
+  ${typography.body2}
 
   gap: ${spacing["2"]};
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-width: 0 0 0.5px 0;
-  border-style: solid;
-  border-radius: ${spacing["2"]};
-  border-color: ${themes[theme].secondary["300"]};
+  border-top: 1px solid ${themes[theme].secondary["300"]};
   background-color: ${themes[theme].background.DEFAULT};
-  padding: ${spacing["2"]} ${spacing["3"]};
-  min-height: min-content;
-  min-height: 36px; /* fallback for Firefox, which doesn't support min-height: min-content on flex items */
-  max-height: 52px;
+  padding: 8px 10px 8px 14px;
+  min-height: 48px;
+  box-sizing: border-box;
   overflow-x: hidden;
   white-space: nowrap;
   color: ${themes[theme].text.main};
