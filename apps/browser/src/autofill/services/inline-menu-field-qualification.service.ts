@@ -35,7 +35,7 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
     this.emailAutocompleteValue,
     this.webAuthnAutocompleteValue,
   ]);
-  private fieldIgnoreListString = AutoFillConstants.FieldIgnoreList.join(",");
+  private fieldIgnoreList = new Set(AutoFillConstants.FieldIgnoreList);
   private currentPasswordAutocompleteValue = "current-password";
   private newPasswordAutoCompleteValue = "new-password";
   private submitButtonKeywordsMap: SubmitButtonKeywordsMap = new WeakMap();
@@ -1196,7 +1196,10 @@ export class InlineMenuFieldQualificationService implements InlineMenuFieldQuali
       const checkedAttributeValue = checkedAttributeValues[i];
       const cleanedValue = checkedAttributeValue?.toLowerCase().replace(/[\s_-]/g, "");
 
-      if (cleanedValue && this.fieldIgnoreListString.indexOf(cleanedValue) > -1) {
+      // Whole-word match. Looking the value up inside the joined list instead also threw out
+      // any field whose id or name was a fragment of an ignored word, e.g. a password field
+      // with id="p" (a fragment of "captcha"), which then got no inline menu and no save prompt.
+      if (cleanedValue && this.fieldIgnoreList.has(cleanedValue)) {
         return true;
       }
     }

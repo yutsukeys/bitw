@@ -263,6 +263,23 @@ describe("InlineMenuFieldQualificationService", () => {
       });
 
       describe("a valid password field", () => {
+        it.each(["p", "a", "in", "for", "any", "cap"])(
+          "has the short id `%s`, which is only a fragment of an ignored word",
+          (shortId) => {
+            const field = mock<AutofillField>({
+              type: "password",
+              autoCompleteType: "current-password",
+              htmlID: shortId,
+              htmlName: "password",
+              placeholder: "",
+            });
+
+            expect(
+              inlineMenuFieldQualificationService.isFieldForLoginForm(field, pageDetails),
+            ).toBe(true);
+          },
+        );
+
         it("has an autoCompleteType of `current-password`", () => {
           const field = mock<AutofillField>({
             type: "password",
