@@ -21,7 +21,7 @@ export function CloseButton({ handleCloseNotification, i18n, theme }: CloseButto
       class=${closeButtonStyles(theme)}
       @click=${handleCloseNotification}
     >
-      ${CloseIcon({ theme })}
+      ${CloseIcon({ theme, color: themes[theme].text.muted })}
     </button>
   `;
 }
@@ -47,8 +47,8 @@ const closeButtonStyles = (theme: Theme) => css`
   }
 
   > svg {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     vertical-align: middle;
   }
 `;

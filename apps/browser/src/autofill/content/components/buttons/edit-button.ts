@@ -7,7 +7,7 @@ import { EventSecurity } from "../../../utils/event-security";
 import { themes, spacing } from "../constants/styles";
 import { PencilSquare } from "../icons";
 
-const editButtonIconSize = "16px";
+const editButtonIconSize = "15px";
 const editButtonInset = spacing["1"];
 const editButtonSize = `calc(${editButtonIconSize} + (${editButtonInset} * 2))`;
 
@@ -31,7 +31,7 @@ export function EditButton({ buttonAction, buttonText, disabled = false, theme }
         }
       }}
     >
-      ${PencilSquare({ disabled, theme })}
+      ${PencilSquare({ disabled, theme, color: themes[theme].text.muted })}
     </button>
   `;
 }

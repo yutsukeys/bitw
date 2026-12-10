@@ -13,12 +13,16 @@ export type CipherInfoProps = { cipher: NotificationCipherData; theme: Theme };
 export function CipherInfo({ cipher, theme }: CipherInfoProps) {
   const { name, login, organizationCategories } = cipher;
   const hasIndicatorIcons = organizationCategories?.length;
+  const username = login?.username;
+  // The username leads: it names the account being saved or updated; the item name follows.
+  const primary = username || name;
+  const secondary = username ? name : undefined;
 
   return html`
     <div>
-      <span title=${name} class=${cipherInfoPrimaryTextStyles(theme)}>
+      <span title=${primary} class=${cipherInfoPrimaryTextStyles(theme)}>
         ${[
-          name,
+          primary,
           hasIndicatorIcons
             ? CipherInfoIndicatorIcons({
                 theme,
@@ -27,11 +31,10 @@ export function CipherInfo({ cipher, theme }: CipherInfoProps) {
             : nothing,
         ]}
       </span>
-
       ${
-        login?.username
-          ? html`<span title=${login.username} class=${cipherInfoSecondaryTextStyles(theme)}
-              >${login.username}</span
+        secondary
+          ? html`<span title=${secondary} class=${cipherInfoSecondaryTextStyles(theme)}
+              >${secondary}</span
             >`
           : null
       }

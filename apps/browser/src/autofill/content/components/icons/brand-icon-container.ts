@@ -15,8 +15,9 @@ const brandIconContainerStyles = css`
   display: flex;
   flex: none;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  align-items: center;
+  width: 20px;
+  height: 16px;
 
   > svg {
     width: auto;

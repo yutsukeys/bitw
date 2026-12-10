@@ -44,10 +44,13 @@ const cipherItemRowStyles = ({ theme }: { theme: Theme }) => css`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-top: 1px solid ${themes[theme].secondary["300"]};
   background-color: ${themes[theme].background.DEFAULT};
-  padding: 8px 10px 8px 14px;
-  min-height: 48px;
+  padding: 6px 10px 6px 14px;
+  min-height: 44px;
+
+  :not(:first-child) {
+    border-top: 1px solid ${themes[theme].secondary["300"]};
+  }
   box-sizing: border-box;
   overflow-x: hidden;
   white-space: nowrap;

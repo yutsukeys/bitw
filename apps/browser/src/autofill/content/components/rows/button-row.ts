@@ -92,8 +92,10 @@ const buttonsStyles = css`
   flex: none;
   align-items: center;
 
-  > button {
-    min-width: 72px;
+  gap: 4px;
+
+  > button:last-child {
+    min-width: 64px;
   }
 `;
 

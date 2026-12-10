@@ -77,5 +77,5 @@ const notificationFooterStyles = ({
   isChangeNotification: boolean;
 }) => css`
   display: flex;
-  padding: ${isChangeNotification ? `0 ${spacing[1]}` : `10px 12px 12px 14px`};
+  padding: ${isChangeNotification ? `0 ${spacing[1]}` : `6px 10px 10px 14px`};
 `;

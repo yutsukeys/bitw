@@ -50,11 +50,11 @@ const notificationHeaderStyles = ({
   standalone: boolean;
   theme: Theme;
 }) => css`
-  gap: 10px;
+  gap: 8px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
   background-color: ${themes[theme].background.DEFAULT};
-  padding: ${standalone ? "12px" : "12px 8px 4px 14px"};
+  padding: ${standalone ? "12px" : "10px 8px 2px 14px"};
   white-space: nowrap;
 `;

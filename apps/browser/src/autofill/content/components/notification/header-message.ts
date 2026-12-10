@@ -25,6 +25,6 @@ const notificationHeaderMessageStyles = (theme: Theme) => css`
     "Segoe UI",
     Roboto,
     sans-serif;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
 `;

@@ -69,10 +69,10 @@ const actionButtonStyles = ({
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  height: 30px;
+  height: 28px;
   border: 1px solid transparent;
   border-radius: 6px;
-  padding: 0 14px;
+  padding: 0 12px;
   width: ${fullWidth ? "100%" : "auto"};
   overflow: hidden;
   text-align: center;
@@ -88,10 +88,10 @@ const actionButtonStyles = ({
   `
       : variant === "secondary"
         ? `
-    border-color: ${themes[theme].secondary["300"]};
-    background-color: ${themes[theme].background.DEFAULT};
+    background-color: transparent;
     cursor: pointer;
-    color: ${themes[theme].text.main};
+    color: ${themes[theme].text.muted};
+    font-weight: 500;
 
     :hover {
       background-color: ${themes[theme].secondary["100"]};
