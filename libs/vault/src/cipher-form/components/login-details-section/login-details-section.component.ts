@@ -213,6 +213,11 @@ export class LoginDetailsSectionComponent implements OnInit {
     return this.cipherFormContainer.config.initialValues;
   }
 
+  /** The website field is rendered by the form itself, above the item details. */
+  protected get websiteFirst(): boolean {
+    return !!this.cipherFormContainer.config.websiteFirst;
+  }
+
   constructor(
     private cipherFormContainer: CipherFormContainer,
     private formBuilder: FormBuilder,

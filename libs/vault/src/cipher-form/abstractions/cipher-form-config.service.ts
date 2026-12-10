@@ -110,6 +110,12 @@ type BaseCipherFormConfig = {
 
   /** True when the config is built within the context of the Admin Console */
   isAdminConsole?: true;
+
+  /**
+   * For logins: puts the website field first and, while adding an item, fills an empty item name
+   * with the website's short host (e.g. "github.com") until the user types their own name.
+   */
+  websiteFirst?: true;
 };
 
 /**

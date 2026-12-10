@@ -22,6 +22,7 @@ import {
   firstValueFrom,
   map,
   Subject,
+  Subscription,
   switchMap,
 } from "rxjs";
 
@@ -29,6 +30,7 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { isDesktopAppUri } from "@bitwarden/common/desktop-native/models/desktop-autotype-pairing-uri";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
+import { Utils } from "@bitwarden/common/platform/misc/utils";
 import { CipherArchiveService } from "@bitwarden/common/vault/abstractions/cipher-archive.service";
 import { RestrictedCipherWriteError } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherType, SecureNoteType } from "@bitwarden/common/vault/enums";
@@ -48,8 +50,10 @@ import { CipherFormConfig } from "../abstractions/cipher-form-config.service";
 import { CipherFormService } from "../abstractions/cipher-form.service";
 import { CipherForm, CipherFormContainer } from "../cipher-form-container";
 import { CipherFormCacheService } from "../services/default-cipher-form-cache.service";
+import { shortWebsiteName } from "../short-website-name";
 
 import { AdditionalOptionsSectionComponent } from "./additional-options/additional-options-section.component";
+import { AutofillOptionsComponent } from "./autofill-options/autofill-options.component";
 import { BankAccountSectionComponent } from "./bank-account-section/bank-account-section.component";
 import { CardDetailsSectionComponent } from "./card-details-section/card-details-section.component";
 import { DriversLicenseSectionComponent } from "./drivers-license-section/drivers-license-section.component";
@@ -90,6 +94,7 @@ import { SshKeySectionComponent } from "./sshkey-section/sshkey-section.componen
     PassportSectionComponent,
     AdditionalOptionsSectionComponent,
     LoginDetailsSectionComponent,
+    AutofillOptionsComponent,
     NewItemNudgeComponent,
   ],
 })
@@ -235,6 +240,48 @@ export class CipherFormComponent implements AfterViewInit, OnInit, OnChanges, Ci
     group: Exclude<CipherForm[K], undefined>,
   ): void {
     this.cipherForm.setControl(name, group);
+    if (name === "itemDetails" || name === "autoFillOptions") {
+      this.nameFromWebsite();
+    }
+  }
+
+  private nameFromWebsiteSub: Subscription | null = null;
+
+  /**
+   * With `config.websiteFirst`, while adding a login: an empty item name follows the first website
+   * as its short host ("https://www.github.com/login" gives "github.com"). Once the user types a
+   * name of their own, it is left alone.
+   */
+  private nameFromWebsite(): void {
+    this.nameFromWebsiteSub?.unsubscribe();
+    this.nameFromWebsiteSub = null;
+    const details = this.cipherForm.controls.itemDetails;
+    const autofill = this.cipherForm.controls.autoFillOptions;
+    if (!this.config?.websiteFirst || this.config.mode !== "add" || !details || !autofill) {
+      return;
+    }
+
+    const name = details.controls.name;
+    const firstUri = (): string | undefined => autofill.controls.uris.value?.[0]?.uri;
+    // A name prefilled from the same website (the popup uses the tab's host name) counts as filled
+    // in, so it still follows the website and loses its "www.".
+    const startUri = firstUri();
+    let filled: string | null =
+      startUri && [shortWebsiteName(startUri), Utils.getHostname(startUri)].includes(name.value)
+        ? name.value
+        : null;
+    const sync = () => {
+      const short = shortWebsiteName(firstUri());
+      const current = name.value ?? "";
+      if (short && short !== current && (current === "" || current === filled)) {
+        filled = short;
+        name.setValue(short);
+      }
+    };
+    sync();
+    this.nameFromWebsiteSub = autofill.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(sync);
   }
 
   /**
