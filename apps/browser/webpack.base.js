@@ -367,6 +367,28 @@ module.exports.buildConfig = function buildConfig(params) {
             },
           },
         }),
+        // Fork: upstream ships the autofill content scripts, the notification bar and the inline
+        // menu pages unminified (1.8 MB each for the autofill bootstrap scripts). They are
+        // injected into, or opened on, every page the user visits, and without a minifier
+        // webpack cannot drop their unused code either. Minify them like the rest of the
+        // extension. The FIDO2 (passkey) scripts and the few-KB helpers stay as upstream builds them.
+        // BW_UNMINIFIED_CONTENT=true builds them the upstream way, to compare behaviour.
+        ...(process.env.BW_UNMINIFIED_CONTENT === "true"
+          ? []
+          : [
+              new TerserPlugin({
+                include: [
+                  /content\/bootstrap-autofill[^/]*\.js$/,
+                  /content\/(autofiller|auto-submit-login|contextMenuHandler)\.js$/,
+                  /notification\/bar\.js$/,
+                  /overlay\/menu[^/]*\.js$/,
+                ],
+                extractComments: false,
+                terserOptions: {
+                  format: { comments: false },
+                },
+              }),
+            ]),
       ],
       splitChunks: {
         cacheGroups: {

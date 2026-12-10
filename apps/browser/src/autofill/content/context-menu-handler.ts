@@ -6,8 +6,10 @@ import { buildContainerCandidates, buildSelectorCapture } from "./webmapper-pick
 const inputTags = ["input", "textarea", "select"];
 const labelTags = ["label", "span"];
 const attributeKeys = ["id", "name", "label-aria", "placeholder"];
-const invalidElement = chrome.i18n.getMessage("copyCustomFieldNameInvalidElement");
-const noUniqueIdentifier = chrome.i18n.getMessage("copyCustomFieldNameNotUnique");
+// Looked up when the menu item is used, not when the script loads: this script is injected into
+// every page, and the first i18n lookup in a page makes the browser load the whole message catalog.
+const invalidElement = () => chrome.i18n.getMessage("copyCustomFieldNameInvalidElement");
+const noUniqueIdentifier = () => chrome.i18n.getMessage("copyCustomFieldNameNotUnique");
 
 let clickedElement: HTMLElement | null = null;
 
@@ -18,7 +20,7 @@ let webmapperTarget: Element | null = null;
 // Find the best attribute to be used as the Name for an element in a custom field.
 function getClickedElementIdentifier() {
   if (clickedElement == null) {
-    return invalidElement;
+    return invalidElement();
   }
 
   const clickedTag = clickedElement.nodeName.toLowerCase();
@@ -41,7 +43,7 @@ function getClickedElementIdentifier() {
   }
 
   if (inputElement == null || !inputTags.includes(inputElement.nodeName.toLowerCase())) {
-    return invalidElement;
+    return invalidElement();
   }
 
   for (const attributeKey of attributeKeys) {
@@ -51,7 +53,7 @@ function getClickedElementIdentifier() {
       return attributeValue;
     }
   }
-  return noUniqueIdentifier;
+  return noUniqueIdentifier();
 }
 
 function isNullOrEmpty(s: string | null) {
