@@ -399,3 +399,57 @@
     animation: flat-pop-up 140ms ease-out;
   }
 }
+
+/* ---------- vault header: search, then one row of type tabs (the vault is one flat list) ---------- */
+.fv-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.fv-head-search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fv-types {
+  display: flex;
+  gap: 2px;
+  margin: 8px -2px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.fv-types::-webkit-scrollbar {
+  display: none;
+}
+:root:root .fv-type {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--flat-mute);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+:root:root .fv-type:hover,
+:root:root .fv-type.fv-on {
+  background: var(--flat-soft);
+  color: var(--flat-fg);
+}
+:root:root .fv-type:focus-visible {
+  outline: 2px solid var(--flat-acc);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .fv-type {
+    transition: none;
+  }
+}

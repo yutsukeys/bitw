@@ -28,26 +28,6 @@
           </bit-chip-filter>
         }
       }
-      @if (allFilters.folders; as folders) {
-        @if (folders.length) {
-          <bit-chip-filter
-            fullWidth
-            placeholderIcon="bwi-folder"
-            formControlName="folder"
-            [placeholderText]="'folder' | vfo1I18n: 'myFolders'"
-            [options]="folders"
-          >
-          </bit-chip-filter>
-        }
-      }
-      <bit-chip-filter
-        formControlName="cipherType"
-        fullWidth
-        placeholderIcon="bwi-list"
-        [placeholderText]="'type' | i18n"
-        [options]="cipherTypes$ | async"
-      >
-      </bit-chip-filter>
     </form>
   }
 </div>

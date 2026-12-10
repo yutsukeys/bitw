@@ -10,10 +10,8 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { mockAccountServiceWith } from "@bitwarden/common/spec";
 import { UserId } from "@bitwarden/common/types/guid";
-import { FolderService } from "@bitwarden/common/vault/abstractions/folder/folder.service.abstraction";
 import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
-import { FolderView } from "@bitwarden/common/vault/models/view/folder.view";
 import { RestrictedItemTypesService } from "@bitwarden/common/vault/services/restricted-item-types.service";
 import {
   DialogService,
@@ -94,10 +92,6 @@ describe("VaultManageComponent", () => {
     bulk.moveToTrash.mockResolvedValue(true);
     location.path.mockReturnValue("/manage");
 
-    const folder = new FolderView();
-    folder.id = "f1";
-    folder.name = "Work";
-
     await TestBed.configureTestingModule({
       imports: [VaultManageComponent],
       providers: [
@@ -106,10 +100,6 @@ describe("VaultManageComponent", () => {
         {
           provide: VaultPopupItemsService,
           useValue: { activeCiphers$: active$, deletedCiphers$: deleted$ },
-        },
-        {
-          provide: FolderService,
-          useValue: { folderViews$: () => of([folder, new FolderView()]) },
         },
         { provide: AccountService, useValue: mockAccountServiceWith("u1" as UserId) },
         { provide: RestrictedItemTypesService, useValue: { restricted$: of([]) } },
@@ -180,7 +170,10 @@ describe("VaultManageComponent", () => {
 
     expect(el().querySelectorAll("tr.vm-sel")).toHaveLength(3);
     expect(el().querySelector(".vm-selcount")?.textContent).toContain("filtersSelected:3");
-    expect(el().querySelector("#vault-manage_button_move")).not.toBeNull();
+    expect(el().querySelector("#vault-manage_button_delete")).not.toBeNull();
+    // one flat list: no move-to-folder or favorite actions
+    expect(el().querySelector("#vault-manage_button_move")).toBeNull();
+    expect(el().querySelector("#vault-manage_button_favorite")).toBeNull();
   });
 
   it("header checkbox selects all, Escape clears", () => {
@@ -364,26 +357,35 @@ describe("VaultManageComponent", () => {
     expect(bulk.emptyTrash).toHaveBeenCalledWith([expect.objectContaining({ id: "x" })]);
   });
 
-  it("scopes the menu counts to the other filters and marks the current move folder", async () => {
+  it("scopes the type tab counts to the search", async () => {
     const input = el().querySelector<HTMLInputElement>("#vault-manage_input_search")!;
     input.value = "charlie";
     input.dispatchEvent(new Event("input"));
     await settle();
 
-    const component = fixture.componentInstance as unknown as {
-      folderCounts: () => Map<string | null, number>;
-      typeOptions: () => { type: CipherType; count: number }[];
-      moveCurrent: () => string | null | undefined;
-    };
-    expect(component.folderCounts().get("f1")).toBe(1);
-    expect(component.folderCounts().get(null)).toBeUndefined();
-    expect(component.typeOptions()).toEqual([
-      expect.objectContaining({ type: CipherType.SecureNote, count: 1 }),
-    ]);
+    const tabs = Array.from(el().querySelectorAll<HTMLElement>(".vm-tab"), (t) =>
+      t.textContent?.replace(/\s+/g, " ").trim(),
+    );
+    expect(tabs).toEqual(["all 1", "typeNote 1"]);
+  });
 
-    click(checkbox(0));
-    fixture.detectChanges();
-    expect(component.moveCurrent()).toBe("f1");
+  it("filters by type from the tabs and shows no folder column", async () => {
+    // every item in this fixture is a note: one tab besides "All"
+    expect(el().querySelectorAll(".vm-tab")).toHaveLength(2);
+    click(el().querySelector("#vault-manage_button_type-" + CipherType.SecureNote)!);
+    await settle();
+    expect(
+      el()
+        .querySelector("#vault-manage_button_type-" + CipherType.SecureNote)
+        ?.getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(el().querySelectorAll("tbody tr.vm-row")).toHaveLength(3);
+    expect(el().querySelector("#vault-manage_button_sort-folder")).toBeNull();
+    expect(el().querySelector("#vault-manage_button_sort-site")).not.toBeNull();
+
+    click(el().querySelector("#vault-manage_button_type-all")!);
+    await settle();
+    expect(el().querySelectorAll("tbody tr.vm-row")).toHaveLength(3);
   });
 
   it("shows a dash for an item with no details, and sorts by details", () => {

@@ -7,12 +7,6 @@
 
   <bit-item-group>
     <bit-item>
-      <a bit-item-content routerLink="/folders">
-        {{ "folders" | vfo1I18n: "myFolders" }}
-        <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
-      </a>
-    </bit-item>
-    <bit-item>
       <button type="button" bit-item-content (click)="import()" [title]="'popOutNewWindow' | i18n">
         <div class="tw-flex tw-items-center tw-justify-center tw-gap-2">
           <p>{{ "importNoun" | i18n }}</p>

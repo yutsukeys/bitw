@@ -43,10 +43,6 @@ function note(id: string, name: string, opts: Partial<CipherView> = {}) {
 }
 
 describe("vault manage rows", () => {
-  const folders = new Map([
-    ["f-work", "Work"],
-    ["f-home", "Home"],
-  ]);
   const collator = new Intl.Collator("en", { sensitivity: "base" });
   const label = (row: ManageRow) => row.typeLabelKey;
 
@@ -57,24 +53,23 @@ describe("vault manage rows", () => {
     login("4", "Delta", { folderId: "f-home", revisionDate: new Date("2026-04-01") }, "dan"),
   ];
 
-  const rows = buildRows(ciphers, folders);
+  const rows = buildRows(ciphers);
 
-  it("builds display rows", () => {
-    expect(rows.map((r) => [r.id, r.folderName, r.typeLabelKey, r.favorite])).toEqual([
-      ["1", "Work", "typeLogin", false],
-      ["2", null, "typeLogin", true],
-      // an unknown folder id counts as no folder
-      ["3", null, "typeNote", false],
-      ["4", "Home", "typeLogin", false],
+  it("builds display rows, ignoring folders and favorites (one flat list)", () => {
+    expect(rows.map((r) => [r.id, r.site, r.typeLabelKey])).toEqual([
+      ["1", "beta.example", "typeLogin"],
+      ["2", "alpha.example", "typeLogin"],
+      ["3", "", "typeNote"],
+      ["4", "delta.example", "typeLogin"],
     ]);
-    expect(rows[2].folderId).toBeNull();
+    expect(Object.keys(rows[0])).not.toContain("folderId");
+    expect(Object.keys(rows[0])).not.toContain("favorite");
     expect(rows[0].modified?.toISOString()).toBe("2026-03-01T00:00:00.000Z");
     expect(rows.every((r) => r.selectable)).toBe(true);
   });
 
   it("filters by name, username and URI, all terms required", () => {
-    const ids = (query: string) =>
-      filterRows(rows, { query, folderId: undefined, type: undefined }).map((r) => r.id);
+    const ids = (query: string) => filterRows(rows, { query, type: undefined }).map((r) => r.id);
     expect(ids("ALPHA")).toEqual(["2"]);
     expect(ids("dan")).toEqual(["4"]);
     expect(ids("beta.example")).toEqual(["1"]);
@@ -83,13 +78,11 @@ describe("vault manage rows", () => {
     expect(ids("  ")).toEqual(["1", "2", "3", "4"]);
   });
 
-  it("filters by folder (null = no folder) and type", () => {
-    const ids = (folderId: string | null | undefined, type?: CipherType) =>
-      filterRows(rows, { query: "", folderId, type }).map((r) => r.id);
-    expect(ids("f-work")).toEqual(["1"]);
-    expect(ids(null)).toEqual(["2", "3"]);
-    expect(ids(undefined, CipherType.SecureNote)).toEqual(["3"]);
-    expect(ids(null, CipherType.Login)).toEqual(["2"]);
+  it("filters by type, whatever folder an item is in", () => {
+    const ids = (type?: CipherType) => filterRows(rows, { query: "", type }).map((r) => r.id);
+    expect(ids(undefined)).toEqual(["1", "2", "3", "4"]);
+    expect(ids(CipherType.SecureNote)).toEqual(["3"]);
+    expect(ids(CipherType.Login)).toEqual(["1", "2", "4"]);
   });
 
   it("sorts by name, case-insensitively, both ways", () => {
@@ -104,13 +97,22 @@ describe("vault manage rows", () => {
     expect(desc.map((r) => r.id)).toEqual(["2", "4", "1", "3"]);
   });
 
-  it("sorts by folder with empty folders last in both directions", () => {
-    const asc = sortRows(rows, ManageSortKey.Folder, ManageSortDir.Asc, collator, label);
-    expect(asc.map((r) => r.folderName)).toEqual(["Home", "Work", null, null]);
-    const desc = sortRows(rows, ManageSortKey.Folder, ManageSortDir.Desc, collator, label);
-    expect(desc.map((r) => r.folderName)).toEqual(["Work", "Home", null, null]);
-    // ties fall back to the name
-    expect(asc.slice(2).map((r) => r.name)).toEqual(["Alpha", "gamma note"]);
+  it("sorts by website with items without one last in both directions", () => {
+    const asc = sortRows(rows, ManageSortKey.Site, ManageSortDir.Asc, collator, label);
+    expect(asc.map((r) => r.site)).toEqual(["alpha.example", "beta.example", "delta.example", ""]);
+    const desc = sortRows(rows, ManageSortKey.Site, ManageSortDir.Desc, collator, label);
+    expect(desc.map((r) => r.site)).toEqual(["delta.example", "beta.example", "alpha.example", ""]);
+  });
+
+  it("shows a login's host without www. and with its port", () => {
+    const www = login("w", "w");
+    (www as CipherView).login.uris[0].uri = "https://www.github.com/login";
+    const withPort = login("p", "p");
+    (withPort as CipherView).login.uris[0].uri = "http://drop.lvh.me:8811/";
+    expect(buildRows([www, withPort]).map((r) => r.site)).toEqual([
+      "github.com",
+      "drop.lvh.me:8811",
+    ]);
   });
 
   it("sorts by details with empty details last in both directions", () => {
@@ -121,28 +123,25 @@ describe("vault manage rows", () => {
   });
 
   it("dates trashed items by their deletion", () => {
-    const trashed = buildRows(
-      [
-        note("t1", "old edit", {
-          revisionDate: new Date("2026-06-01"),
-          deletedDate: new Date("2026-01-01"),
-        }),
-        note("t2", "new edit", {
-          revisionDate: new Date("2026-01-01"),
-          deletedDate: new Date("2026-06-01"),
-        }),
-      ],
-      folders,
-    );
+    const trashed = buildRows([
+      note("t1", "old edit", {
+        revisionDate: new Date("2026-06-01"),
+        deletedDate: new Date("2026-01-01"),
+      }),
+      note("t2", "new edit", {
+        revisionDate: new Date("2026-01-01"),
+        deletedDate: new Date("2026-06-01"),
+      }),
+    ]);
     expect(trashed[0].deleted).toEqual(new Date("2026-01-01"));
     const desc = sortRows(trashed, ManageSortKey.Modified, ManageSortDir.Desc, collator, label);
     expect(desc.map((r) => r.id)).toEqual(["t2", "t1"]);
   });
 
   it("counts rows per key", () => {
-    const perFolder = countBy(rows, (r) => r.folderId);
-    expect(perFolder.get("f-work")).toBe(1);
-    expect(perFolder.get(null)).toBe(2);
+    const perType = countBy(rows, (r) => r.type);
+    expect(perType.get(CipherType.Login)).toBe(3);
+    expect(perType.get(CipherType.SecureNote)).toBe(1);
   });
 
   it("sorts by type label", () => {

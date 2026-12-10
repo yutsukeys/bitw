@@ -21,7 +21,6 @@ import {
   ToastOptions,
   ToastService,
 } from "@bitwarden/components";
-import { Vfo1I18nPipe } from "@bitwarden/vault";
 
 import { FORCE_TARGETING_RULES_UPDATE_COMMAND } from "../../../autofill/services/targeting-rules-data.service";
 import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
@@ -44,7 +43,6 @@ import { VaultManageNavigationService } from "../services/vault-manage-navigatio
     ItemModule,
     BerryComponent,
     SpinnerComponent,
-    Vfo1I18nPipe,
   ],
 })
 export class VaultSettingsComponent implements OnInit, OnDestroy {

@@ -1134,7 +1134,7 @@ describe("VaultComponent", () => {
     expect(favoritesElement).toBeFalsy();
   });
 
-  it("does render app-autofill-vault-list-items and favorites item container when hasSearchText$ is false", () => {
+  it("renders the suggestions and the flat list, with no favorites section, when hasSearchText$ is false", () => {
     // Ensure vaultState is null (not Empty, NoResults, or DeactivatedOrg)
     itemsSvc.emptyVault$.next(false);
     itemsSvc.noFilteredResults$.next(false);
@@ -1156,8 +1156,9 @@ describe("VaultComponent", () => {
     const autofillElement = fixture.debugElement.query(By.css("app-autofill-vault-list-items"));
     expect(autofillElement).toBeTruthy();
 
-    const favoritesElement = fixture.debugElement.query(By.css("#favorites"));
-    expect(favoritesElement).toBeTruthy();
+    expect(fixture.debugElement.query(By.css("#allItems"))).toBeTruthy();
+    // one flat list: favorites are listed with everything else
+    expect(fixture.debugElement.query(By.css("#favorites"))).toBeFalsy();
   });
 
   describe("other sites of the current domain", () => {
@@ -1208,7 +1209,7 @@ describe("VaultComponent", () => {
       expect(stub.subtitleHosts()).toBe(hosts);
     });
 
-    it("places the section between the suggestions and favorites", () => {
+    it("places the section between the suggestions and the full list", () => {
       itemsSvc.otherSiteCiphers$.next([{ id: "drop" }]);
 
       const fixture = renderVault();
@@ -1221,7 +1222,7 @@ describe("VaultComponent", () => {
       expect(order.slice(0, 3)).toEqual([
         "app-autofill-vault-list-items",
         "otherSites",
-        "favorites",
+        "allItems",
       ]);
     });
 

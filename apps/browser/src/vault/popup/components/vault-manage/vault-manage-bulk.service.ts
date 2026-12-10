@@ -33,7 +33,7 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
 const idOf = (cipher: PopupCipherViewLike) => String(cipher.id);
 
 /**
- * Bulk actions for the vault manager: move to folder, favorite, trash, restore and permanent
+ * Bulk actions for the vault manager: trash, restore and permanent
  * delete. Each action confirms when destructive, asks for the master password once when any
  * selected item requires it, skips items the user may not change, and reports with a toast.
  * Every action resolves `true` when it ran (so the caller can clear the selection).
@@ -51,62 +51,6 @@ export class VaultManageBulkService {
 
   /** Progress of a running action, `null` when idle. */
   readonly progress = signal<BulkProgress | null>(null);
-
-  async moveToFolder(ciphers: PopupCipherViewLike[], folderId: string | null): Promise<boolean> {
-    const target = folderId ?? "";
-    const toMove = ciphers.filter((c) => (c.folderId ?? "") !== target);
-    if (toMove.length === 0) {
-      return true;
-    }
-    if (!(await this.repromptOnce(toMove))) {
-      return false;
-    }
-    return this.run(toMove.length, async (userId, step) => {
-      for (const ids of chunk(toMove.map(idOf), BULK_CHUNK_SIZE)) {
-        await this.cipherService.moveManyWithServer(ids, target, userId);
-        step(ids.length);
-      }
-      const one = toMove.length === 1;
-      this.success(
-        folderId
-          ? one
-            ? "itemMovedToFolder"
-            : "itemsAddedToFolder"
-          : one
-            ? "itemRemovedFromFolder"
-            : "itemsNowHaveNoFolder",
-      );
-    });
-  }
-
-  /** Favorites have no bulk endpoint, so items are updated one by one. */
-  async setFavorite(ciphers: PopupCipherViewLike[], favorite: boolean): Promise<boolean> {
-    const toChange = ciphers.filter((c) => !!c.favorite !== favorite);
-    if (toChange.length === 0) {
-      return true;
-    }
-    return this.run(toChange.length, async (userId, step) => {
-      for (const cipher of toChange) {
-        const view = await this.cipherService.decrypt(
-          await this.cipherService.get(idOf(cipher), userId),
-          userId,
-        );
-        view.favorite = favorite;
-        await this.cipherService.updateWithServer(view, userId);
-        step(1);
-      }
-      const one = toChange.length === 1;
-      this.success(
-        favorite
-          ? one
-            ? "itemAddedToFavorites"
-            : "itemsAddedToFavorites"
-          : one
-            ? "itemRemovedFromFavorites"
-            : "itemsRemovedFromFavorites",
-      );
-    });
-  }
 
   async moveToTrash(ciphers: PopupCipherViewLike[]): Promise<boolean> {
     const { allowed, skipped } = await this.allowed(ciphers, (c) =>

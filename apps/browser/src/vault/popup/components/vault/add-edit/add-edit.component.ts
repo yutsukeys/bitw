@@ -451,6 +451,12 @@ export class AddEditComponent implements OnInit, OnDestroy {
           if (config.mode === "edit" && !config.originalCipher.edit) {
             config.mode = "partial-edit";
           }
+          // The vault is one flat list: no folder field and no favorite star. An item's existing
+          // folder and favorite flag stay as they are on the server, since the hidden form
+          // controls keep their values and are saved unchanged.
+          config.hideIndividualVaultFields = true;
+          // Logins open on the website field; a new login is named after the website's short host.
+          config.websiteFirst = true;
           config.initialValues = await this.setInitialValuesFromParams(params);
 
           const activeUserId = await firstValueFrom(this.userId$);

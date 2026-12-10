@@ -118,6 +118,12 @@ export class CipherViewComponent {
   readonly folder = input<FolderView | undefined>(undefined);
 
   /**
+   * Leaves the folder out of the item details, including the "No folder" line, for clients that
+   * show the vault as one flat list.
+   */
+  readonly hideFolder = input(false);
+
+  /**
    * Should be set to true when the component is used within the Admin Console
    */
   readonly isAdminConsole = input<boolean>(false);

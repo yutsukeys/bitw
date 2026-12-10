@@ -21,6 +21,7 @@ import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.servi
 import { FolderService } from "@bitwarden/common/vault/abstractions/folder/folder.service.abstraction";
 import { SearchService } from "@bitwarden/common/vault/abstractions/search.service";
 import { VaultSettingsService } from "@bitwarden/common/vault/abstractions/vault-settings/vault-settings.service";
+import { CipherType } from "@bitwarden/common/vault/enums";
 import { PasswordRepromptService } from "@bitwarden/vault";
 
 import { AutofillService } from "../../../../../autofill/services/abstractions/autofill.service";
@@ -45,6 +46,9 @@ describe("VaultHeaderComponent", () => {
   };
 
   const numberOfAppliedFilters$ = new BehaviorSubject<number>(0);
+  /** An account in an organization gets the filter button; others only get the type tabs. */
+  const organizations$ = new BehaviorSubject<any[]>([{ value: { id: "org" }, label: "Org" }]);
+  const filterForm = new FormBuilder().group(emptyForm);
   const state$ = new Subject<boolean | null>();
 
   // Mock state provider update
@@ -55,6 +59,8 @@ describe("VaultHeaderComponent", () => {
 
   beforeEach(async () => {
     update.mockClear();
+    organizations$.next([{ value: { id: "org" }, label: "Org" }]);
+    filterForm.reset(emptyForm);
 
     await TestBed.configureTestingModule({
       imports: [VaultHeaderComponent, CommonModule],
@@ -96,7 +102,13 @@ describe("VaultHeaderComponent", () => {
           useValue: {
             numberOfAppliedFilters$,
             filters$: new BehaviorSubject(emptyForm),
-            filterForm: new FormBuilder().group(emptyForm),
+            filterForm,
+            organizations$,
+            collections$: new BehaviorSubject([]),
+            cipherTypes$: new BehaviorSubject([
+              { value: CipherType.Login, label: "typeLogin" },
+              { value: CipherType.Card, label: "typeCard" },
+            ]),
             filterVisibilityState$: state$,
             updateFilterVisibility: update,
           },
@@ -170,5 +182,29 @@ describe("VaultHeaderComponent", () => {
 
     // Update the state to null
     state$.next(null);
+  });
+
+  it("shows a type tab per item type and sets the type filter from it", () => {
+    const tabs = () =>
+      fixture.debugElement.queryAll(By.css(".fv-type")).map((d) => d.nativeElement as HTMLElement);
+    expect(tabs().map((t) => t.textContent.trim())).toEqual(["all", "typeLogin", "typeCard"]);
+    expect(tabs()[0].getAttribute("aria-pressed")).toBe("true");
+
+    tabs()[2].click();
+    fixture.detectChanges();
+    expect(filterForm.value.cipherType).toBe(CipherType.Card);
+    expect(tabs()[2].getAttribute("aria-pressed")).toBe("true");
+
+    tabs()[0].click();
+    fixture.detectChanges();
+    expect(filterForm.value.cipherType).toBeNull();
+  });
+
+  it("has no filter button for an account without organizations", () => {
+    organizations$.next([]);
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css("#vault-header_button_filters"))).toBeNull();
+    expect(fixture.debugElement.query(By.css("app-vault-list-filters"))).toBeNull();
   });
 });

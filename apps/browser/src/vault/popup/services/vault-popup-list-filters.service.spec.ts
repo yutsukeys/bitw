@@ -700,7 +700,8 @@ describe("VaultPopupListFiltersService", () => {
           organizationId: MY_VAULT_ID,
           name: "Test collection",
         },
-        folder: { id: "test-folder-id", name: "Test Folder" },
+        // a folder saved by an older version is not restored: folders are not shown
+        folder: null,
         cipherType: CipherType.Login,
       });
       discardPeriodicTasks();

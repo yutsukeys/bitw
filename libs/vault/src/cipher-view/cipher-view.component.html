@@ -17,7 +17,8 @@
     [cipher]="cipher()"
     [organization]="resolvedOrganization()"
     [collections]="resolvedCollections()"
-    [folder]="resolvedFolder()"
+    [folder]="hideFolder() ? undefined : resolvedFolder()"
+    [showEmptyDetails]="!hideFolder()"
     [hideOwner]="isAdminConsole()"
     [isAdminConsole]="isAdminConsole()"
   >

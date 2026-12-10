@@ -206,12 +206,6 @@
                 isAutofillList
               ></app-vault-list-items-container>
             }
-            <app-vault-list-items-container
-              [title]="'favorites' | i18n"
-              [ciphers]="(favoriteCiphers$ | async) || []"
-              id="favorites"
-              collapsibleKey="favorites"
-            ></app-vault-list-items-container>
             <!--Change the title header when a filter is applied-->
             <app-vault-list-items-container
               [title]="((numberOfAppliedFilters$ | async) === 0 ? 'allItems' : 'items') | i18n"

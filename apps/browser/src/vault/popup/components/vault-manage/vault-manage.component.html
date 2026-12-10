@@ -82,41 +82,6 @@
           } @else {
             <button
               type="button"
-              id="vault-manage_button_move"
-              class="vm-btn"
-              [disabled]="busy()"
-              [bitMenuTriggerFor]="moveMenu"
-            >
-              <i class="bwi bwi-folder" aria-hidden="true"></i>
-              {{ "moveToFolder" | i18n }}
-              <i class="bwi bwi-angle-down vm-caret" aria-hidden="true"></i>
-            </button>
-            @if (!allSelectedFavorite()) {
-              <button
-                type="button"
-                id="vault-manage_button_favorite"
-                class="vm-btn"
-                [disabled]="busy()"
-                (click)="setFavorite(true)"
-              >
-                <i class="bwi bwi-star" aria-hidden="true"></i>
-                {{ "favorite" | i18n }}
-              </button>
-            }
-            @if (anySelectedFavorite()) {
-              <button
-                type="button"
-                id="vault-manage_button_unfavorite"
-                class="vm-btn"
-                [disabled]="busy()"
-                (click)="setFavorite(false)"
-              >
-                <i class="bwi bwi-star-f" aria-hidden="true"></i>
-                {{ "unfavorite" | i18n }}
-              </button>
-            }
-            <button
-              type="button"
               id="vault-manage_button_delete"
               class="vm-btn vm-btn-danger"
               [disabled]="busy()"
@@ -152,27 +117,33 @@
               </button>
             }
           </label>
-          <button
-            type="button"
-            id="vault-manage_button_folder-filter"
-            class="vm-btn"
-            [class.vm-on]="folderFilter() !== undefined"
-            [bitMenuTriggerFor]="folderMenu"
-          >
-            <i class="bwi bwi-folder" aria-hidden="true"></i>
-            <span class="vm-filter-label">{{ folderLabel() }}</span>
-            <i class="bwi bwi-angle-down vm-caret" aria-hidden="true"></i>
-          </button>
-          <button
-            type="button"
-            id="vault-manage_button_type-filter"
-            class="vm-btn"
-            [class.vm-on]="typeFilter() !== undefined"
-            [bitMenuTriggerFor]="typeMenu"
-          >
-            <span class="vm-filter-label">{{ typeLabel() }}</span>
-            <i class="bwi bwi-angle-down vm-caret" aria-hidden="true"></i>
-          </button>
+          <!-- One flat list: the type tabs are the only filter (folders are not shown). -->
+          <div class="vm-tabs" role="group" [attr.aria-label]="'type' | i18n">
+            <button
+              type="button"
+              id="vault-manage_button_type-all"
+              class="vm-tab"
+              [class.vm-on]="typeFilter() === undefined"
+              [attr.aria-pressed]="typeFilter() === undefined"
+              (click)="setTypeFilter(undefined)"
+            >
+              {{ "all" | i18n }}
+              <span class="vm-n">{{ scopedCount() }}</span>
+            </button>
+            @for (option of typeOptions(); track option.type) {
+              <button
+                type="button"
+                class="vm-tab"
+                [id]="'vault-manage_button_type-' + option.type"
+                [class.vm-on]="typeFilter() === option.type"
+                [attr.aria-pressed]="typeFilter() === option.type"
+                (click)="setTypeFilter(option.type)"
+              >
+                {{ option.labelKey | i18n }}
+                <span class="vm-n">{{ option.count }}</span>
+              </button>
+            }
+          </div>
         }
         @if (selection.count() === 0) {
           <div class="vm-seg" role="group">
@@ -215,7 +186,7 @@
         <col class="vm-c-check" />
         <col class="vm-c-name" />
         <col />
-        <col class="vm-c-folder" />
+        <col class="vm-c-site" />
         <col class="vm-c-type" />
         <col class="vm-c-mod" />
       </colgroup>
@@ -259,14 +230,14 @@
               {{ detailsLabelKey() | i18n }}<i class="bwi vm-arrow" aria-hidden="true"></i>
             </button>
           </th>
-          <th class="vm-hide-s" [attr.aria-sort]="ariaSort(SortKey.Folder)">
+          <th class="vm-hide-s" [attr.aria-sort]="ariaSort(SortKey.Site)">
             <button
               type="button"
-              id="vault-manage_button_sort-folder"
+              id="vault-manage_button_sort-site"
               class="vm-sort"
-              (click)="sortBy(SortKey.Folder)"
+              (click)="sortBy(SortKey.Site)"
             >
-              {{ "folder" | i18n }}<i class="bwi vm-arrow" aria-hidden="true"></i>
+              {{ "website" | i18n }}<i class="bwi vm-arrow" aria-hidden="true"></i>
             </button>
           </th>
           <th class="vm-hide-s" [attr.aria-sort]="ariaSort(SortKey.Type)">
@@ -364,13 +335,6 @@
                   >
                     {{ row.name }}
                   </button>
-                  @if (row.favorite) {
-                    <i
-                      class="bwi bwi-star-f vm-fav"
-                      [title]="'favorite' | i18n"
-                      [attr.aria-label]="'favorite' | i18n"
-                    ></i>
-                  }
                   @if (row.cipher.organization; as org) {
                     <i class="bwi bwi-business vm-org" [title]="org.name" aria-hidden="true"></i>
                   }
@@ -383,9 +347,9 @@
                   <span class="vm-none">—</span>
                 }
               </td>
-              <td class="vm-hide-s">
-                @if (row.folderName) {
-                  <span class="vm-tag" [title]="row.folderName">{{ row.folderName }}</span>
+              <td class="vm-hide-s vm-site" [title]="row.site">
+                @if (row.site) {
+                  {{ row.site }}
                 } @else {
                   <span class="vm-none">—</span>
                 }
@@ -430,87 +394,4 @@
       {{ item.labelKey | i18n }}
     </button>
   }
-</bit-menu>
-
-<bit-menu #folderMenu>
-  <button type="button" bitMenuItem (click)="setFolderFilter(undefined)">
-    <i class="bwi" slot="start" aria-hidden="true"></i>
-    {{ "allFolders" | i18n }}
-    @if (folderFilter() === undefined) {
-      <i class="bwi bwi-check" slot="end" aria-hidden="true"></i>
-    }
-  </button>
-  <bit-menu-divider></bit-menu-divider>
-  @for (folder of folders(); track folder.id) {
-    <button type="button" bitMenuItem (click)="setFolderFilter(folder.id)">
-      <i class="bwi bwi-folder" slot="start" aria-hidden="true"></i>
-      {{ folder.name }}
-      <span slot="end" class="vm-menu-end">
-        <span class="vm-menu-n">{{ folderCounts().get(folder.id) ?? 0 }}</span>
-        <i
-          class="bwi bwi-check"
-          [class.vm-menu-off]="folderFilter() !== folder.id"
-          aria-hidden="true"
-        ></i>
-      </span>
-    </button>
-  }
-  @if (folders().length) {
-    <bit-menu-divider></bit-menu-divider>
-  }
-  <button type="button" bitMenuItem (click)="setFolderFilter(null)">
-    <i class="bwi bwi-minus-circle" slot="start" aria-hidden="true"></i>
-    {{ "noneFolder" | i18n }}
-    <span slot="end" class="vm-menu-end">
-      <span class="vm-menu-n">{{ folderCounts().get(null) ?? 0 }}</span>
-      <i class="bwi bwi-check" [class.vm-menu-off]="folderFilter() !== null" aria-hidden="true"></i>
-    </span>
-  </button>
-</bit-menu>
-
-<bit-menu #typeMenu>
-  <button type="button" bitMenuItem (click)="setTypeFilter(undefined)">
-    <i class="bwi" slot="start" aria-hidden="true"></i>
-    {{ "allTypes" | i18n }}
-    @if (typeFilter() === undefined) {
-      <i class="bwi bwi-check" slot="end" aria-hidden="true"></i>
-    }
-  </button>
-  <bit-menu-divider></bit-menu-divider>
-  @for (option of typeOptions(); track option.type) {
-    <button type="button" bitMenuItem (click)="setTypeFilter(option.type)">
-      <i class="bwi {{ option.icon }}" slot="start" aria-hidden="true"></i>
-      {{ option.labelKey | i18n }}
-      <span slot="end" class="vm-menu-end">
-        <span class="vm-menu-n">{{ option.count }}</span>
-        <i
-          class="bwi bwi-check"
-          [class.vm-menu-off]="typeFilter() !== option.type"
-          aria-hidden="true"
-        ></i>
-      </span>
-    </button>
-  }
-</bit-menu>
-
-<bit-menu #moveMenu>
-  @for (folder of folders(); track folder.id) {
-    <button type="button" bitMenuItem (click)="moveTo(folder.id)">
-      <i class="bwi bwi-folder" slot="start" aria-hidden="true"></i>
-      {{ folder.name }}
-      @if (moveCurrent() === folder.id) {
-        <i class="bwi bwi-check" slot="end" aria-hidden="true"></i>
-      }
-    </button>
-  }
-  @if (folders().length) {
-    <bit-menu-divider></bit-menu-divider>
-  }
-  <button type="button" bitMenuItem (click)="moveTo(null)">
-    <i class="bwi bwi-minus-circle" slot="start" aria-hidden="true"></i>
-    {{ "noneFolder" | i18n }}
-    @if (moveCurrent() === null) {
-      <i class="bwi bwi-check" slot="end" aria-hidden="true"></i>
-    }
-  </button>
 </bit-menu>

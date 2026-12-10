@@ -169,11 +169,6 @@
 .vm-btn.vm-on > .bwi {
   color: var(--flat-acc);
 }
-.vm-filter-label {
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 /* inside the selection bar the actions are ghost buttons on the accent tint */
 .vm-bar-selecting .vm-btn {
@@ -336,18 +331,51 @@
   color: var(--flat-mute);
 }
 
-/* menus opened from the toolbar: count + check on the right */
-.vm-menu-end {
+/* type tabs: the only filter of the flat list, one tap each, with counts */
+.vm-tabs {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.vm-tabs::-webkit-scrollbar {
+  display: none;
+}
+.vm-tab {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--flat-mute);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
 }
-.vm-menu-n {
-  font-variant-numeric: tabular-nums;
+.vm-tab:hover {
+  background: var(--flat-soft);
+  color: var(--flat-fg);
 }
-/* the check keeps its space when off, so the counts line up */
-.vm-menu-off {
-  visibility: hidden;
+.vm-tab.vm-on {
+  background: var(--flat-soft);
+  color: var(--flat-fg);
+}
+.vm-tab.vm-on .vm-n {
+  color: var(--flat-mute);
+}
+.vm-tab:focus-visible {
+  outline: 2px solid var(--flat-acc);
+  outline-offset: -2px;
 }
 
 /* ---------- table ---------- */
@@ -364,8 +392,8 @@
 .vm-c-name {
   width: 34%;
 }
-.vm-c-folder {
-  width: 15%;
+.vm-c-site {
+  width: 18%;
 }
 .vm-c-type {
   width: 104px;
@@ -514,17 +542,13 @@ th[aria-sort="descending"] .vm-arrow::before {
   text-overflow: ellipsis;
   cursor: pointer;
 }
-.vm-fav {
-  flex: none;
-  font-size: 11px;
-  color: var(--flat-warn);
-}
 .vm-org {
   flex: none;
   font-size: 12px;
   color: var(--flat-faint);
 }
 .vm-sub,
+.vm-site,
 .vm-type {
   color: var(--flat-mute);
   font-size: 13px;
@@ -532,25 +556,6 @@ th[aria-sort="descending"] .vm-arrow::before {
 .vm-mod {
   color: var(--flat-mute);
   font-size: 12.5px;
-}
-.vm-tag {
-  display: inline-block;
-  max-width: 100%;
-  padding: 0 7px;
-  border-radius: 4px;
-  background: var(--flat-soft);
-  color: var(--flat-mute);
-  font-size: 11.5px;
-  line-height: 20px;
-  vertical-align: middle;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.vm-row:hover .vm-tag {
-  background: var(--flat-line);
-}
-.vm-row.vm-sel .vm-tag {
-  background: color-mix(in srgb, var(--flat-acc) 10%, var(--flat-bg));
 }
 .vm-none {
   color: var(--flat-faint);
@@ -681,7 +686,7 @@ th[aria-sort="descending"] .vm-arrow::before {
   text-decoration: underline;
 }
 
-/* narrow tabs: drop the folder and type columns, tighten gutters */
+/* narrow tabs: drop the website and type columns, tighten gutters */
 @media (max-width: 760px) {
   .vm {
     padding: 14px 16px 48px;
@@ -695,12 +700,9 @@ th[aria-sort="descending"] .vm-arrow::before {
   .vm .vm-hide-s > * {
     display: none;
   }
-  .vm .vm-c-folder,
+  .vm .vm-c-site,
   .vm .vm-c-type {
     width: 0;
-  }
-  .vm-filter-label {
-    max-width: 96px;
   }
 }
 
@@ -719,9 +721,6 @@ th[aria-sort="descending"] .vm-arrow::before {
   }
   .vm-bar-in.vm-bar-selecting {
     padding: 3px 6px;
-  }
-  .vm-filter-label {
-    max-width: 88px;
   }
 }
 

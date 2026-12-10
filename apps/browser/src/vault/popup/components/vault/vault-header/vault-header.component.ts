@@ -2,10 +2,12 @@
 // @ts-strict-ignore
 import { CommonModule } from "@angular/common";
 import { Component, inject, NgZone, ViewChild } from "@angular/core";
-import { combineLatest, map, take } from "rxjs";
+import { toSignal } from "@angular/core/rxjs-interop";
+import { combineLatest, map, startWith, take } from "rxjs";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
+import { CipherType } from "@bitwarden/common/vault/enums";
 import {
   DisclosureComponent,
   DisclosureTriggerForDirective,
@@ -67,10 +69,34 @@ export class VaultHeaderComponent {
     }),
   );
 
+  /** The item types, for the type tabs under the search box. */
+  protected cipherTypes$ = this.vaultPopupListFiltersService.cipherTypes$;
+
+  /** The selected type tab; `null` for "All". */
+  protected readonly selectedType = toSignal(
+    this.vaultPopupListFiltersService.filterForm.controls.cipherType.valueChanges.pipe(
+      startWith(this.vaultPopupListFiltersService.filterForm.controls.cipherType.value),
+    ),
+    { initialValue: null },
+  );
+
+  /**
+   * Organization and collection filters only exist for accounts in an organization. Folders are
+   * not offered: the vault is shown as one flat list.
+   */
+  protected hasVaultFilters$ = combineLatest([
+    this.vaultPopupListFiltersService.organizations$,
+    this.vaultPopupListFiltersService.collections$,
+  ]).pipe(map(([organizations, collections]) => organizations.length + collections.length > 0));
+
   constructor(
     private vaultPopupListFiltersService: VaultPopupListFiltersService,
     private i18nService: I18nService,
   ) {}
+
+  protected selectType(type: CipherType | null): void {
+    this.vaultPopupListFiltersService.filterForm.controls.cipherType.setValue(type);
+  }
 
   async toggleFilters(isShown: boolean) {
     await this.vaultPopupListFiltersService.updateFilterVisibility(isShown);

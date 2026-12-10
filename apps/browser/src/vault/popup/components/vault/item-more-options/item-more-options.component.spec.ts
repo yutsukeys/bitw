@@ -463,41 +463,6 @@ describe("ItemMoreOptionsComponent", () => {
     });
   });
 
-  describe("toggleFavorite", () => {
-    beforeEach(() => {
-      cipherService.get.mockResolvedValue({ id: "cipher-1" });
-    });
-
-    it("saves the stored copy of a revealed row and reads the reveal again", async () => {
-      const revealed = { ...baseCipher, partial: false } as CipherView;
-      revealed$.next(new Map([["cipher-1" as CipherId, revealed]]));
-      component.cipher = revealed;
-      cipherService.decrypt.mockResolvedValue({ ...baseCipher, partial: true });
-
-      await component.toggleFavorite();
-
-      expect(cipherService.get).toHaveBeenCalledWith("cipher-1", "UserId");
-      expect(cipherService.updateWithServer).toHaveBeenCalledWith(
-        expect.objectContaining({ partial: true, favorite: true }),
-        "UserId",
-      );
-      expect(revealed.favorite).toBe(false);
-      expect(revealedCipherService.refresh).toHaveBeenCalledWith("UserId", "cipher-1");
-    });
-
-    it("does not read a reveal again for a row without one", async () => {
-      cipherService.decrypt.mockResolvedValue({ ...baseCipher });
-
-      await component.toggleFavorite();
-
-      expect(cipherService.updateWithServer).toHaveBeenCalledWith(
-        expect.objectContaining({ favorite: true }),
-        "UserId",
-      );
-      expect(revealedCipherService.refresh).not.toHaveBeenCalled();
-    });
-  });
-
   describe("canAssignCollections$", () => {
     it("emits true when user has organizations and editable collections", (done) => {
       jest.spyOn(component["organizationService"], "hasOrganizations").mockReturnValue(of(true));
@@ -568,10 +533,10 @@ describe("ItemMoreOptionsComponent", () => {
       overlayContainer.ngOnDestroy();
     });
 
-    it("offers Favorite and Archive, but not Autofill, Edit, Clone or Delete, without a reveal", () => {
+    it("offers Archive, but not Autofill, Edit, Clone or Delete, without a reveal", () => {
       component.cipher = restrictedCipher;
 
-      expect(menuItems()).toEqual(["favorite", "archiveVerb"]);
+      expect(menuItems()).toEqual(["archiveVerb"]);
     });
 
     it("offers Edit and Delete, but not Clone, on a revealed row", () => {
@@ -632,7 +597,7 @@ describe("ItemMoreOptionsComponent", () => {
       overlayContainer?.ngOnDestroy();
     });
 
-    it("shows contributed actions after View and before Favorite, in order", async () => {
+    it("shows contributed actions right after View, in order", async () => {
       await provideActions([action("first"), action("second")]);
       fixture.componentRef.setInput("showViewOption", true);
 
@@ -640,7 +605,9 @@ describe("ItemMoreOptionsComponent", () => {
         item.textContent?.trim(),
       );
 
-      expect(labels.slice(0, 4)).toEqual(["view", "first", "second", "favorite"]);
+      expect(labels.slice(0, 3)).toEqual(["view", "first", "second"]);
+      // no Favorite entry: the vault is one flat list
+      expect(labels).not.toContain("favorite");
     });
 
     it("hides an action whose show returns false for the row", async () => {

@@ -16,14 +16,11 @@ import {
 } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router } from "@angular/router";
-import { map, switchMap } from "rxjs";
+import { map } from "rxjs";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
-import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
-import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { CipherId } from "@bitwarden/common/types/guid";
-import { FolderService } from "@bitwarden/common/vault/abstractions/folder/folder.service.abstraction";
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { RestrictedItemTypesService } from "@bitwarden/common/vault/services/restricted-item-types.service";
 import { CIPHER_MENU_ITEMS } from "@bitwarden/common/vault/types/cipher-menu-items";
@@ -60,9 +57,6 @@ import {
 import { VaultManageSelection } from "./vault-manage-selection";
 import { VaultManageStateService } from "./vault-manage-state.service";
 
-/** Query param value for "items in no folder". */
-const NO_FOLDER_PARAM = "none";
-
 /** Height of one table row in pixels; keep in step with `.vm-table td` in flat-manage.css. */
 const MANAGE_ROW_HEIGHT = 38;
 
@@ -71,7 +65,7 @@ const NON_TEXT_INPUTS = ["checkbox", "radio", "button", "submit", "reset"];
 
 /**
  * Full-page vault manager, opened in its own extension tab: a searchable, filterable table of all
- * items (or the trash) with multi-select and bulk move, favorite, delete and restore.
+ * items (or the trash) as one flat list, with multi-select and bulk delete and restore.
  *
  * Search, filters, trash mode and sort live in the URL; selection and scroll position are kept by
  * {@link VaultManageStateService}, so returning from an item page restores the same view.
@@ -97,8 +91,6 @@ const NON_TEXT_INPUTS = ["checkbox", "radio", "button", "submit", "reset"];
 })
 export class VaultManageComponent {
   private readonly itemsService = inject(VaultPopupItemsService);
-  private readonly folderService = inject(FolderService);
-  private readonly accountService = inject(AccountService);
   private readonly restrictedItemTypesService = inject(RestrictedItemTypesService);
   private readonly i18nService = inject(I18nService);
   private readonly dialogService = inject(DialogService);
@@ -127,10 +119,6 @@ export class VaultManageComponent {
 
   private readonly params = this.route.snapshot.queryParamMap;
   protected readonly query = signal(this.params.get("q") ?? "");
-  /** `undefined` = all folders, `null` = no folder, otherwise a folder id. */
-  protected readonly folderFilter = signal<string | null | undefined>(
-    this.params.get("folder") === NO_FOLDER_PARAM ? null : (this.params.get("folder") ?? undefined),
-  );
   protected readonly typeFilter = signal<CipherType | undefined>(
     toCipherType(this.params.get("type")),
   );
@@ -145,16 +133,6 @@ export class VaultManageComponent {
   private readonly active = toSignal(this.itemsService.activeCiphers$);
   private readonly deleted = toSignal(this.itemsService.deletedCiphers$);
 
-  protected readonly folders = toSignal(
-    this.accountService.activeAccount$.pipe(
-      getUserId,
-      switchMap((userId) => this.folderService.folderViews$(userId)),
-      // The service appends a synthetic "No folder" entry (id ""); the menus list it separately.
-      map((folders) => folders.filter((f) => !!f.id)),
-    ),
-    { initialValue: [] },
-  );
-
   protected readonly newItemTypes = toSignal(
     this.restrictedItemTypesService.restricted$.pipe(
       map((restricted) =>
@@ -168,14 +146,8 @@ export class VaultManageComponent {
     this.trash() ? this.deleted() === undefined : this.active() === undefined,
   );
 
-  private readonly folderNames = computed(
-    () => new Map(this.folders().map((f) => [String(f.id), f.name])),
-  );
-
-  private readonly activeRows = computed(() => buildRows(this.active() ?? [], this.folderNames()));
-  private readonly deletedRows = computed(() =>
-    buildRows(this.deleted() ?? [], this.folderNames()),
-  );
+  private readonly activeRows = computed(() => buildRows(this.active() ?? []));
+  private readonly deletedRows = computed(() => buildRows(this.deleted() ?? []));
   private readonly sourceRows = computed(() =>
     this.trash() ? this.deletedRows() : this.activeRows(),
   );
@@ -184,17 +156,13 @@ export class VaultManageComponent {
   protected readonly trashCount = computed(() => this.deletedRows().length);
 
   protected readonly filtering = computed(
-    () =>
-      this.query().trim() !== "" ||
-      this.folderFilter() !== undefined ||
-      this.typeFilter() !== undefined,
+    () => this.query().trim() !== "" || this.typeFilter() !== undefined,
   );
 
   protected readonly rows = computed(() =>
     sortRows(
       filterRows(this.sourceRows(), {
         query: this.query(),
-        folderId: this.folderFilter(),
         type: this.typeFilter(),
       }),
       this.sortKey(),
@@ -217,13 +185,6 @@ export class VaultManageComponent {
     return this.rows().filter((r) => ids.has(r.id));
   });
 
-  protected readonly allSelectedFavorite = computed(() =>
-    this.selectedRows().every((r) => r.favorite),
-  );
-  protected readonly anySelectedFavorite = computed(() =>
-    this.selectedRows().some((r) => r.favorite),
-  );
-
   /**
    * Set synchronously when a bulk action starts, before its permission check, password prompt and
    * confirmation, so a double click or a held Delete key cannot start it twice.
@@ -231,55 +192,19 @@ export class VaultManageComponent {
   private readonly pending = signal(false);
   protected readonly busy = computed(() => this.pending() || this.bulk.progress() != null);
 
-  /** Per-type counts for the type menu, within the current search and folder. */
+  /** Per-type counts for the type tabs, within the current search. */
   protected readonly typeOptions = computed(() => {
-    const scoped = filterRows(this.sourceRows(), {
-      query: this.query(),
-      folderId: this.folderFilter(),
-      type: undefined,
-    });
+    const scoped = filterRows(this.sourceRows(), { query: this.query(), type: undefined });
     const counts = countBy(scoped, (row) => row.type);
     return MANAGE_TYPES.filter((t) => counts.has(t.type) || t.type === this.typeFilter()).map(
       (t) => ({ ...t, count: counts.get(t.type) ?? 0 }),
     );
   });
 
-  /** Per-folder counts for the folder menu (`null` = no folder), within the search and type. */
-  protected readonly folderCounts = computed(() =>
-    countBy(
-      filterRows(this.sourceRows(), {
-        query: this.query(),
-        folderId: undefined,
-        type: this.typeFilter(),
-      }),
-      (row) => row.folderId,
-    ),
+  /** Matches within the current search, for the "All" type tab. */
+  protected readonly scopedCount = computed(
+    () => filterRows(this.sourceRows(), { query: this.query(), type: undefined }).length,
   );
-
-  /**
-   * The folder every selected item is in (`null` = all in no folder), for the Move menu's check
-   * mark; `undefined` when the selection spans folders.
-   */
-  protected readonly moveCurrent = computed(() => {
-    const folderIds = new Set(this.selectedRows().map((r) => r.folderId));
-    return folderIds.size === 1 ? [...folderIds][0] : undefined;
-  });
-
-  protected readonly folderLabel = computed(() => {
-    const id = this.folderFilter();
-    if (id === undefined) {
-      return this.i18nService.t("allFolders");
-    }
-    return id === null
-      ? this.i18nService.t("noneFolder")
-      : (this.folderNames().get(id) ?? this.i18nService.t("allFolders"));
-  });
-
-  protected readonly typeLabel = computed(() => {
-    const type = this.typeFilter();
-    const info = MANAGE_TYPES.find((t) => t.type === type);
-    return this.i18nService.t(info ? info.labelKey : "allTypes");
-  });
 
   /** The secondary column holds usernames for logins and other details for other types. */
   protected readonly detailsLabelKey = computed(() =>
@@ -293,10 +218,8 @@ export class VaultManageComponent {
 
   /** The manager URL for the current search, filters, trash mode and sort. */
   private readonly viewUrl = computed(() => {
-    const folder = this.folderFilter();
     const queryParams = {
       q: this.query() || null,
-      folder: folder === null ? NO_FOLDER_PARAM : (folder ?? null),
       type: this.typeFilter() ?? null,
       trash: this.trash() ? "1" : null,
       sort: this.sortKey() === ManageSortKey.Name ? null : this.sortKey(),
@@ -416,10 +339,6 @@ export class VaultManageComponent {
     this.query.set(value);
   }
 
-  protected setFolderFilter(id: string | null | undefined): void {
-    this.folderFilter.set(id);
-  }
-
   protected setTypeFilter(type: CipherType | undefined): void {
     this.typeFilter.set(type);
   }
@@ -433,7 +352,6 @@ export class VaultManageComponent {
 
   protected clearFilters(): void {
     this.query.set("");
-    this.folderFilter.set(undefined);
     this.typeFilter.set(undefined);
   }
 
@@ -501,22 +419,12 @@ export class VaultManageComponent {
   }
 
   protected async newItem(type: CipherType): Promise<void> {
-    const folder = this.folderFilter();
     await this.router.navigate(["/add-cipher"], {
       queryParams: {
         type: type.toString(),
         routeAfterDeletion: ROUTES_AFTER_EDIT_DELETION.manage,
-        ...(folder ? { folderId: folder } : {}),
       },
     });
-  }
-
-  protected async moveTo(folderId: string | null): Promise<void> {
-    await this.runBulk(() => this.bulk.moveToFolder(this.selectedCiphers(), folderId));
-  }
-
-  protected async setFavorite(favorite: boolean): Promise<void> {
-    await this.runBulk(() => this.bulk.setFavorite(this.selectedCiphers(), favorite));
   }
 
   protected async deleteSelected(): Promise<void> {

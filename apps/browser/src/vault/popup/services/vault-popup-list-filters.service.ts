@@ -143,13 +143,9 @@ export class VaultPopupListFiltersService {
   }
 
   private deserializeFilters(state: CachedFilterState): void {
-    combineLatest([
-      this.organizations$,
-      this.collections$,
-      this.activeUserId$.pipe(switchMap((userId) => this.folderService.folderViews$(userId))),
-    ])
+    combineLatest([this.organizations$, this.collections$])
       .pipe(take(1))
-      .subscribe(([orgOptions, collectionOptions, folderViews]) => {
+      .subscribe(([orgOptions, collectionOptions]) => {
         const patchValue: PopupListFilter = {
           organization: null,
           collection: null,
@@ -173,10 +169,8 @@ export class VaultPopupListFiltersService {
           patchValue.collection = collection || null;
         }
 
-        if (state.folderId) {
-          const folder = folderViews.find((f) => f.id === state.folderId);
-          patchValue.folder = folder || null;
-        }
+        // Folders are not shown: the vault is one flat list, so a folder saved by an older
+        // version is not restored (it would narrow the list with no visible way to clear it).
 
         if (state.cipherType) {
           patchValue.cipherType = state.cipherType;

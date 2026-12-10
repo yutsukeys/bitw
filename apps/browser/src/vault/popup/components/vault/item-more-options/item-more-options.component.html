@@ -31,9 +31,6 @@
           </button>
         }
       }
-      <button type="button" bitMenuItem (click)="toggleFavorite()">
-        {{ favoriteText | i18n }}
-      </button>
       @if (canEdit) {
         <button type="button" bitMenuItem (click)="edit()">
           {{ "edit" | i18n }}

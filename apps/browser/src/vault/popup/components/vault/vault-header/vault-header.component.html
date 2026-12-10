@@ -1,35 +1,71 @@
-<div class="tw-flex tw-gap-1 tw-items-center">
-  <div class="tw-flex-1">
+<div class="fv-head">
+  <div class="fv-head-search">
     <app-vault-search></app-vault-search>
   </div>
-  <div class="tw-relative">
+  @if (hasVaultFilters$ | async) {
+    <div class="tw-relative">
+      <button
+        type="button"
+        id="vault-header_button_filters"
+        bitIconButton="bwi-sliders"
+        [buttonType]="'primaryGhost'"
+        [bitDisclosureTriggerFor]="disclosureRef"
+        [label]="'filterVault' | i18n"
+        aria-describedby="filters-applied"
+      ></button>
+      @if (buttonSupportingText$ | async; as supportingText) {
+        <p class="tw-sr-only" id="filters-applied">
+          {{ supportingText }}
+        </p>
+      }
+      @if (showBadge$ | async) {
+        <div
+          class="tw-flex tw-items-center tw-justify-center tw-z-10 tw-absolute tw-rounded-full tw-size-[15px] tw-top-[1px] tw-right-[1px] tw-text-notification-600 tw-text-[8px] tw-border-notification-600 tw-border-[0.5px] tw-border-solid tw-bg-notification-100 tw-leading-normal"
+          data-testid="filter-badge"
+        >
+          {{ numberOfAppliedFilters$ | async }}
+        </div>
+      }
+    </div>
+  }
+</div>
+
+<!-- One flat list: the item type is the only everyday filter, one tap each. -->
+<div class="fv-types" role="group" [attr.aria-label]="'type' | i18n">
+  <button
+    type="button"
+    id="vault-header_button_type-all"
+    class="fv-type"
+    [class.fv-on]="selectedType() == null"
+    [attr.aria-pressed]="selectedType() == null"
+    (click)="selectType(null)"
+  >
+    {{ "all" | i18n }}
+  </button>
+  @for (option of cipherTypes$ | async; track option.value) {
     <button
       type="button"
-      bitIconButton="bwi-sliders"
-      [buttonType]="'primaryGhost'"
-      [bitDisclosureTriggerFor]="disclosureRef"
-      [label]="'filterVault' | i18n"
-      aria-describedby="filters-applied"
-    ></button>
-    @if (buttonSupportingText$ | async; as supportingText) {
-      <p class="tw-sr-only" id="filters-applied">
-        {{ supportingText }}
-      </p>
-    }
-    @if (showBadge$ | async) {
-      <div
-        class="tw-flex tw-items-center tw-justify-center tw-z-10 tw-absolute tw-rounded-full tw-size-[15px] tw-top-[1px] tw-right-[1px] tw-text-notification-600 tw-text-[8px] tw-border-notification-600 tw-border-[0.5px] tw-border-solid tw-bg-notification-100 tw-leading-normal"
-        data-testid="filter-badge"
-      >
-        {{ numberOfAppliedFilters$ | async }}
-      </div>
-    }
-  </div>
+      class="fv-type"
+      [id]="'vault-header_button_type-' + option.value"
+      [class.fv-on]="selectedType() === option.value"
+      [attr.aria-pressed]="selectedType() === option.value"
+      (click)="selectType(option.value)"
+    >
+      {{ option.label }}
+    </button>
+  }
 </div>
+
+<!--
+  Organization and collection filters, only for accounts that belong to an organization. The
+  disclosure stays in the page (the filter button above refers to it); only its content is optional.
+-->
 <bit-disclosure
   #disclosureRef
   [open]="initialDisclosureVisibility$ | async"
   (openChange)="toggleFilters($event)"
 >
-  <app-vault-list-filters></app-vault-list-filters>
+  @if (hasVaultFilters$ | async) {
+    <app-vault-list-filters></app-vault-list-filters>
+  }
 </bit-disclosure>

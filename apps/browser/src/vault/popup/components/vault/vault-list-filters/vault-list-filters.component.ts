@@ -27,22 +27,10 @@ export class VaultListFiltersComponent {
   protected filterForm = this.vaultPopupListFiltersService.filterForm;
   protected organizations$ = this.vaultPopupListFiltersService.organizations$;
   protected collections$ = this.vaultPopupListFiltersService.collections$;
-  protected folders$ = this.vaultPopupListFiltersService.folders$;
-  protected cipherTypes$ = this.vaultPopupListFiltersService.cipherTypes$;
-
-  // Combine all filters into a single observable to eliminate the filters from loading separately in the UI.
-  protected allFilters$ = combineLatest([
-    this.organizations$,
-    this.collections$,
-    this.folders$,
-  ]).pipe(
-    map(([organizations, collections, folders]) => {
-      return {
-        organizations,
-        collections,
-        folders,
-      };
-    }),
+  // The type has its own tabs (vault-header) and folders are not shown, so this holds the
+  // organization and collection filters only.
+  protected allFilters$ = combineLatest([this.organizations$, this.collections$]).pipe(
+    map(([organizations, collections]) => ({ organizations, collections })),
     shareReplay({ bufferSize: 1, refCount: false }),
   );
 

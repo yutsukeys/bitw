@@ -1,3 +1,4 @@
+import { Utils } from "@bitwarden/common/platform/misc/utils";
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import {
@@ -13,16 +14,14 @@ export interface ManageRow {
   cipher: PopupCipherViewLike;
   name: string;
   subtitle: string;
-  /** `null` when the item is in no folder. */
-  folderId: string | null;
-  folderName: string | null;
+  /** Host of a login's first website without "www.", e.g. "github.com"; empty when there is none. */
+  site: string;
   type: CipherType;
   typeLabelKey: string;
   typeIcon: string;
   modified: Date | null;
   /** When the item was sent to the trash; `null` for items not in the trash. */
   deleted: Date | null;
-  favorite: boolean;
   /** False for items that cannot be decrypted or are excluded from bulk writes. */
   selectable: boolean;
   /** Lower-cased name, subtitle, username and URIs, for the search box. */
@@ -32,7 +31,7 @@ export interface ManageRow {
 export const ManageSortKey = Object.freeze({
   Name: "name",
   Subtitle: "subtitle",
-  Folder: "folder",
+  Site: "site",
   Type: "type",
   Modified: "modified",
 } as const);
@@ -83,20 +82,22 @@ function loginTerms(cipher: PopupCipherViewLike): string[] {
   return [login.username ?? "", ...uris];
 }
 
+/** The host a login is saved for, for the Website column. */
+function siteOf(cipher: PopupCipherViewLike): string {
+  const uri = CipherViewLikeUtils.uri(cipher);
+  const host = uri ? Utils.getHost(uri) : null;
+  return host ? host.replace(/^www\./, "") : "";
+}
+
 /**
- * Builds table rows from ciphers.
- * @param folderNames folder id to display name; items whose folder is unknown show no folder.
+ * Builds table rows from ciphers. The vault is shown as one flat list: folders and favorites are
+ * kept on the server but not shown or used here.
  */
-export function buildRows(
-  ciphers: readonly PopupCipherViewLike[],
-  folderNames: ReadonlyMap<string, string>,
-): ManageRow[] {
+export function buildRows(ciphers: readonly PopupCipherViewLike[]): ManageRow[] {
   return ciphers.map((cipher) => {
     const id = String(cipher.id);
     const type = CipherViewLikeUtils.getType(cipher);
     const info = typeInfo(type);
-    const folderId = cipher.folderId ? String(cipher.folderId) : null;
-    const folderName = folderId != null ? (folderNames.get(folderId) ?? null) : null;
     const name = cipher.name ?? "";
     const subtitle = CipherViewLikeUtils.subtitle(cipher) ?? "";
     const failed = CipherViewLikeUtils.decryptionFailure(cipher);
@@ -106,14 +107,12 @@ export function buildRows(
       cipher,
       name,
       subtitle,
-      folderId: folderName != null ? folderId : null,
-      folderName,
+      site: siteOf(cipher),
       type,
       typeLabelKey: info.labelKey,
       typeIcon: info.icon,
       modified: parseDate(cipher.revisionDate),
       deleted: parseDate(cipher.deletedDate),
-      favorite: !!cipher.favorite,
       selectable:
         !failed && RestrictedCipherPolicy.allows(cipher, RestrictedCipherAction.BulkSelect),
       haystack: [name, subtitle, ...loginTerms(cipher)].join("\n").toLowerCase(),
@@ -123,8 +122,6 @@ export function buildRows(
 
 export interface ManageFilter {
   query: string;
-  /** `undefined` = all folders, `null` = items in no folder, otherwise a folder id. */
-  folderId: string | null | undefined;
   type: CipherType | undefined;
 }
 
@@ -132,7 +129,6 @@ export function filterRows(rows: readonly ManageRow[], filter: ManageFilter): Ma
   const terms = filter.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter(
     (row) =>
-      (filter.folderId === undefined || row.folderId === filter.folderId) &&
       (filter.type === undefined || row.type === filter.type) &&
       terms.every((term) => row.haystack.includes(term)),
   );
@@ -145,7 +141,7 @@ export function rowDate(row: ManageRow): Date | null {
   return row.deleted ?? row.modified;
 }
 
-/** Counts rows per key, e.g. per folder or per type. */
+/** Counts rows per key, e.g. per type. */
 export function countBy<K>(rows: readonly ManageRow[], key: (row: ManageRow) => K): Map<K, number> {
   const counts = new Map<K, number>();
   for (const row of rows) {
@@ -157,7 +153,7 @@ export function countBy<K>(rows: readonly ManageRow[], key: (row: ManageRow) => 
 
 /**
  * Sorts rows by a column. Ties (and empty values) fall back to the name so the order is stable;
- * empty folders and empty details sort last in both directions.
+ * empty details sort last in both directions.
  */
 export function sortRows(
   rows: readonly ManageRow[],
@@ -172,17 +168,17 @@ export function sortRows(
 
   const compare = (a: ManageRow, b: ManageRow): number => {
     switch (key) {
-      case ManageSortKey.Folder: {
-        if (a.folderName == null || b.folderName == null) {
-          return a.folderName === b.folderName ? 0 : a.folderName == null ? 1 : -1;
-        }
-        return sign * collator.compare(a.folderName, b.folderName);
-      }
       case ManageSortKey.Subtitle: {
         if (!a.subtitle || !b.subtitle) {
           return !a.subtitle === !b.subtitle ? 0 : !a.subtitle ? 1 : -1;
         }
         return sign * collator.compare(a.subtitle, b.subtitle);
+      }
+      case ManageSortKey.Site: {
+        if (!a.site || !b.site) {
+          return !a.site === !b.site ? 0 : !a.site ? 1 : -1;
+        }
+        return sign * collator.compare(a.site, b.site);
       }
       case ManageSortKey.Type:
         return sign * collator.compare(typeLabel(a), typeLabel(b));

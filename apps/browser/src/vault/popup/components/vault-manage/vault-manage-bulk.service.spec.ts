@@ -9,7 +9,6 @@ import { mockAccountServiceWith } from "@bitwarden/common/spec";
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherRepromptType } from "@bitwarden/common/vault/enums";
-import { Cipher } from "@bitwarden/common/vault/models/domain/cipher";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { CipherAuthorizationService } from "@bitwarden/common/vault/services/cipher-authorization.service";
 import { DialogService, ToastService } from "@bitwarden/components";
@@ -61,24 +60,6 @@ describe("VaultManageBulkService", () => {
       ],
     });
     service = TestBed.inject(VaultManageBulkService);
-  });
-
-  it("moves only items not already in the folder", async () => {
-    const result = await service.moveToFolder(
-      [cipher("a", { folderId: "f1" }), cipher("b"), cipher("c", { folderId: "f2" })],
-      "f1",
-    );
-
-    expect(result).toBe(true);
-    expect(cipherService.moveManyWithServer).toHaveBeenCalledWith(["b", "c"], "f1", userId);
-    expect(toastService.showToast).toHaveBeenCalledWith(
-      expect.objectContaining({ variant: "success", message: "itemsAddedToFolder" }),
-    );
-  });
-
-  it("moves to no folder with an empty folder id", async () => {
-    await service.moveToFolder([cipher("a", { folderId: "f1" })], null);
-    expect(cipherService.moveManyWithServer).toHaveBeenCalledWith(["a"], "", userId);
   });
 
   it("chunks bulk requests", async () => {
@@ -147,19 +128,14 @@ describe("VaultManageBulkService", () => {
   });
 
   it("uses singular toasts for one item", async () => {
-    cipherService.get.mockImplementation(async (id) => ({ id }) as unknown as Cipher);
-    cipherService.decrypt.mockImplementation(async (c) => cipher(c.id) as CipherView);
-
-    await service.setFavorite([cipher("a")], true);
-    await service.setFavorite([cipher("a", { favorite: true })], false);
-    await service.moveToFolder([cipher("a")], "f1");
-    await service.moveToFolder([cipher("a", { folderId: "f1" })], null);
+    await service.moveToTrash([cipher("a")]);
+    await service.restore([cipher("a")]);
+    await service.moveToTrash([cipher("a"), cipher("b")]);
 
     expect(toastService.showToast.mock.calls.map(([t]) => t.message)).toEqual([
-      "itemAddedToFavorites",
-      "itemRemovedFromFavorites",
-      "itemMovedToFolder",
-      "itemRemovedFromFolder",
+      "deletedItem",
+      "restoredItem",
+      "deletedItems",
     ]);
   });
 
@@ -202,21 +178,6 @@ describe("VaultManageBulkService", () => {
     expect(dialogService.openSimpleDialog).toHaveBeenCalledWith(
       expect.objectContaining({ type: "danger", title: { key: "permanentlyDeleteItem" } }),
     );
-  });
-
-  it("favorites items one by one, skipping those already favorite", async () => {
-    cipherService.get.mockImplementation(async (id) => ({ id }) as unknown as Cipher);
-    cipherService.decrypt.mockImplementation(async (c) => cipher(c.id) as CipherView);
-
-    await service.setFavorite([cipher("a"), cipher("b", { favorite: true }), cipher("c")], true);
-
-    expect(cipherService.updateWithServer).toHaveBeenCalledTimes(2);
-    const updated = cipherService.updateWithServer.mock.calls.map(([v]) => [v.id, v.favorite]);
-    expect(updated).toEqual([
-      ["a", true],
-      ["c", true],
-    ]);
-    expect(service.progress()).toBeNull();
   });
 
   it("reports an error, keeps going no further and resolves false", async () => {
