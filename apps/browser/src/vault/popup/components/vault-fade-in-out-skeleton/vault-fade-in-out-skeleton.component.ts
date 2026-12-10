@@ -8,9 +8,9 @@ import { ChangeDetectionStrategy, Component, HostBinding } from "@angular/core";
     trigger("fadeInOut", [
       transition(":enter", [
         style({ opacity: 0 }),
-        animate("100ms ease-in", style({ opacity: 1 })),
+        animate("150ms ease-out", style({ opacity: 1 })),
       ]),
-      transition(":leave", [animate("300ms ease-out", style({ opacity: 0 }))]),
+      transition(":leave", [animate("200ms ease-in", style({ opacity: 0 }))]),
     ]),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -248,7 +248,6 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
    */
   private initAutofillInlineMenuList(message: AutofillInlineMenuIframeExtensionMessage) {
     const { theme } = message;
-    let borderColor: string | undefined;
     let verifiedTheme = theme;
     if (verifiedTheme === ThemeTypes.System) {
       verifiedTheme = globalThis.matchMedia("(prefers-color-scheme: dark)").matches
@@ -257,10 +256,11 @@ export class AutofillInlineMenuIframeService implements AutofillInlineMenuIframe
     }
 
     if (verifiedTheme === ThemeTypes.Dark) {
-      borderColor = "#4c525f";
-    }
-    if (borderColor) {
-      this.updateElementStyles(this.iframe, { borderColor });
+      this.updateElementStyles(this.iframe, {
+        borderColor: "#2e2e32",
+        backgroundColor: "#18181a",
+        boxShadow: "0 4px 14px rgba(0, 0, 0, 0.2)",
+      });
     }
 
     message.theme = verifiedTheme;

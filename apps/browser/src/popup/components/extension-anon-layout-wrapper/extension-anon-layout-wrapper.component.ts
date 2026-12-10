@@ -1,7 +1,7 @@
 import { Component, DestroyRef, inject, OnInit, signal } from "@angular/core";
-import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop";
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Data, NavigationEnd, Router, RouterModule } from "@angular/router";
-import { filter, map, of, switchMap, tap } from "rxjs";
+import { filter, of, switchMap, tap } from "rxjs";
 
 import { BitwardenLogo, BitwardenLogoBeta, BitSvg } from "@bitwarden/assets/svg";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
@@ -20,8 +20,6 @@ import {
 } from "@bitwarden/components";
 import { I18nPipe } from "@bitwarden/ui-common";
 
-import { CurrentAccountComponent } from "../../../auth/popup/account-switching/current-account.component";
-import { AccountSwitcherService } from "../../../auth/popup/account-switching/services/account-switcher.service";
 import { flagEnabled } from "../../../platform/flags";
 import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
@@ -79,7 +77,6 @@ const INITIAL_STATE: ExtensionAnonLayoutWrapperState = {
   templateUrl: "extension-anon-layout-wrapper.component.html",
   imports: [
     AnonLayoutComponent,
-    CurrentAccountComponent,
     I18nPipe,
     SvgModule,
     PopOutComponent,
@@ -93,17 +90,9 @@ export class ExtensionAnonLayoutWrapperComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly i18nService = inject(I18nService);
   private readonly extensionAnonLayoutWrapperDataService = inject(AnonLayoutWrapperDataService);
-  private readonly accountSwitcherService = inject(AccountSwitcherService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly state = signal<ExtensionAnonLayoutWrapperState>(INITIAL_STATE);
-
-  protected readonly hasLoggedInAccount = toSignal(
-    this.accountSwitcherService.availableAccounts$.pipe(
-      map((accounts) => accounts.some((account) => account.id !== "addAccount")),
-    ),
-    { initialValue: false },
-  );
 
   protected readonly logo = flagEnabled("prereleaseBuild") ? BitwardenLogoBeta : BitwardenLogo;
 

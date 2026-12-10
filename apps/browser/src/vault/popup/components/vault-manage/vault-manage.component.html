@@ -1,0 +1,486 @@
+<popup-page disablePadding>
+  <div class="vm" #pageRoot>
+    <header class="vm-head">
+      <h1 class="vm-title">{{ (trash() ? "trash" : "manageItems") | i18n }}</h1>
+      <!-- The totals live in the Items | Trash switch; this only says how many a filter shows. -->
+      @if (!loading() && filtering()) {
+        <span class="vm-sum">
+          {{ "itemsShownOfTotal" | i18n: rows().length : (trash() ? trashCount() : activeCount()) }}
+        </span>
+      }
+      @if (trash()) {
+        @if (!loading() && trashCount() > 0) {
+          <button
+            type="button"
+            id="vault-manage_button_empty-trash"
+            class="vm-btn vm-btn-danger vm-btn-ghost vm-head-end"
+            [disabled]="busy()"
+            (click)="emptyTrash()"
+          >
+            <i class="bwi bwi-trash" aria-hidden="true"></i>
+            {{ "emptyTrash" | i18n }}
+          </button>
+        }
+      } @else {
+        <button
+          type="button"
+          id="vault-manage_button_new-item"
+          class="vm-btn vm-btn-primary vm-head-end"
+          [bitMenuTriggerFor]="newMenu"
+        >
+          <i class="bwi bwi-plus" aria-hidden="true"></i>
+          {{ "newItem" | i18n }}
+        </button>
+      }
+    </header>
+    @if (trash()) {
+      <p class="vm-note">{{ "trashWarning" | i18n }}</p>
+    }
+
+    <div class="vm-bar" #bar>
+      <div class="vm-bar-in" [class.vm-bar-selecting]="selection.count() > 0">
+        @if (selection.count() > 0) {
+          <button
+            type="button"
+            id="vault-manage_button_clear-selection"
+            class="vm-ib"
+            [title]="'clear' | i18n"
+            [attr.aria-label]="'clear' | i18n"
+            (click)="selection.clear()"
+          >
+            <i class="bwi bwi-close" aria-hidden="true"></i>
+          </button>
+          <span class="vm-selcount" aria-live="polite">
+            @if (bulk.progress(); as p) {
+              {{ "updatingItemsProgress" | i18n: p.done : p.total }}
+            } @else {
+              {{ "filtersSelected" | i18n: selection.count() }}
+            }
+          </span>
+          <span class="vm-sep" aria-hidden="true"></span>
+          @if (trash()) {
+            <button
+              type="button"
+              id="vault-manage_button_restore"
+              class="vm-btn"
+              [disabled]="busy()"
+              (click)="restoreSelected()"
+            >
+              <i class="bwi bwi-undo" aria-hidden="true"></i>
+              {{ "restore" | i18n }}
+            </button>
+            <button
+              type="button"
+              id="vault-manage_button_delete-permanently"
+              class="vm-btn vm-btn-danger"
+              [disabled]="busy()"
+              (click)="deleteSelected()"
+            >
+              <i class="bwi bwi-trash" aria-hidden="true"></i>
+              {{ "permanentlyDelete" | i18n }}
+            </button>
+          } @else {
+            <button
+              type="button"
+              id="vault-manage_button_move"
+              class="vm-btn"
+              [disabled]="busy()"
+              [bitMenuTriggerFor]="moveMenu"
+            >
+              <i class="bwi bwi-folder" aria-hidden="true"></i>
+              {{ "moveToFolder" | i18n }}
+              <i class="bwi bwi-angle-down vm-caret" aria-hidden="true"></i>
+            </button>
+            @if (!allSelectedFavorite()) {
+              <button
+                type="button"
+                id="vault-manage_button_favorite"
+                class="vm-btn"
+                [disabled]="busy()"
+                (click)="setFavorite(true)"
+              >
+                <i class="bwi bwi-star" aria-hidden="true"></i>
+                {{ "favorite" | i18n }}
+              </button>
+            }
+            @if (anySelectedFavorite()) {
+              <button
+                type="button"
+                id="vault-manage_button_unfavorite"
+                class="vm-btn"
+                [disabled]="busy()"
+                (click)="setFavorite(false)"
+              >
+                <i class="bwi bwi-star-f" aria-hidden="true"></i>
+                {{ "unfavorite" | i18n }}
+              </button>
+            }
+            <button
+              type="button"
+              id="vault-manage_button_delete"
+              class="vm-btn vm-btn-danger"
+              [disabled]="busy()"
+              (click)="deleteSelected()"
+            >
+              <i class="bwi bwi-trash" aria-hidden="true"></i>
+              {{ "delete" | i18n }}
+            </button>
+          }
+        } @else if (showFilters()) {
+          <label class="vm-search">
+            <i class="bwi bwi-search" aria-hidden="true"></i>
+            <input
+              #searchInput
+              id="vault-manage_input_search"
+              type="search"
+              autocomplete="off"
+              spellcheck="false"
+              [placeholder]="'search' | i18n"
+              [attr.aria-label]="'search' | i18n"
+              [value]="query()"
+              (input)="setQuery(searchInput.value)"
+            />
+            @if (query()) {
+              <button
+                type="button"
+                id="vault-manage_button_clear-search"
+                class="vm-search-clear"
+                [attr.aria-label]="'clear' | i18n"
+                (click)="setQuery(''); searchInput.focus()"
+              >
+                <i class="bwi bwi-close" aria-hidden="true"></i>
+              </button>
+            }
+          </label>
+          <button
+            type="button"
+            id="vault-manage_button_folder-filter"
+            class="vm-btn"
+            [class.vm-on]="folderFilter() !== undefined"
+            [bitMenuTriggerFor]="folderMenu"
+          >
+            <i class="bwi bwi-folder" aria-hidden="true"></i>
+            <span class="vm-filter-label">{{ folderLabel() }}</span>
+            <i class="bwi bwi-angle-down vm-caret" aria-hidden="true"></i>
+          </button>
+          <button
+            type="button"
+            id="vault-manage_button_type-filter"
+            class="vm-btn"
+            [class.vm-on]="typeFilter() !== undefined"
+            [bitMenuTriggerFor]="typeMenu"
+          >
+            <span class="vm-filter-label">{{ typeLabel() }}</span>
+            <i class="bwi bwi-angle-down vm-caret" aria-hidden="true"></i>
+          </button>
+        }
+        @if (selection.count() === 0) {
+          <div class="vm-seg" role="group">
+            <button
+              type="button"
+              id="vault-manage_button_show-items"
+              [class.vm-on]="!trash()"
+              [attr.aria-pressed]="!trash()"
+              (click)="setTrash(false)"
+            >
+              {{ "items" | i18n }}
+              @if (!loading() || trash()) {
+                <span class="vm-n">{{ activeCount() }}</span>
+              }
+            </button>
+            <button
+              type="button"
+              id="vault-manage_button_show-trash"
+              [class.vm-on]="trash()"
+              [attr.aria-pressed]="trash()"
+              (click)="setTrash(true)"
+            >
+              <i class="bwi bwi-trash" aria-hidden="true"></i>
+              {{ "trash" | i18n }}
+              @if (trashCount() > 0) {
+                <span class="vm-n">{{ trashCount() }}</span>
+              }
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+
+    <table class="vm-table" [attr.aria-busy]="loading()">
+      <colgroup>
+        <col class="vm-c-check" />
+        <col class="vm-c-name" />
+        <col />
+        <col class="vm-c-folder" />
+        <col class="vm-c-type" />
+        <col class="vm-c-mod" />
+      </colgroup>
+      <thead [class.vm-hidden]="!loading() && rows().length === 0">
+        <tr>
+          <th class="vm-check" (click)="toggleAll()">
+            <input
+              type="checkbox"
+              id="vault-manage_input_select-all"
+              class="vm-cb"
+              [checked]="headerState() === 'all'"
+              [indeterminate]="headerState() === 'some'"
+              [disabled]="loading() || rows().length === 0"
+              [attr.aria-label]="'selectAll' | i18n"
+              (click)="$event.stopPropagation()"
+              (change)="toggleAll()"
+            />
+          </th>
+          <th [attr.aria-sort]="ariaSort(SortKey.Name)">
+            <button
+              type="button"
+              id="vault-manage_button_sort-name"
+              class="vm-sort"
+              (click)="sortBy(SortKey.Name)"
+            >
+              {{ "name" | i18n }}<i class="bwi vm-arrow" aria-hidden="true"></i>
+            </button>
+          </th>
+          <th [attr.aria-sort]="ariaSort(SortKey.Subtitle)">
+            <button
+              type="button"
+              id="vault-manage_button_sort-details"
+              class="vm-sort"
+              (click)="sortBy(SortKey.Subtitle)"
+            >
+              {{ detailsLabelKey() | i18n }}<i class="bwi vm-arrow" aria-hidden="true"></i>
+            </button>
+          </th>
+          <th class="vm-hide-s" [attr.aria-sort]="ariaSort(SortKey.Folder)">
+            <button
+              type="button"
+              id="vault-manage_button_sort-folder"
+              class="vm-sort"
+              (click)="sortBy(SortKey.Folder)"
+            >
+              {{ "folder" | i18n }}<i class="bwi vm-arrow" aria-hidden="true"></i>
+            </button>
+          </th>
+          <th class="vm-hide-s" [attr.aria-sort]="ariaSort(SortKey.Type)">
+            <button
+              type="button"
+              id="vault-manage_button_sort-type"
+              class="vm-sort"
+              (click)="sortBy(SortKey.Type)"
+            >
+              {{ "type" | i18n }}<i class="bwi vm-arrow" aria-hidden="true"></i>
+            </button>
+          </th>
+          <th class="vm-num" [attr.aria-sort]="ariaSort(SortKey.Modified)">
+            <button
+              type="button"
+              id="vault-manage_button_sort-modified"
+              class="vm-sort"
+              (click)="sortBy(SortKey.Modified)"
+            >
+              {{ (trash() ? "dateDeleted" : "lastEdited") | i18n
+              }}<i class="bwi vm-arrow" aria-hidden="true"></i>
+            </button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        @if (loading()) {
+          @for (i of skeletonRows; track i) {
+            <!-- bit-skeleton takes the popup's skeleton styling (flat-loading.css): one shared sweep. -->
+            <tr class="vm-skel" aria-hidden="true">
+              <td class="vm-check"><bit-skeleton class="vm-sk vm-sk-box"></bit-skeleton></td>
+              <td>
+                <div class="vm-name">
+                  <bit-skeleton class="vm-sk vm-sk-icon"></bit-skeleton>
+                  <bit-skeleton class="vm-sk" [style.width.%]="44 + ((i * 17) % 40)"></bit-skeleton>
+                </div>
+              </td>
+              <td>
+                <bit-skeleton class="vm-sk" [style.width.%]="30 + ((i * 23) % 45)"></bit-skeleton>
+              </td>
+              <td class="vm-hide-s"><bit-skeleton class="vm-sk vm-sk-56"></bit-skeleton></td>
+              <td class="vm-hide-s"><bit-skeleton class="vm-sk vm-sk-40"></bit-skeleton></td>
+              <td class="vm-num"><bit-skeleton class="vm-sk vm-sk-44"></bit-skeleton></td>
+            </tr>
+          }
+        } @else {
+          @for (row of rows(); track row.id) {
+            <tr
+              class="vm-row"
+              [class.vm-sel]="selection.has(row.id)"
+              [attr.aria-selected]="selection.has(row.id)"
+              (click)="onRowClick(row, $event)"
+            >
+              <td class="vm-check" (click)="toggleRow(row, $event)">
+                <input
+                  type="checkbox"
+                  class="vm-cb"
+                  [id]="'vault-manage_input_select-' + row.id"
+                  [checked]="selection.has(row.id)"
+                  [disabled]="!row.selectable"
+                  [attr.aria-label]="'selectItemA11y' | i18n: row.name"
+                  (click)="toggleRow(row, $event)"
+                />
+              </td>
+              <td>
+                <div class="vm-name">
+                  <app-vault-icon [cipher]="row.cipher" [size]="20"></app-vault-icon>
+                  <button
+                    type="button"
+                    class="vm-open"
+                    [id]="'vault-manage_button_open-' + row.id"
+                    [title]="row.name"
+                    (click)="$event.stopPropagation(); onRowClick(row, $event)"
+                  >
+                    {{ row.name }}
+                  </button>
+                  @if (row.favorite) {
+                    <i
+                      class="bwi bwi-star-f vm-fav"
+                      [title]="'favorite' | i18n"
+                      [attr.aria-label]="'favorite' | i18n"
+                    ></i>
+                  }
+                  @if (row.cipher.organization; as org) {
+                    <i class="bwi bwi-business vm-org" [title]="org.name" aria-hidden="true"></i>
+                  }
+                </div>
+              </td>
+              <td class="vm-sub" [title]="row.subtitle">
+                @if (row.subtitle) {
+                  {{ row.subtitle }}
+                } @else {
+                  <span class="vm-none">—</span>
+                }
+              </td>
+              <td class="vm-hide-s">
+                @if (row.folderName) {
+                  <span class="vm-tag" [title]="row.folderName">{{ row.folderName }}</span>
+                } @else {
+                  <span class="vm-none">—</span>
+                }
+              </td>
+              <td class="vm-hide-s vm-type">{{ row.typeLabelKey | i18n }}</td>
+              <td class="vm-num vm-mod" [title]="dateTitle(row)">{{ dateLabel(row) }}</td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+
+    @if (!loading() && rows().length === 0) {
+      <div class="vm-empty">
+        @if (filtering()) {
+          <i class="bwi bwi-search" aria-hidden="true"></i>
+          <p>{{ "noItemsMatchSearch" | i18n }}</p>
+          <button
+            type="button"
+            id="vault-manage_button_clear-filters"
+            class="vm-link"
+            (click)="clearFilters()"
+          >
+            {{ "clearAll" | i18n }}
+          </button>
+        } @else if (trash()) {
+          <i class="bwi bwi-trash" aria-hidden="true"></i>
+          <p>{{ "noItemsInTrash" | i18n }}</p>
+        } @else {
+          <i class="bwi bwi-list" aria-hidden="true"></i>
+          <p>{{ "noItemsInList" | i18n }}</p>
+        }
+      </div>
+    }
+  </div>
+</popup-page>
+
+<bit-menu #newMenu>
+  @for (item of newItemTypes(); track item.type) {
+    <button type="button" bitMenuItem (click)="newItem(item.type)">
+      <i class="bwi {{ item.icon }}" slot="start" aria-hidden="true"></i>
+      {{ item.labelKey | i18n }}
+    </button>
+  }
+</bit-menu>
+
+<bit-menu #folderMenu>
+  <button type="button" bitMenuItem (click)="setFolderFilter(undefined)">
+    <i class="bwi" slot="start" aria-hidden="true"></i>
+    {{ "allFolders" | i18n }}
+    @if (folderFilter() === undefined) {
+      <i class="bwi bwi-check" slot="end" aria-hidden="true"></i>
+    }
+  </button>
+  <bit-menu-divider></bit-menu-divider>
+  @for (folder of folders(); track folder.id) {
+    <button type="button" bitMenuItem (click)="setFolderFilter(folder.id)">
+      <i class="bwi bwi-folder" slot="start" aria-hidden="true"></i>
+      {{ folder.name }}
+      <span slot="end" class="vm-menu-end">
+        <span class="vm-menu-n">{{ folderCounts().get(folder.id) ?? 0 }}</span>
+        <i
+          class="bwi bwi-check"
+          [class.vm-menu-off]="folderFilter() !== folder.id"
+          aria-hidden="true"
+        ></i>
+      </span>
+    </button>
+  }
+  @if (folders().length) {
+    <bit-menu-divider></bit-menu-divider>
+  }
+  <button type="button" bitMenuItem (click)="setFolderFilter(null)">
+    <i class="bwi bwi-minus-circle" slot="start" aria-hidden="true"></i>
+    {{ "noneFolder" | i18n }}
+    <span slot="end" class="vm-menu-end">
+      <span class="vm-menu-n">{{ folderCounts().get(null) ?? 0 }}</span>
+      <i class="bwi bwi-check" [class.vm-menu-off]="folderFilter() !== null" aria-hidden="true"></i>
+    </span>
+  </button>
+</bit-menu>
+
+<bit-menu #typeMenu>
+  <button type="button" bitMenuItem (click)="setTypeFilter(undefined)">
+    <i class="bwi" slot="start" aria-hidden="true"></i>
+    {{ "allTypes" | i18n }}
+    @if (typeFilter() === undefined) {
+      <i class="bwi bwi-check" slot="end" aria-hidden="true"></i>
+    }
+  </button>
+  <bit-menu-divider></bit-menu-divider>
+  @for (option of typeOptions(); track option.type) {
+    <button type="button" bitMenuItem (click)="setTypeFilter(option.type)">
+      <i class="bwi {{ option.icon }}" slot="start" aria-hidden="true"></i>
+      {{ option.labelKey | i18n }}
+      <span slot="end" class="vm-menu-end">
+        <span class="vm-menu-n">{{ option.count }}</span>
+        <i
+          class="bwi bwi-check"
+          [class.vm-menu-off]="typeFilter() !== option.type"
+          aria-hidden="true"
+        ></i>
+      </span>
+    </button>
+  }
+</bit-menu>
+
+<bit-menu #moveMenu>
+  @for (folder of folders(); track folder.id) {
+    <button type="button" bitMenuItem (click)="moveTo(folder.id)">
+      <i class="bwi bwi-folder" slot="start" aria-hidden="true"></i>
+      {{ folder.name }}
+      @if (moveCurrent() === folder.id) {
+        <i class="bwi bwi-check" slot="end" aria-hidden="true"></i>
+      }
+    </button>
+  }
+  @if (folders().length) {
+    <bit-menu-divider></bit-menu-divider>
+  }
+  <button type="button" bitMenuItem (click)="moveTo(null)">
+    <i class="bwi bwi-minus-circle" slot="start" aria-hidden="true"></i>
+    {{ "noneFolder" | i18n }}
+    @if (moveCurrent() === null) {
+      <i class="bwi bwi-check" slot="end" aria-hidden="true"></i>
+    }
+  </button>
+</bit-menu>

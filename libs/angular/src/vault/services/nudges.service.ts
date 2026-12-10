@@ -5,18 +5,8 @@ import { UserId } from "@bitwarden/common/types/guid";
 import { UnionOfValues } from "@bitwarden/common/vault/types/union-of-values";
 import { UserKeyDefinition, NUDGES_DISK } from "@bitwarden/state";
 
-import {
-  NewAccountNudgeService,
-  HasItemsNudgeService,
-  EmptyVaultNudgeService,
-  NewItemNudgeService,
-  AccountSecurityNudgeService,
-  VaultSettingsImportNudgeService,
-  NoOpNudgeService,
-  Vfo1OnboardingNudgeService,
-} from "./custom-nudges-services";
-import { DefaultSingleNudgeService, SingleNudgeService } from "./default-single-nudge.service";
-import { AUTOFILL_NUDGE_SERVICE, AUTO_CONFIRM_NUDGE_SERVICE } from "./nudge-injection-tokens";
+import { NoOpNudgeService } from "./custom-nudges-services/noop-nudge.service";
+import { SingleNudgeService } from "./default-single-nudge.service";
 
 export type NudgeStatus = {
   hasBadgeDismissed: boolean;
@@ -61,18 +51,8 @@ export const NUDGE_DISMISSED_DISK_KEY = new UserKeyDefinition<
   providedIn: "root",
 })
 export class NudgesService {
-  private newItemNudgeService = inject(NewItemNudgeService);
-  private newAcctNudgeService = inject(NewAccountNudgeService);
-  private vfo1OnboardingNudgeService = inject(Vfo1OnboardingNudgeService);
-
   // NoOp service that always returns dismissed
   private noOpNudgeService = inject(NoOpNudgeService);
-
-  // Client specific services (optional, via injection tokens)
-  // These services require platform-specific features and fallback to NoOpNudgeService if not provided
-
-  private autofillNudgeService = inject(AUTOFILL_NUDGE_SERVICE, { optional: true });
-  private autoConfirmNudgeService = inject(AUTO_CONFIRM_NUDGE_SERVICE, { optional: true });
 
   /**
    * Custom nudge services to use for specific nudge types
@@ -85,34 +65,33 @@ export class NudgesService {
    *  See the README.md in the custom-nudge-services folder for more details on adding custom nudges.
    * @private
    */
-  private customNudgeServices: Partial<Record<NudgeType, SingleNudgeService>> = {
-    [NudgeType.HasVaultItems]: inject(HasItemsNudgeService),
-    [NudgeType.EmptyVaultNudge]: inject(EmptyVaultNudgeService),
-    [NudgeType.VaultSettingsImportNudge]: inject(VaultSettingsImportNudgeService),
-    [NudgeType.AccountSecurity]: inject(AccountSecurityNudgeService),
-    [NudgeType.AutofillNudge]: this.autofillNudgeService ?? this.noOpNudgeService,
-    [NudgeType.DownloadBitwarden]: this.newAcctNudgeService,
-    [NudgeType.GeneratorNudgeStatus]: this.newAcctNudgeService,
-    [NudgeType.NewLoginItemStatus]: this.newItemNudgeService,
-    [NudgeType.NewCardItemStatus]: this.newItemNudgeService,
-    [NudgeType.NewIdentityItemStatus]: this.newItemNudgeService,
-    [NudgeType.NewNoteItemStatus]: this.newItemNudgeService,
-    [NudgeType.NewSshItemStatus]: this.newItemNudgeService,
-    [NudgeType.AutoConfirmNudge]: this.autoConfirmNudgeService ?? this.noOpNudgeService,
-    [NudgeType.Vfo1NewExperience]: this.vfo1OnboardingNudgeService,
-    [NudgeType.Vfo1Walkthrough]: this.vfo1OnboardingNudgeService,
-    [NudgeType.Vfo1FolderNestingCallout]: this.vfo1OnboardingNudgeService,
+  private customNudgeServices: Record<NudgeType, SingleNudgeService> = {
+    // Onboarding, product-tour, feature-promo and upgrade nudges are never shown in this build:
+    // the no-op service reports them dismissed, so their spotlights, Settings badges and the
+    // Settings tab berry never appear. The map is total, so a nudge type added upstream does not
+    // compile until it is mapped here.
+    [NudgeType.HasVaultItems]: this.noOpNudgeService,
+    [NudgeType.EmptyVaultNudge]: this.noOpNudgeService,
+    [NudgeType.VaultSettingsImportNudge]: this.noOpNudgeService,
+    [NudgeType.AccountSecurity]: this.noOpNudgeService,
+    [NudgeType.AutofillNudge]: this.noOpNudgeService,
+    [NudgeType.DownloadBitwarden]: this.noOpNudgeService,
+    [NudgeType.GeneratorNudgeStatus]: this.noOpNudgeService,
+    [NudgeType.NewLoginItemStatus]: this.noOpNudgeService,
+    [NudgeType.NewCardItemStatus]: this.noOpNudgeService,
+    [NudgeType.NewIdentityItemStatus]: this.noOpNudgeService,
+    [NudgeType.NewNoteItemStatus]: this.noOpNudgeService,
+    [NudgeType.NewSshItemStatus]: this.noOpNudgeService,
+    [NudgeType.Vfo1NewExperience]: this.noOpNudgeService,
+    [NudgeType.Vfo1Walkthrough]: this.noOpNudgeService,
+    [NudgeType.Vfo1FolderNestingCallout]: this.noOpNudgeService,
+    [NudgeType.PremiumUpgrade]: this.noOpNudgeService,
+    [NudgeType.PremiumUpgradeTotp]: this.noOpNudgeService,
+    [NudgeType.AutoConfirmNudge]: this.noOpNudgeService,
   };
 
-  /**
-   * Default nudge service to use when no custom service is available
-   * Simply stores the dismissed state in the user's state
-   * @private
-   */
-  private defaultNudgeService = inject(DefaultSingleNudgeService);
-
   private getNudgeService(nudge: NudgeType): SingleNudgeService {
-    return this.customNudgeServices[nudge] ?? this.defaultNudgeService;
+    return this.customNudgeServices[nudge];
   }
 
   /**
@@ -166,7 +145,6 @@ export class NudgesService {
     // Add more nudge types here if they have the settings badge feature
     const nudgeTypes = [
       NudgeType.EmptyVaultNudge,
-      NudgeType.DownloadBitwarden,
       NudgeType.AutofillNudge,
       NudgeType.AutoConfirmNudge,
     ];

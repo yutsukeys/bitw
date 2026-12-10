@@ -445,49 +445,23 @@ describe("LoginCredentialsViewComponent", () => {
     describe("premium badge", () => {
       const badge = () => fixture.nativeElement.querySelector("app-premium-badge");
 
-      it("shows as a plain label on a personal item where the host does not allow the callout", () => {
-        render({ allow: false });
+      it.each([
+        { allow: false, organizationId: undefined },
+        { allow: true, organizationId: undefined },
+        { allow: true, organizationId: "org-id" },
+      ])("is never shown next to the TOTP label (%o)", (options) => {
+        render(options);
 
-        expect(query("login-totp")).not.toBeNull();
-        expect(badge()).not.toBeNull();
+        expect(badge()).toBeNull();
         expect(query("org-totp-upgrade")).toBeNull();
       });
 
-      it("is not shown on a personal item where the callout replaces the code", () => {
-        render();
-
-        expect(query("login-totp")).toBeNull();
-        expect(badge()).toBeNull();
-      });
-
-      it("shows on an org-owned item, and clicking it opens today's prompt for that organization", () => {
-        render({ organizationId: "org-id" });
-
-        expect(badge()).not.toBeNull();
-        expect(query("org-totp-upgrade").className).toContain("focus-visible:tw-ring-border-focus");
-        query("org-totp-upgrade").click();
-
-        expect(premiumUpgradePromptService.promptForPremium).toHaveBeenCalledWith("org-id");
-        expect(premiumUpgradeNudgeService.hasPremiumOrShowUpgradeNudge).not.toHaveBeenCalled();
-      });
-
-      it("is not wrapped in the upgrade button when the flag is off", () => {
+      it("is never shown when the flag is off", () => {
         upgradePathsFlag$.next(false);
         render({ organizationId: "org-id" });
 
-        expect(badge()).not.toBeNull();
-        expect(query("org-totp-upgrade")).toBeNull();
+        expect(badge()).toBeNull();
       });
-
-      it.each([undefined, "org-id"])(
-        "shows when the flag is off (organizationId %s)",
-        (organizationId) => {
-          upgradePathsFlag$.next(false);
-          render({ organizationId });
-
-          expect(badge()).not.toBeNull();
-        },
-      );
     });
   });
 });

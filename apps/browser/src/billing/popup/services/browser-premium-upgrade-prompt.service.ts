@@ -1,19 +1,15 @@
-import { inject } from "@angular/core";
 import { EMPTY, Observable } from "rxjs";
 
-import { PremiumUpgradeDialogComponent } from "@bitwarden/angular/billing/components";
 import { PremiumUpgradePromptService } from "@bitwarden/common/vault/abstractions/premium-upgrade-prompt.service";
-import { DialogService } from "@bitwarden/components";
 
 /**
- * This class handles the premium upgrade process for the browser extension.
+ * The browser extension never shows an upgrade prompt: every caller that would open the
+ * premium upgrade dialog gets a no-op instead.
  */
 export class BrowserPremiumUpgradePromptService implements PremiumUpgradePromptService {
-  private dialogService = inject(DialogService);
-
   readonly upgradeConfirmed$: Observable<boolean> = EMPTY;
 
-  async promptForPremium() {
-    PremiumUpgradeDialogComponent.open(this.dialogService);
+  async promptForPremium(): Promise<void> {
+    // Upgrade prompts are disabled in this build.
   }
 }

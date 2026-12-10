@@ -24,12 +24,23 @@
       ></vault-empty-vault>
     } @else {
       <bit-status-lockup class="tw-flex tw-h-full tw-items-center tw-justify-center">
-        <bit-svg slot="graphic" [content]="emptyTrashIcon"></bit-svg>
+        <svg
+          slot="graphic"
+          class="app-empty-glyph"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M4 7h16M9.5 7V4.75h5V7M6 7l.9 11.6A1.5 1.5 0 0 0 8.4 20h7.2a1.5 1.5 0 0 0 1.5-1.4L18 7M10 11v5M14 11v5"
+          />
+        </svg>
         <ng-container slot="title">
           {{ "noItemsInTrash" | i18n }}
-        </ng-container>
-        <ng-container slot="description">
-          {{ "noItemsInTrashDesc" | i18n }}
         </ng-container>
       </bit-status-lockup>
     }

@@ -34,10 +34,11 @@ describe("BrowserPremiumUpgradePromptService", () => {
       openSpy.mockRestore();
     });
 
-    it("opens the premium upgrade dialog", async () => {
+    it("never opens an upgrade dialog", async () => {
       await service.promptForPremium();
 
-      expect(openSpy).toHaveBeenCalledWith(dialogService);
+      expect(openSpy).not.toHaveBeenCalled();
+      expect(dialogService.open).not.toHaveBeenCalled();
     });
   });
 });

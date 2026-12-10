@@ -55,11 +55,17 @@ import { PopOutComponent } from "../../../../../platform/popup/components/pop-ou
 import { PopupFooterComponent } from "../../../../../platform/popup/layout/popup-footer.component";
 import { PopupHeaderComponent } from "../../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../../platform/popup/layout/popup-page.component";
-import { PopupRouterCacheService } from "../../../../../platform/popup/view-cache/popup-router-cache.service";
+import {
+  inFullPageTab,
+  PopupRouterCacheService,
+} from "../../../../../platform/popup/view-cache/popup-router-cache.service";
 import { PopupCloseWarningService } from "../../../../../popup/services/popup-close-warning.service";
 import { BrowserCipherFormGenerationService } from "../../../services/browser-cipher-form-generation.service";
 import { BrowserTotpCaptureService } from "../../../services/browser-totp-capture.service";
-import { VaultPopupAfterDeletionNavigationService } from "../../../services/vault-popup-after-deletion-navigation.service";
+import {
+  ROUTES_AFTER_EDIT_DELETION,
+  VaultPopupAfterDeletionNavigationService,
+} from "../../../services/vault-popup-after-deletion-navigation.service";
 import { VaultPopupAutofillService } from "../../../services/vault-popup-autofill.service";
 import {
   fido2PopoutSessionData$,
@@ -67,18 +73,6 @@ import {
 } from "../../../utils/fido2-popout-session-data";
 import { VaultPopoutType } from "../../../utils/vault-popout-window";
 import { OpenAttachmentsComponent } from "../attachments/open-attachments/open-attachments.component";
-
-/**
- * Available routes to navigate to after editing a cipher.
- * Useful when the user could be coming from a different view other than the main vault (e.g., archive).
- */
-export const ROUTES_AFTER_EDIT_DELETION = Object.freeze({
-  tabsVault: "/tabs/vault",
-  archive: "/archive",
-} as const);
-
-export type ROUTES_AFTER_EDIT_DELETION =
-  (typeof ROUTES_AFTER_EDIT_DELETION)[keyof typeof ROUTES_AFTER_EDIT_DELETION];
 
 /**
  * Helper class to parse query parameters for the AddEdit route.
@@ -202,6 +196,8 @@ export class AddEditComponent implements OnInit, OnDestroy {
   canDeleteCipher$: Observable<boolean>;
   routeAfterDeletion: ROUTES_AFTER_EDIT_DELETION = "/tabs/vault";
   protected saveAndFillEnabled = false;
+  /** In a full-page extension tab (the vault manager), which has nothing to pop out. */
+  protected readonly inTab = inFullPageTab(window);
   private fillOnSuccessfulSave = false;
 
   get loading() {
@@ -392,10 +388,19 @@ export class AddEditComponent implements OnInit, OnDestroy {
     } else {
       await this.router.navigate(["/view-cipher"], {
         replaceUrl: true,
-        queryParams: { cipherId: cipher.id },
+        queryParams: {
+          cipherId: cipher.id,
+          // A new item made from the manager returns there when it is deleted.
+          ...(this.routeAfterDeletion === ROUTES_AFTER_EDIT_DELETION.manage
+            ? { routeAfterDeletion: this.routeAfterDeletion }
+            : {}),
+        },
       });
-      // Clear popup history so after closing/reopening, Back won’t return to the add-edit form
-      await this.popupRouterCacheService.setHistory([]);
+      // Clear popup history so after closing/reopening, Back won’t return to the add-edit form.
+      // A full-page tab has its own history, and must leave the popup's alone.
+      if (!this.inTab) {
+        await this.popupRouterCacheService.setHistory([]);
+      }
     }
     await BrowserApi.sendMessage("addEditCipherSubmitted");
   }

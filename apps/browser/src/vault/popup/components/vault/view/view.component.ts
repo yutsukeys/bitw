@@ -52,7 +52,6 @@ import {
   SearchModule,
   ToastService,
 } from "@bitwarden/components";
-import { ShareButtonComponent } from "@bitwarden/tools-share";
 import {
   ArchiveCipherUtilitiesService,
   CipherViewComponent,
@@ -67,7 +66,10 @@ import { PopOutComponent } from "../../../../../platform/popup/components/pop-ou
 import { PopupFooterComponent } from "../../../../../platform/popup/layout/popup-footer.component";
 import { PopupHeaderComponent } from "../../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../../platform/popup/layout/popup-page.component";
-import { PopupRouterCacheService } from "../../../../../platform/popup/view-cache/popup-router-cache.service";
+import {
+  inFullPageTab,
+  PopupRouterCacheService,
+} from "../../../../../platform/popup/view-cache/popup-router-cache.service";
 import { BrowserViewPasswordHistoryService } from "../../../services/browser-view-password-history.service";
 import {
   ROUTES_AFTER_EDIT_DELETION,
@@ -112,7 +114,6 @@ type LoadAction =
     PopOutComponent,
     CalloutModule,
     ChipActionComponent,
-    ShareButtonComponent,
   ],
   providers: [
     { provide: ViewPasswordHistoryService, useClass: BrowserViewPasswordHistoryService },
@@ -137,6 +138,11 @@ export class ViewComponent {
   loadAction: LoadAction;
   senderTabId?: number;
   routeAfterDeletion?: ROUTES_AFTER_EDIT_DELETION;
+  /**
+   * In a full-page extension tab (the vault manager). The tab is no web page, so there is nothing
+   * to autofill (the current tab is the extension page itself), and nothing to pop out.
+   */
+  protected readonly inTab = inFullPageTab(window);
 
   private readonly autofillAllowed = toSignal(this.vaultPopupAutofillService.autofillAllowed$);
   private readonly pm32009NewItemTypesEnabled = toSignal(
@@ -381,7 +387,7 @@ export class ViewComponent {
   }
 
   showAutofillButton(): boolean {
-    if (!this.autofillAllowed()) {
+    if (this.inTab || !this.autofillAllowed()) {
       return false;
     }
 
@@ -398,6 +404,9 @@ export class ViewComponent {
   }
 
   async doAutofill() {
+    if (this.inTab) {
+      return;
+    }
     //for non login types that are still auto-fillable
     if (CipherViewLikeUtils.getType(this.cipher) !== CipherType.Login) {
       await this.vaultPopupAutofillService.doAutofill(this.cipher, true, true);

@@ -1,0 +1,401 @@
+/**
+ * flat-menus: dropdowns, menus, selects and popovers for the flat popup theme (palette and the
+ * `:root:root ... !important` convention live in flat-theme.css).
+ *
+ * Every dropdown renders outside the page: bit-menu into the CDK overlay
+ * (`.cdk-overlay-pane.bit-menu-panel > [role=menu|dialog]`), bit-select / bit-multi-select into
+ * `body > ng-dropdown-panel`. Selectors are therefore global, keyed on those panels.
+ *
+ * Never set box-shadow on rows, chips or triggers: Tailwind draws the keyboard focus ring with it.
+ */
+
+/* ---------- the floating panel: one white hairline surface ---------- */
+:root:root .bit-menu-panel > [role],
+:root:root .ng-dropdown-panel {
+  background: var(--flat-bg) !important;
+  border: 1px solid var(--flat-line2) !important;
+  border-radius: 8px !important;
+  box-shadow: var(--flat-pop-shadow) !important;
+  color: var(--flat-fg) !important;
+  font-size: 13.5px !important;
+}
+
+/* menus: 4px padding, rows touch. Filter dialogs keep 7px: their scroll area bleeds into it. */
+:root:root .bit-menu-panel > [role="menu"] {
+  min-width: 152px;
+}
+:root:root .bit-menu-panel > [role="menu"] > [role="none"]:first-child {
+  padding: 4px !important;
+  gap: 0 !important;
+}
+:root:root .bit-menu-panel > [role] > [role="none"]:last-child:not(:empty) {
+  padding: 6px 8px !important;
+  border-top-color: var(--flat-line) !important;
+}
+
+/* ---------- menu rows ---------- */
+:root:root .bit-menu-panel [bitmenuitem] {
+  display: block;
+  min-height: 30px;
+  padding: 5px 8px !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--flat-fg) !important;
+  font-size: 13.5px !important;
+  font-weight: 400 !important;
+  line-height: 20px !important;
+}
+:root:root .bit-menu-panel [bitmenuitem] .tw-text-sm {
+  font-size: inherit !important;
+  font-weight: 400 !important;
+  line-height: 20px !important;
+}
+:root:root .bit-menu-panel [bitmenuitem] > div > span:first-child {
+  gap: 10px !important;
+}
+:root:root .bit-menu-panel [bitmenuitem]:hover:not(:disabled, [aria-disabled="true"]),
+:root:root .bit-menu-panel [bitmenuitem]:focus-visible {
+  background: var(--flat-soft) !important;
+  color: var(--flat-fg) !important;
+}
+
+/* leading and trailing icons: 16px box, muted, fg on hover */
+:root:root .bit-menu-panel [bitmenuitem] :is(i, bit-icon)[slot] {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  min-width: 16px;
+  font-size: 15px !important;
+  line-height: 20px !important;
+  color: var(--flat-mute) !important;
+  transition: color 120ms ease-out;
+}
+:root:root .bit-menu-panel [bitmenuitem]:is(:hover, :focus-visible) :is(i, bit-icon)[slot] {
+  color: var(--flat-fg) !important;
+}
+:root:root .bit-menu-panel [bitmenuitem] bit-icon-tile[slot] {
+  color: var(--flat-mute);
+}
+/* end slot (shortcut text, badges) */
+:root:root .bit-menu-panel [bitmenuitem] > div > span:last-child {
+  font-size: 12px !important;
+  color: var(--flat-faint) !important;
+}
+
+/* danger rows: red text, a faint red hover, never a filled block */
+:root:root .bit-menu-panel [bitmenuitem].tw-text-fg-danger,
+:root:root .bit-menu-panel [bitmenuitem].tw-text-fg-danger :is(i, bit-icon)[slot] {
+  color: var(--flat-bad) !important;
+}
+:root:root .bit-menu-panel [bitmenuitem].tw-text-fg-danger:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--flat-bad) 9%, transparent) !important;
+  color: var(--flat-bad) !important;
+}
+
+:root:root .bit-menu-panel [bitmenuitem]:is(:disabled, [aria-disabled="true"]),
+:root:root .bit-menu-panel [bitmenuitem]:is(:disabled, [aria-disabled="true"]) :is(i, bit-icon) {
+  color: var(--flat-faint) !important;
+  cursor: default;
+}
+
+/* hairline separators */
+:root:root .bit-menu-panel > [role="menu"] bit-menu-divider > [role="separator"] {
+  margin: 4px -4px !important;
+  height: 1px !important;
+  background: var(--flat-line) !important;
+}
+:root:root .bit-menu-panel > [role="dialog"] bit-menu-divider > [role="separator"] {
+  background: var(--flat-line) !important;
+}
+
+/* ---------- selected option: accent text + a check at the end ---------- */
+:root:root .bit-menu-panel [bitmenuitem][data-selected],
+:root:root .bit-menu-panel [bitmenuitem][data-selected]:hover {
+  position: relative;
+  padding-right: 30px !important;
+  color: var(--flat-acc) !important;
+}
+:root:root .bit-menu-panel [bitmenuitem][data-selected] :is(i, bit-icon)[slot="start"] {
+  color: var(--flat-acc) !important;
+}
+:root:root .bit-menu-panel [bitmenuitem][data-selected]::after,
+:root:root .ng-dropdown-panel:not(.ng-select-multiple) .ng-option.ng-option-selected::after {
+  content: "\f162";
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  transform: translateY(-50%);
+  font-family: "bwi-font";
+  font-size: 14px;
+  line-height: 1;
+  color: var(--flat-acc);
+  speak: never;
+}
+/* vault switcher (VFO1) draws its own check */
+:root:root .bit-menu-panel [data-testid="vault-switcher-check"] {
+  color: var(--flat-acc) !important;
+}
+:root:root
+  .bit-menu-panel
+  [bitmenuitem]:has([data-testid="vault-switcher-check"]:not(.tw-invisible)) {
+  color: var(--flat-acc) !important;
+}
+
+/* ---------- filter chips (Folder / Type / Vault / Collection) ---------- */
+:root:root bit-chip-filter,
+:root:root bit-filter-menu {
+  min-height: 30px;
+  padding: 0 4px 0 0 !important;
+  border: 1px solid var(--flat-line2) !important;
+  border-radius: 6px !important;
+  background: var(--flat-bg) !important;
+  color: var(--flat-fg) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  transition:
+    border-color 120ms ease-out,
+    background-color 120ms ease-out;
+}
+:root:root :is(bit-chip-filter, bit-filter-menu) > bit-chip-content {
+  gap: 4px !important;
+}
+:root:root :is(bit-chip-filter, bit-filter-menu) > bit-chip-content > button[bit-chip-content] {
+  margin: 0 !important;
+  padding: 5px 4px 5px 9px !important;
+  font-size: 13px !important;
+  line-height: 18px !important;
+  gap: 7px !important;
+}
+:root:root :is(bit-chip-filter, bit-filter-menu) button[bit-chip-content] span {
+  line-height: 18px !important;
+}
+:root:root :is(bit-chip-filter, bit-filter-menu) button[bit-chip-content] bit-icon {
+  font-size: 14px !important;
+  line-height: 18px !important;
+  color: var(--flat-mute);
+  transition: color 120ms ease-out;
+}
+:root:root :is(bit-chip-filter, bit-filter-menu):hover:not([aria-disabled="true"]) {
+  background: var(--flat-soft) !important;
+  border-color: var(--flat-line2) !important;
+}
+:root:root :is(bit-chip-filter, bit-filter-menu):hover:not([aria-disabled="true"]) bit-icon,
+:root:root :is(bit-chip-filter, bit-filter-menu):has([aria-expanded="true"]) bit-icon {
+  color: var(--flat-fg);
+}
+/* open: accent outline */
+:root:root :is(bit-chip-filter, bit-filter-menu):has([aria-expanded="true"]) {
+  border-color: var(--flat-acc) !important;
+  background: var(--flat-bg) !important;
+}
+/* a filter is set: accent-tinted chip (the dismiss button renders only then) */
+:root:root :is(bit-chip-filter, bit-filter-menu):has([bit-chip-dismiss-button]) {
+  border-color: color-mix(in srgb, var(--flat-acc) 55%, transparent) !important;
+  background: var(--flat-acc-soft) !important;
+  color: var(--flat-acc) !important;
+}
+:root:root :is(bit-chip-filter, bit-filter-menu):has([bit-chip-dismiss-button]) bit-icon {
+  color: var(--flat-acc) !important;
+}
+:root:root :is(bit-chip-filter, bit-filter-menu) button[bit-chip-dismiss-button] {
+  width: 20px !important;
+  height: 20px !important;
+  border-radius: 4px !important;
+  font-size: 12px !important;
+  color: var(--flat-acc) !important;
+}
+:root:root :is(bit-chip-filter, bit-filter-menu) button[bit-chip-dismiss-button]:hover {
+  background: color-mix(in srgb, var(--flat-acc) 14%, transparent) !important;
+}
+:root:root :is(bit-chip-filter, bit-filter-menu)[aria-disabled="true"] {
+  opacity: 0.5;
+}
+:root:root bit-filter-menu bit-berry {
+  transform: scale(0.9);
+}
+
+/* filter-menu dialog (VFO1): single-select rows show a check instead of a radio dot.
+   The virtualized tree positions rows from rem constants in TS, so only colours change there. */
+:root:root .bit-menu-panel [data-filter-option-list] [data-filter-option-row] {
+  border-radius: 6px !important;
+  font-size: 13.5px !important;
+}
+:root:root
+  .bit-menu-panel
+  [data-filter-option-list]
+  [data-filter-option-row]:has(input[type="radio"]:checked) {
+  color: var(--flat-acc) !important;
+}
+:root:root .bit-menu-panel [data-filter-option-list] input[type="radio"]::before {
+  display: none !important;
+}
+:root:root .bit-menu-panel [data-filter-option-list] input[type="radio"] {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+:root:root .bit-menu-panel [data-filter-option-list] input[type="radio"]:checked::after {
+  content: "\f162" !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  transform: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  font-family: "bwi-font";
+  font-size: 14px;
+  color: var(--flat-acc);
+}
+:root:root .bit-menu-panel [role="treeitem"][aria-checked="true"] {
+  color: var(--flat-acc) !important;
+}
+
+/* ---------- ng-select dropdown (bit-select, bit-multi-select) ---------- */
+:root:root .ng-dropdown-panel {
+  padding: 4px !important;
+}
+:root:root .ng-dropdown-panel.ng-select-bottom {
+  margin-top: 4px !important;
+}
+:root:root .ng-dropdown-panel.ng-select-top {
+  margin-bottom: 4px !important;
+}
+:root:root .ng-dropdown-panel .ng-dropdown-panel-items .ng-option {
+  position: relative;
+  min-height: 30px;
+  padding: 5px 8px !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--flat-fg) !important;
+  font-size: 13.5px !important;
+  font-weight: 400 !important;
+  line-height: 20px !important;
+  transition: none !important;
+}
+:root:root .ng-dropdown-panel .ng-dropdown-panel-items .ng-option + .ng-option {
+  margin-top: 0 !important;
+}
+:root:root .ng-dropdown-panel .ng-option [bittypography="body2"] {
+  font-size: 13.5px !important;
+  font-weight: 400 !important;
+  line-height: 20px !important;
+  color: inherit !important;
+}
+:root:root .ng-dropdown-panel .ng-option [bittypography="helper"] {
+  font-size: 12px !important;
+  color: var(--flat-mute) !important;
+}
+:root:root .ng-dropdown-panel .ng-option bit-icon {
+  color: var(--flat-mute);
+}
+:root:root .ng-dropdown-panel .ng-dropdown-panel-items .ng-option.ng-option-marked {
+  background: var(--flat-soft) !important;
+}
+:root:root .ng-dropdown-panel .ng-dropdown-panel-items .ng-option.ng-option-selected {
+  color: var(--flat-acc) !important;
+}
+:root:root .ng-dropdown-panel .ng-option.ng-option-selected bit-icon {
+  color: var(--flat-acc);
+}
+:root:root .ng-dropdown-panel:not(.ng-select-multiple) .ng-option.ng-option-selected {
+  padding-right: 30px !important;
+}
+:root:root .ng-dropdown-panel .ng-dropdown-panel-items .ng-option.ng-option-disabled {
+  color: var(--flat-faint) !important;
+}
+:root:root .ng-dropdown-panel .ng-dropdown-panel-items .ng-optgroup {
+  padding: 6px 8px 2px !important;
+  background: transparent !important;
+  color: var(--flat-mute) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+:root:root .ng-dropdown-panel.ng-select-multiple .ng-option bit-icon[name="bwi-check"] {
+  color: var(--flat-acc) !important;
+}
+
+/* ng-select trigger: sits inside bit-form-field's bordered 32px container */
+:root:root .ng-select .ng-select-container,
+:root:root .ng-select.ng-select-opened > .ng-select-container {
+  min-height: 30px !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  font-size: 14px !important;
+}
+:root:root .ng-select .ng-arrow-wrapper .ng-arrow {
+  width: 7px !important;
+  height: 7px !important;
+  border-width: 0 1.5px 1.5px 0 !important;
+  border-color: var(--flat-mute) !important;
+}
+:root:root .ng-select:hover .ng-arrow-wrapper .ng-arrow,
+:root:root .ng-select.ng-select-opened .ng-arrow-wrapper .ng-arrow {
+  border-color: var(--flat-fg) !important;
+}
+
+/* ---------- native <select> ---------- */
+:root:root select {
+  color-scheme: light;
+  border-radius: 6px;
+}
+.theme_dark select {
+  color-scheme: dark;
+}
+:root:root select option {
+  background: var(--flat-bg);
+  color: var(--flat-fg);
+}
+
+/* ---------- popovers (TOTP help, autofill info, coachmarks) ---------- */
+:root:root bit-popover-base > section > div:first-child {
+  border: 1px solid var(--flat-line2) !important;
+  border-radius: 8px !important;
+  background: var(--flat-bg) !important;
+  box-shadow: var(--flat-pop-shadow) !important;
+}
+:root:root bit-popover-base .bit-popover-arrow {
+  background: var(--flat-bg) !important;
+  border-color: var(--flat-line2) !important;
+  box-shadow: none !important;
+}
+:root:root bit-popover-base .tw-p-6 {
+  padding: 14px 16px !important;
+}
+:root:root bit-popover-base :is(h2, h3, h4, [bittypography^="h"]) {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  line-height: 20px !important;
+}
+:root:root bit-popover-base {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ---------- open animation ---------- */
+@keyframes flat-pop-down {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes flat-pop-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:root .bit-menu-panel > [role],
+  :root:root .ng-dropdown-panel.ng-select-bottom,
+  :root:root bit-popover-base > section {
+    animation: flat-pop-down 140ms ease-out;
+  }
+  :root:root .ng-dropdown-panel.ng-select-top {
+    animation: flat-pop-up 140ms ease-out;
+  }
+}

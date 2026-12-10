@@ -13,15 +13,16 @@
     <ng-container slot="end">
       @if (!vfo1Enabled()) {
         <button
-          bitButton
-          size="small"
-          buttonType="primary"
           type="button"
+          bitIconButton="bwi-plus"
+          size="small"
+          buttonType="primaryGhost"
+          class="app-header-add"
+          id="folders_button_new"
+          data-testid="new-folder-button"
+          [label]="'newFolder' | i18n"
           (click)="openAddEditFolderDialog()"
-          startIcon="bwi-plus"
-        >
-          {{ "new" | i18n }}
-        </button>
+        ></button>
       }
       <app-pop-out></app-pop-out>
     </ng-container>

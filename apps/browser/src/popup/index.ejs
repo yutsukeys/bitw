@@ -5,10 +5,68 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Bitwarden</title>
     <base href="" />
+    <!--
+      Boot loader, drawn before the app (and the icon font) loads. styleShell() puts theme_dark or
+      theme_light on <html> before the first frame. The hex values mirror flat-theme.css tokens
+      (line, acc, bg), since its variables may not be parsed yet.
+    -->
+    <style>
+      html.theme_dark body {
+        background: #18181a;
+      }
+      #loading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        min-height: 120px;
+      }
+      .flat-boot {
+        display: block;
+        box-sizing: border-box;
+        width: 20px;
+        height: 20px;
+        border: 2px solid #e3e3e7;
+        border-top-color: #2a78d6;
+        border-radius: 50%;
+        animation:
+          flat-boot-spin 0.8s linear infinite,
+          flat-boot-in 0.2s ease-out 0.15s both;
+      }
+      html.theme_dark .flat-boot {
+        border-color: #2e2e32;
+        border-top-color: #3987e5;
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not(.theme_light) body {
+          background: #18181a;
+        }
+        html:not(.theme_light) .flat-boot {
+          border-color: #2e2e32;
+          border-top-color: #3987e5;
+        }
+      }
+      @keyframes flat-boot-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes flat-boot-in {
+        from {
+          opacity: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .flat-boot {
+          animation: flat-boot-spin 1.6s linear infinite;
+        }
+      }
+    </style>
   </head>
   <body>
     <app-root>
-      <div id="loading"><i class="bwi bwi-spinner bwi-spin bwi-3x" aria-hidden="true"></i></div>
+      <div id="loading"><span class="flat-boot" role="status" aria-label="Loading"></span></div>
     </app-root>
   </body>
 </html>

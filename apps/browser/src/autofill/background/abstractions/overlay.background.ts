@@ -46,6 +46,8 @@ export type FocusedFieldData = {
   showPasskeys?: boolean;
   focusedFieldForm?: string;
   focusedFieldOpid?: string;
+  /** A multi-line textarea: the inline menu button stays on its first line. */
+  focusedFieldIsTextArea?: boolean;
 };
 
 export type InlineMenuElementPosition = {

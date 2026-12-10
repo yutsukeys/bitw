@@ -68,6 +68,7 @@
           [title]="option.label"
           class="tw-text-[length:inherit]"
           [attr.aria-haspopup]="option.children?.length ? 'menu' : null"
+          [attr.data-selected]="option === selectedOption() ? '' : null"
         >
           @if (option.iconTile; as tile) {
             <!-- tw-flex on the host: its inner box is inline-flex, so an inline host would add a

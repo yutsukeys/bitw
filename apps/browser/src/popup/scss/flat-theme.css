@@ -26,6 +26,10 @@
   --flat-bad: #c4372d;
   --flat-ok: #2f8a4c;
   --flat-warn: #b7791f;
+  --flat-pop-shadow: 0 6px 24px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+
+  /* popup.scss forces `font-family: var(--font-sans) !important` (Inter); point it at the system stack */
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
 
   --color-bg-primary: var(--flat-bg);
   --color-bg-secondary: var(--flat-bg);
@@ -85,6 +89,7 @@
   --flat-bad: #e0574c;
   --flat-ok: #4caf6e;
   --flat-warn: #d69e2e;
+  --flat-pop-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
 
   --color-background: 24 24 26;
   --color-background-alt: 24 24 26;
@@ -119,7 +124,7 @@ html {
 :root:root popup-header .tw-bg-bg-nav {
   background: var(--flat-bg) !important;
   color: var(--flat-fg) !important;
-  border-bottom: 1px solid var(--flat-line2) !important;
+  border-bottom: 1px solid var(--flat-line) !important;
   box-shadow: none !important;
   min-height: 44px !important;
   padding-top: 6px !important;
@@ -139,7 +144,7 @@ html {
 :root:root popup-page [data-above-scroll-area] {
   background: var(--flat-bg) !important;
 }
-:root:root popup-tab-navigation nav,
+/* the bottom navigation's single hairline lives in flat-chrome.css (on its footer, not the nav) */
 :root:root popup-footer footer,
 :root:root popup-footer > div {
   background: var(--flat-bg) !important;
@@ -152,7 +157,14 @@ html {
   margin-bottom: 14px !important;
 }
 :root:root bit-section-header {
-  padding: 0 2px 2px !important;
+  padding: 0 0 2px !important;
+}
+/* label and its end slot (count, star, refresh) share one centre line */
+:root:root bit-section-header > div {
+  align-items: center !important;
+}
+:root:root bit-section-header > div > div:last-child {
+  margin-bottom: 0 !important;
 }
 :root:root bit-section-header h2,
 :root:root bit-section-header h3,
@@ -178,6 +190,25 @@ html {
   box-shadow: none !important;
   min-height: 0 !important;
 }
+/* rows placed straight under a section label (no bit-item-group) get the group's top hairline too */
+:root:root bit-section-header + bit-item,
+:root:root bit-section > section > bit-item:first-child {
+  border-top: 1px solid var(--flat-line) !important;
+}
+/* the header already draws the line above a list that opens the page */
+:root:root popup-page [data-testid="popup-layout-scroll-region"] > bit-item-group:first-child,
+:root:root
+  popup-page
+  [data-testid="popup-layout-scroll-region"]
+  > bit-section:first-child
+  > section
+  > bit-item-group:first-child {
+  border-top: 0 !important;
+}
+/* one row rhythm: single-line rows are 40px, two-line rows (title over muted line) about 44px */
+:root:root bit-item [data-item-main-content] > [bit-item-content] {
+  min-height: 40px !important;
+}
 :root:root bit-item:hover,
 :root:root bit-item:focus-within {
   background: var(--flat-soft) !important;
@@ -199,7 +230,8 @@ html {
 /* ---------- cards: flattened into the page ---------- */
 :root:root bit-card,
 :root:root [bitCard],
-:root:root .tw-rounded-xl.tw-border-border-base,
+/* not popover frames: they share these classes but must keep their border and shadow */
+:root:root .tw-rounded-xl.tw-border-border-base:not(bit-popover-base *),
 :root:root bit-card-segmented {
   border: 0 !important;
   border-radius: 0 !important;
@@ -268,20 +300,7 @@ html {
 }
 :root:root bit-section h3.tw-text-xs {
   margin: 6px 0 2px !important;
-  padding-left: 2px !important;
-}
-
-/* header: actions are small toolbar buttons, not hero buttons */
-:root:root popup-header button[bitButton] {
-  padding: 3px 10px !important;
-  font-size: 13px !important;
-  line-height: 20px !important;
-}
-:root:root popup-header app-current-account button,
-:root:root popup-header bit-avatar {
-  width: 28px !important;
-  height: 28px !important;
-  min-width: 28px !important;
+  padding-left: 0 !important;
 }
 
 /* read-only item view: label/value rows like a two-line table, divided by hairlines */
@@ -352,20 +371,12 @@ html {
   color: #fff !important;
 }
 
-/* checkboxes and radios in the accent colour */
-:root:root input[type="checkbox"]:checked,
-:root:root input[type="radio"]:checked {
+/* native checkboxes and radios in the accent colour. Bitwarden's own controls are appearance-none
+   hit-areas drawn with pseudo-elements (already accent via bg-brand); painting them fills the hit-area. */
+:root:root input[type="checkbox"]:checked:not(.tw-appearance-none),
+:root:root input[type="radio"]:checked:not(.tw-appearance-none) {
   background-color: var(--flat-acc) !important;
   border-color: var(--flat-acc) !important;
-}
-
-/* account avatar in the header */
-:root:root popup-header bit-avatar {
-  width: 28px !important;
-  height: 28px !important;
-}
-:root:root popup-header app-current-account > div {
-  margin-top: 0 !important;
 }
 
 /* third pass */
@@ -406,4 +417,237 @@ html {
 :root:root bit-callout ul {
   margin: 0 !important;
   padding-left: 18px !important;
+}
+
+/* ---------- fourth pass: one label scale, one search row, quiet empty states ---------- */
+/* Headings inside a page follow the section-label scale: h5/h6 read as the 12px muted label,
+   anything larger tops out at the 15px/600 title size. */
+:root:root
+  popup-page
+  [data-testid="popup-layout-scroll-region"]
+  :is(h2, h3, h4, h5, h6, p)[bitTypography="h6"],
+:root:root
+  popup-page
+  [data-testid="popup-layout-scroll-region"]
+  :is(h2, h3, h4, h5, h6, p)[bitTypography="h5"] {
+  font-size: 12px !important;
+  line-height: 16px !important;
+  font-weight: 500 !important;
+  color: var(--flat-mute) !important;
+  letter-spacing: 0.1px;
+}
+:root:root popup-page [data-testid="popup-layout-scroll-region"] > form > h2[bitTypography="h6"],
+:root:root popup-page [data-testid="popup-layout-scroll-region"] > h2[bitTypography="h6"] {
+  margin: 14px 0 4px !important;
+}
+:root:root
+  popup-page
+  [data-testid="popup-layout-scroll-region"]
+  :is(h1, h2, h3, p)[bitTypography="h1"],
+:root:root
+  popup-page
+  [data-testid="popup-layout-scroll-region"]
+  :is(h1, h2, h3, p)[bitTypography="h2"],
+:root:root
+  popup-page
+  [data-testid="popup-layout-scroll-region"]
+  :is(h1, h2, h3, p)[bitTypography="h3"],
+:root:root
+  popup-page
+  [data-testid="popup-layout-scroll-region"]
+  :is(h1, h2, h3, p)[bitTypography="h4"] {
+  font-size: 15px !important;
+  line-height: 20px !important;
+  font-weight: 600 !important;
+}
+
+/* field labels: 12.5px medium; checkbox / radio option labels are plain 14px body text */
+:root:root bit-form-field bit-label,
+:root:root bit-form-field label {
+  font-weight: 500 !important;
+}
+/* read-only (view) labels stay the light muted caption over the value */
+:root:root read-only-cipher-card bit-form-field :is(label, bit-label),
+:root:root bit-form-field:has(input[readonly], textarea[readonly]) :is(label, bit-label) {
+  font-weight: 400 !important;
+}
+:root:root bit-form-control bit-label,
+:root:root bit-form-control label,
+:root:root bit-radio-button label {
+  font-size: 14px !important;
+  line-height: 20px !important;
+  font-weight: 400 !important;
+}
+:root:root bit-form-control bit-hint {
+  font-size: 12px !important;
+}
+/* the generator's "Include" caption is a plain div above the character-set checkboxes */
+:root:root tools-password-settings bit-card > div.tw-mb-4:first-child {
+  font-size: 12.5px !important;
+  line-height: 18px !important;
+  font-weight: 500 !important;
+  margin-bottom: 6px !important;
+}
+
+/* generator options: the length block keeps the form rhythm instead of a 40px hole under its hint */
+:root:root :is(tools-password-settings, tools-passphrase-settings) form > div.tw-mb-4 {
+  margin-bottom: 4px !important;
+}
+:root:root tools-password-settings bit-card > div.tw-mb-4.tw-flex {
+  margin-bottom: 12px !important;
+}
+
+/* segmented toggle: the checked label paints the pill, so the library's sliding indicator
+   (sized for stock 4px insets) only peeks out beside it */
+:root:root bit-toggle-group::after {
+  display: none !important;
+}
+:root:root bit-toggle label {
+  font-weight: 400 !important;
+}
+:root:root bit-toggle input:checked + label {
+  font-weight: 500 !important;
+}
+
+/* native select chevron: the same thin muted mark as the ng-select arrow */
+:root:root [bitfieldcontainer]:has(select)::after {
+  width: 7px !important;
+  height: 7px !important;
+  border-width: 0 1.5px 1.5px 0 !important;
+  border-radius: 0 !important;
+  border-color: var(--flat-mute) !important;
+}
+:root:root [bitfieldcontainer]:has(select:hover)::after,
+:root:root [bitfieldcontainer]:has(select:focus)::after {
+  border-color: var(--flat-fg) !important;
+}
+
+/* favourite star in the edit form's "Item details" label: centred on the label, muted, accent when on */
+:root:root bit-section-header button[slot="end"][aria-checked] {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  padding: 0 !important;
+  margin-block: -6px !important;
+  color: var(--flat-mute) !important;
+}
+:root:root bit-section-header button[slot="end"][aria-checked="true"] {
+  color: var(--flat-acc) !important;
+}
+:root:root bit-section-header button[slot="end"][aria-checked] .bwi {
+  font-size: 16px !important;
+  color: inherit !important;
+}
+
+/* vault list section labels sit on the content edge like every other label */
+:root:root app-vault-list-items-container bit-section > section > div.tw-pl-1,
+:root:root app-vault-list-items-container bit-section > section > button.tw-pl-1 {
+  padding-left: 0 !important;
+}
+:root:root app-vault-list-items-container bit-section-header {
+  margin-inline: 0 !important;
+  padding-inline: 0 !important;
+}
+:root:root app-vault-list-items-container bit-section > section > button.tw-pl-1 {
+  background: transparent !important;
+}
+/* the section's one-line note ("Save a login item for this site…") is muted small print on the same edge */
+:root:root app-vault-list-items-container bit-section > section > div.tw-text-muted.tw-px-1 {
+  padding-inline: 0 !important;
+  font-size: 12px !important;
+  line-height: 16px !important;
+  color: var(--flat-mute) !important;
+}
+:root:root app-vault-list-items-container bit-section > section > button.tw-pl-1:hover h2 {
+  color: var(--flat-fg) !important;
+}
+
+/* search: focus is a 1px accent border, no outer ring */
+:root:root bit-search form:has(input:focus),
+:root:root bit-search form:has(:focus-visible) {
+  border-color: var(--flat-acc) !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  box-shadow: none !important;
+  outline: 0 !important;
+}
+/* vault filter toggle: a 32px outlined square level with the search field and the filter chips */
+:root:root app-vault-header button[bitIconButton] {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  padding: 0 !important;
+  border: 1px solid var(--flat-line2) !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--flat-mute) !important;
+  box-shadow: none !important;
+  transition:
+    background-color 140ms ease-out,
+    color 140ms ease-out;
+}
+:root:root app-vault-header button[bitIconButton] .bwi {
+  font-size: 16px !important;
+  line-height: 1 !important;
+  color: inherit !important;
+}
+:root:root app-vault-header button[bitIconButton]:hover:not([aria-disabled="true"]),
+:root:root app-vault-header button[bitIconButton][aria-expanded="true"] {
+  background: var(--flat-soft) !important;
+  color: var(--flat-fg) !important;
+}
+/* filters applied: accent glyph and a small accent count */
+:root:root app-vault-header .tw-relative:has([data-testid="filter-badge"]) button[bitIconButton] {
+  color: var(--flat-acc) !important;
+  border-color: var(--flat-acc) !important;
+}
+:root:root app-vault-header [data-testid="filter-badge"] {
+  top: -5px !important;
+  right: -5px !important;
+  width: 15px !important;
+  height: 15px !important;
+  border: 0 !important;
+  background: var(--flat-acc) !important;
+  color: #fff !important;
+  font-size: 9px !important;
+  font-weight: 600;
+  box-shadow: 0 0 0 2px var(--flat-bg);
+}
+
+/* empty states (trash, archive, folders, search): a small muted line glyph and quiet text */
+:root:root bit-status-lockup > div > div {
+  gap: 10px !important;
+}
+:root:root bit-status-lockup bit-svg {
+  width: 40px !important;
+  height: 40px !important;
+}
+:root:root bit-status-lockup bit-svg svg {
+  width: 100%;
+  height: 100%;
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+:root:root bit-status-lockup .app-empty-glyph {
+  display: block;
+  width: 28px !important;
+  height: 28px !important;
+  color: var(--flat-mute) !important;
+  opacity: 0.7;
+}
+:root:root bit-status-lockup h3 {
+  font-size: 14px !important;
+  line-height: 20px !important;
+  font-weight: 400 !important;
+  color: var(--flat-mute) !important;
+}
+:root:root bit-status-lockup h3 + div {
+  font-size: 12px !important;
+  line-height: 1.45 !important;
+  color: var(--flat-mute) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:root app-vault-header button[bitIconButton] {
+    transition: none !important;
+  }
 }

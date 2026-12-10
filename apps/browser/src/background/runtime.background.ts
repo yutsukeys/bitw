@@ -636,9 +636,8 @@ export default class RuntimeBackground {
             await this.defaultPasswordManagerPromptStateAccessor.markFreshInstallEligible();
           }
 
+          // No welcome / marketing tab is opened on install in this build.
           if (!(await firstValueFrom(this.browserInitialInstallService.extensionInstalled$))) {
-            await this.browserInitialInstallService.displayWelcomePage();
-
             await this.autofillSettingsService.setInlineMenuVisibility(
               AutofillOverlayVisibility.OnFieldFocus,
             );

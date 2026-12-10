@@ -31,9 +31,8 @@ import {
 } from "rxjs";
 
 import { CollectionService } from "@bitwarden/admin-console/common";
-import { PremiumUpgradeDialogComponent } from "@bitwarden/angular/billing/components";
 import { JslibModule } from "@bitwarden/angular/jslib.module";
-import { NudgesService, NudgeType, PremiumUpsellService } from "@bitwarden/angular/vault";
+import { NudgesService, NudgeType } from "@bitwarden/angular/vault";
 import { DeactivatedOrg, NoResults, VaultOpen } from "@bitwarden/assets/svg";
 import {
   AutoConfirmExtensionSetupDialogComponent,
@@ -58,6 +57,7 @@ import { skeletonLoadingDelay } from "@bitwarden/common/vault/utils/skeleton-loa
 import {
   ButtonModule,
   DialogService,
+  IconButtonModule,
   StatusLockupComponent,
   ScrollLayoutService,
   SvgComponent,
@@ -82,13 +82,14 @@ import {
   VAULT_RENDERED_MARK,
 } from "@bitwarden/vault";
 
-import { CurrentAccountComponent } from "../../../../auth/popup/account-switching/current-account.component";
+import { LockButtonComponent } from "../../../../auth/popup/account-switching/lock-button.component";
 import { PopOutComponent } from "../../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page.component";
 import { ImportConfirmationPopupService } from "../../../../tools/popup/settings/import/import-confirmation-popup.service";
 import { ImportUpgradeNavigationService } from "../../../../tools/popup/settings/import/import-upgrade-navigation.service";
 import { IntroCarouselService } from "../../services/intro-carousel.service";
+import { VaultManageNavigationService } from "../../services/vault-manage-navigation.service";
 import { VaultPopupItemsService } from "../../services/vault-popup-items.service";
 import { VaultPopupListFiltersService } from "../../services/vault-popup-list-filters.service";
 import { VaultPopupListTableFiltersService } from "../../services/vault-popup-list-table-filters.service";
@@ -96,7 +97,6 @@ import { VaultPopupListTableService } from "../../services/vault-popup-list-tabl
 import { VaultPopupLoadingService } from "../../services/vault-popup-loading.service";
 import { VaultPopupScrollPositionService } from "../../services/vault-popup-scroll-position.service";
 import { VaultPopupTourService } from "../../services/vault-popup-tour.service";
-import { AtRiskPasswordCalloutComponent } from "../at-risk-callout/at-risk-password-callout.component";
 import { VaultFadeInOutComponent } from "../vault-fade-in-out/vault-fade-in-out.component";
 import { VaultFadeInOutSkeletonComponent } from "../vault-fade-in-out-skeleton/vault-fade-in-out-skeleton.component";
 import { VaultLoadingSkeletonComponent } from "../vault-loading-skeleton/vault-loading-skeleton.component";
@@ -137,7 +137,8 @@ const NEW_EXPERIENCE_DARK_IMG = "../../../../images/new-experience/new-experienc
     PopupPageComponent,
     PopupHeaderComponent,
     PopOutComponent,
-    CurrentAccountComponent,
+    LockButtonComponent,
+    IconButtonModule,
     StatusLockupComponent,
     JslibModule,
     CommonModule,
@@ -148,7 +149,6 @@ const NEW_EXPERIENCE_DARK_IMG = "../../../../images/new-experience/new-experienc
     AppVaultFabComponent,
     ScrollingModule,
     VaultHeaderComponent,
-    AtRiskPasswordCalloutComponent,
     CalloutModule,
     RouterModule,
     SvgComponent,
@@ -229,24 +229,6 @@ export class VaultComponent implements OnInit, OnDestroy {
    * The header's item count, off the list table's rows — `cipherCount$` counts the whole vault.
    */
   protected cipherCount$ = this.vaultPopupListTableService.itemCount$;
-
-  protected showPremiumSpotlight$ = combineLatest([
-    this.activeUserId$.pipe(
-      switchMap((userId) =>
-        this.nudgesService.showNudgeSpotlight$(NudgeType.PremiumUpgrade, userId),
-      ),
-    ),
-    this.showHasItemsVaultSpotlight$,
-  ]).pipe(
-    map(([showPremiumNudge, showHasItemsNudge]) => {
-      return showPremiumNudge && !showHasItemsNudge && this.premiumUpsellService.showUpsell();
-    }),
-    shareReplay({ bufferSize: 1, refCount: true }),
-  );
-
-  showPremiumDialog() {
-    PremiumUpgradeDialogComponent.open(this.dialogService);
-  }
 
   /** When true, show skeleton loading state with debouncing to prevent flicker */
   protected showSkeletonsLoaders$ = combineLatest([
@@ -370,7 +352,6 @@ export class VaultComponent implements OnInit, OnDestroy {
     private vaultItemsTransferService: VaultItemsTransferService,
     private eventCollectionService: EventCollectionService,
     private organizationService: InternalOrganizationServiceAbstraction,
-    private premiumUpsellService: PremiumUpsellService,
     private scrollLayoutService: ScrollLayoutService,
     private collectionService: CollectionService,
   ) {
@@ -418,6 +399,12 @@ export class VaultComponent implements OnInit, OnDestroy {
 
   private readonly importUpgradeNavigationService = inject(ImportUpgradeNavigationService);
   private readonly importConfirmationPopupService = inject(ImportConfirmationPopupService);
+  private readonly vaultManageNavigationService = inject(VaultManageNavigationService);
+
+  /** Opens the full-page vault manager in its own tab, or focuses the one already open. */
+  protected async openManageTab(): Promise<void> {
+    await this.vaultManageNavigationService.openManageTab();
+  }
 
   /**
    * Follows the scroll region rather than latching it: the table claims it only once its rows

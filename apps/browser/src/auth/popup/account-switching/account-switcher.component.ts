@@ -15,7 +15,6 @@ import {
 } from "@bitwarden/common/key-management/vault-timeout";
 import { UserId } from "@bitwarden/common/types/guid";
 import {
-  AvatarModule,
   ButtonModule,
   DialogService,
   IconModule,
@@ -31,8 +30,7 @@ import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-heade
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 
 import { AccountComponent } from "./account.component";
-import { CurrentAccountComponent } from "./current-account.component";
-import { AccountSwitcherService } from "./services/account-switcher.service";
+import { AccountSwitcherService, AvailableAccount } from "./services/account-switcher.service";
 
 // FIXME(https://bitwarden.atlassian.net/browse/CL-764): Migrate to OnPush
 // eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
@@ -43,12 +41,10 @@ import { AccountSwitcherService } from "./services/account-switcher.service";
     JslibModule,
     ButtonModule,
     ItemModule,
-    AvatarModule,
     IconModule,
     PopupPageComponent,
     PopupHeaderComponent,
     PopOutComponent,
-    CurrentAccountComponent,
     AccountComponent,
     SectionComponent,
     SectionHeaderComponent,
@@ -87,6 +83,11 @@ export class AccountSwitcherComponent implements OnInit, OnDestroy {
   }
 
   readonly availableAccounts$ = this.accountSwitcherService.availableAccounts$;
+
+  /** True when the list holds a real account besides the active one ("Add account" does not count). */
+  hasOtherAccounts(accounts: AvailableAccount[]): boolean {
+    return accounts.some((a) => !a.isActive && a.id !== this.specialAddAccountId);
+  }
   readonly currentAccount$ = this.accountService.activeAccount$.pipe(
     switchMap((a) =>
       a == null

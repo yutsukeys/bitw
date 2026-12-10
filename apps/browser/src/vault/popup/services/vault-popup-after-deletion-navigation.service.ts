@@ -5,9 +5,16 @@ import { firstValueFrom } from "rxjs";
 
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 
-import { PopupRouterCacheService } from "../../../platform/popup/view-cache/popup-router-cache.service";
+import {
+  inFullPageTab,
+  PopupRouterCacheService,
+} from "../../../platform/popup/view-cache/popup-router-cache.service";
 
+import { VAULT_MANAGE_ROUTE } from "./vault-manage-navigation.service";
 import { VaultPopupScrollPositionService } from "./vault-popup-scroll-position.service";
+
+/** How long to wait for a history step to land before navigating directly instead. */
+const HISTORY_STEP_TIMEOUT_MS = 1000;
 
 /**
  * Available routes to navigate to after deleting a cipher.
@@ -16,6 +23,8 @@ import { VaultPopupScrollPositionService } from "./vault-popup-scroll-position.s
 export const ROUTES_AFTER_EDIT_DELETION = Object.freeze({
   tabsVault: "/tabs/vault",
   archive: "/archive",
+  /** The full-page vault manager, which opens items in its own tab. */
+  manage: `/${VAULT_MANAGE_ROUTE}`,
 } as const);
 
 export type ROUTES_AFTER_EDIT_DELETION =
@@ -55,6 +64,11 @@ export class VaultPopupAfterDeletionNavigationService {
       this.scrollPositionService.stop(true);
     }
 
+    if (routeAfterDeletion === ROUTES_AFTER_EDIT_DELETION.manage) {
+      await this.returnToManager();
+      return;
+    }
+
     if (routeAfterDeletion !== ROUTES_AFTER_EDIT_DELETION.tabsVault) {
       const history = await firstValueFrom(this.popupRouterCacheService.history$());
       const targetIndex = history.map((h) => h.url).lastIndexOf(routeAfterDeletion);
@@ -72,5 +86,39 @@ export class VaultPopupAfterDeletionNavigationService {
     }
 
     await this.router.navigate([routeAfterDeletion]);
+  }
+
+  /**
+   * Returns to the manager that opened the item, in the manager's tab. The popup's cached history
+   * never records tab routes, so this steps back through the tab's own history instead: one step
+   * from the item page, two from its edit page. That drops the deleted item from Back, and the
+   * manager comes back with its URL (search, filters, sort). When the step does not land on the
+   * manager, it navigates there directly.
+   */
+  private async returnToManager(): Promise<void> {
+    const manageRoute = ROUTES_AFTER_EDIT_DELETION.manage;
+    if (!inFullPageTab(window)) {
+      // The manager only runs in its own tab; anywhere else fall back to the vault.
+      await this.router.navigate([ROUTES_AFTER_EDIT_DELETION.tabsVault]);
+      return;
+    }
+
+    const steps = this.location.path().startsWith("/edit-cipher") ? 2 : 1;
+    const landed = await new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        subscription.unsubscribe();
+        resolve(false);
+      }, HISTORY_STEP_TIMEOUT_MS);
+      const subscription = this.location.subscribe(() => {
+        clearTimeout(timer);
+        subscription.unsubscribe();
+        resolve(true);
+      });
+      this.location.historyGo(-steps);
+    });
+
+    if (!landed || !this.location.path().startsWith(manageRoute)) {
+      await this.router.navigate([manageRoute], { replaceUrl: true });
+    }
   }
 }

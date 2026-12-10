@@ -73,7 +73,10 @@ describe("OpenAttachmentsComponent", () => {
       providers: [
         { provide: I18nService, useValue: { t: (key: string) => key } },
         { provide: ConfigService, useValue: { getFeatureFlag$: () => of(false) } },
-        { provide: BillingAccountProfileStateService, useValue: { hasPremiumFromAnySource$ } },
+        {
+          provide: BillingAccountProfileStateService,
+          useValue: { hasPremiumFromAnySource$: () => hasPremiumFromAnySource$ },
+        },
         {
           provide: CipherService,
           useValue: mockCipherService,
@@ -146,6 +149,14 @@ describe("OpenAttachmentsComponent", () => {
 
     button = fixture.debugElement.query(By.css("button"));
     expect(button.nativeElement.disabled).toBe(false);
+  });
+
+  it("hides the attachments row, with no upgrade badge, when the user lacks premium", () => {
+    hasPremiumFromAnySource$.next(false);
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css("button"))).toBeNull();
+    expect(fixture.nativeElement.querySelector("app-premium-badge")).toBeNull();
   });
 
   describe("Free Orgs", () => {

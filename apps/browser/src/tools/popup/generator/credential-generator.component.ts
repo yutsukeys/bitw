@@ -2,10 +2,10 @@ import { Component } from "@angular/core";
 import { RouterModule } from "@angular/router";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
-import { ItemModule } from "@bitwarden/components";
+import { IconButtonModule } from "@bitwarden/components";
 import { GeneratorModule } from "@bitwarden/generator-components";
 
-import { CurrentAccountComponent } from "../../../auth/popup/account-switching/current-account.component";
+import { LockButtonComponent } from "../../../auth/popup/account-switching/lock-button.component";
 import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
@@ -17,13 +17,13 @@ import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.co
   templateUrl: "credential-generator.component.html",
   imports: [
     GeneratorModule,
-    CurrentAccountComponent,
+    IconButtonModule,
     JslibModule,
+    LockButtonComponent,
     PopOutComponent,
     PopupHeaderComponent,
     PopupPageComponent,
     RouterModule,
-    ItemModule,
   ],
 })
 export class CredentialGeneratorComponent {}

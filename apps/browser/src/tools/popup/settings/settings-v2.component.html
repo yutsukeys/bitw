@@ -1,98 +1,55 @@
 <popup-page>
-  @if (!(hasPremium$ | async)) {
-    <bit-callout [icon]="null">
-      {{ "unlockFeaturesWithPremium" | i18n }}
-      <button
-        bitLink
-        buttonType="primary"
-        class="tw-text-xs"
-        type="button"
-        (click)="openUpgradeDialog()"
-        [title]="'upgradeNow' | i18n"
-      >
-        {{ "upgradeNow" | i18n }}
-      </button>
-    </bit-callout>
-  }
-  <popup-header slot="header" pageTitle="{{ 'settings' | i18n }}">
+  <popup-header slot="header" [pageTitle]="'settings' | i18n">
     <ng-container slot="end">
+      <app-lock-button></app-lock-button>
       <app-pop-out></app-pop-out>
-      <app-current-account></app-current-account>
     </ng-container>
   </popup-header>
 
-  <bit-item-group>
-    <bit-item>
-      <a bit-item-content routerLink="/account-security" [truncate]="false">
-        <i slot="start" class="bwi bwi-lock" aria-hidden="true"></i>
-        {{ "accountSecurity" | i18n }}
-        <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
-      </a>
-    </bit-item>
-    <bit-item>
-      <a bit-item-content routerLink="/autofill" [truncate]="false">
-        <i slot="start" class="bwi bwi-check-circle" aria-hidden="true"></i>
-        <div class="tw-flex tw-items-center tw-justify-center">
-          <p class="tw-pr-2">{{ "autofillNoun" | i18n }}</p>
-          @if (showAutofillBadge$ | async) {
-            <bit-berry
-              variant="danger"
-              [value]="1"
-              [attr.aria-label]="'nudgeBadgeAria' | i18n"
-            ></bit-berry>
-          }
-        </div>
-        <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
-      </a>
-    </bit-item>
-    <bit-item>
-      <a bit-item-content routerLink="/notifications" [truncate]="false">
-        <i slot="start" class="bwi bwi-file-text" aria-hidden="true"></i>
-        {{ "notifications" | i18n }}
-        <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
-      </a>
-    </bit-item>
-    <bit-item>
-      <a
-        bit-item-content
-        routerLink="/vault-settings"
-        (click)="dismissBadge(NudgeType.EmptyVaultNudge)"
-        [truncate]="false"
-      >
-        <i slot="start" class="bwi bwi-vault" aria-hidden="true"></i>
-        <div class="tw-flex tw-items-center tw-justify-center">
-          <p class="tw-pr-2">{{ "settingsVaultOptions" | i18n }}</p>
-          <!--
-            Currently can be only 1 item for notification.
-            Will make this dynamic when more nudges are added
-          -->
-          @if (showVaultBadge$ | async) {
-            <bit-berry
-              variant="danger"
-              [value]="1"
-              [attr.aria-label]="'nudgeBadgeAria' | i18n"
-            ></bit-berry>
-          }
-        </div>
+  <bit-section class="app-settings-group">
+    <bit-section-header>
+      <h2 bitTypography="h6">{{ "account" | i18n }}</h2>
+    </bit-section-header>
+    <bit-item-group>
+      @if (activeAccount$ | async; as activeAccount) {
+        <bit-item>
+          <a
+            id="settings_link_account"
+            bit-item-content
+            routerLink="/account-switcher"
+            data-testid="settings-account-row"
+            [attr.aria-label]="'accountOptions' | i18n: activeAccount.email"
+          >
+            <bit-icon slot="start" name="bwi-user"></bit-icon>
+            {{ activeAccount.email }}
+            @if (activeAccount.host) {
+              <span slot="secondary">{{ activeAccount.host }}</span>
+            }
+            <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
+          </a>
+        </bit-item>
+      }
+    </bit-item-group>
+  </bit-section>
 
-        <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
-      </a>
-    </bit-item>
-    <bit-item>
-      <a bit-item-content routerLink="/appearance" [truncate]="false">
-        <i slot="start" class="bwi bwi-brush" aria-hidden="true"></i>
-        {{ "appearance" | i18n }}
-        <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
-      </a>
-    </bit-item>
-
-    @if (showAdminSettingsLink$ | async) {
+  <bit-section class="app-settings-group">
+    <bit-section-header>
+      <h2 bitTypography="h6">{{ "preferences" | i18n }}</h2>
+    </bit-section-header>
+    <bit-item-group>
       <bit-item>
-        <a bit-item-content routerLink="/admin" [truncate]="false">
-          <i slot="start" class="bwi bwi-business" aria-hidden="true"></i>
+        <a bit-item-content routerLink="/account-security" [truncate]="false">
+          <i slot="start" class="bwi bwi-key" aria-hidden="true"></i>
+          {{ "accountSecurity" | i18n }}
+          <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
+        </a>
+      </bit-item>
+      <bit-item>
+        <a bit-item-content routerLink="/autofill" [truncate]="false">
+          <i slot="start" class="bwi bwi-check-circle" aria-hidden="true"></i>
           <div class="tw-flex tw-items-center tw-justify-center">
-            <p class="tw-pr-2">{{ "admin" | i18n }}</p>
-            @if (showAdminBadge$ | async) {
+            <p class="tw-pr-2">{{ "autofillNoun" | i18n }}</p>
+            @if (showAutofillBadge$ | async) {
               <bit-berry
                 variant="danger"
                 [value]="1"
@@ -103,37 +60,49 @@
           <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
         </a>
       </bit-item>
-    }
+      <bit-item>
+        <a bit-item-content routerLink="/notifications" [truncate]="false">
+          <i slot="start" class="bwi bwi-bell" aria-hidden="true"></i>
+          {{ "notifications" | i18n }}
+          <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
+        </a>
+      </bit-item>
+      <bit-item>
+        <a bit-item-content routerLink="/vault-settings" [truncate]="false">
+          <i slot="start" class="bwi bwi-vault" aria-hidden="true"></i>
+          {{ "settingsVaultOptions" | i18n }}
+          <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
+        </a>
+      </bit-item>
+      <bit-item>
+        <a bit-item-content routerLink="/appearance" [truncate]="false">
+          <i slot="start" class="bwi bwi-brush" aria-hidden="true"></i>
+          {{ "appearance" | i18n }}
+          <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
+        </a>
+      </bit-item>
 
-    <bit-item>
-      <a bit-item-content routerLink="/about" [truncate]="false">
-        <i slot="start" class="bwi bwi-info-circle" aria-hidden="true"></i>
-        {{ "about" | i18n }}
-        <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
-      </a>
-    </bit-item>
-    <bit-item>
-      <a bit-item-content routerLink="/download-bitwarden" [truncate]="false">
-        <i slot="start" class="bwi bwi-mobile" aria-hidden="true"></i>
-        <div class="tw-flex tw-items-center">
-          <p class="tw-pr-2">{{ "downloadBitwardenApps" | i18n }}</p>
-          @if (showDownloadBitwardenNudge$ | async) {
-            <bit-berry
-              variant="danger"
-              [value]="1"
-              [attr.aria-label]="'nudgeBadgeAria' | i18n"
-            ></bit-berry>
-          }
-        </div>
-        <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
-      </a>
-    </bit-item>
-    <bit-item>
-      <a bit-item-content routerLink="/more-from-bitwarden" [truncate]="false">
-        <i slot="start" class="bwi bwi-grid" aria-hidden="true"></i>
-        {{ "moreFromBitwarden" | i18n }}
-        <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
-      </a>
-    </bit-item>
-  </bit-item-group>
+      @if (showAdminSettingsLink$ | async) {
+        <bit-item>
+          <a bit-item-content routerLink="/admin" [truncate]="false">
+            <i slot="start" class="bwi bwi-business" aria-hidden="true"></i>
+            {{ "admin" | i18n }}
+            <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
+          </a>
+        </bit-item>
+      }
+    </bit-item-group>
+  </bit-section>
+
+  <bit-section class="app-settings-group" disableMargin>
+    <bit-item-group>
+      <bit-item>
+        <a bit-item-content routerLink="/about" [truncate]="false">
+          <i slot="start" class="bwi bwi-info-circle" aria-hidden="true"></i>
+          {{ "about" | i18n }}
+          <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
+        </a>
+      </bit-item>
+    </bit-item-group>
+  </bit-section>
 </popup-page>

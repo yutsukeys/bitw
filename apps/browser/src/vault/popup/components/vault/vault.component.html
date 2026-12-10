@@ -19,8 +19,18 @@
         ></app-new-item-dropdown>
       }
 
+      <button
+        id="vault_button_manage-items"
+        bitIconButton="bwi-list-alt"
+        size="small"
+        type="button"
+        buttonType="primaryGhost"
+        data-testid="vault-manage-items-button"
+        [label]="'manageItems' | i18n"
+        (click)="openManageTab()"
+      ></button>
+      <app-lock-button></app-lock-button>
       <app-pop-out></app-pop-out>
-      <app-current-account></app-current-account>
     </ng-container>
   </popup-header>
   @if (vfo1Enabled() && (canCreateCipher$ | async)) {
@@ -67,7 +77,6 @@
 
   @if (vfo1Enabled() && vaultState !== VaultStateEnum.Empty) {
     <ng-container slot="full-width-notice">
-      <vault-at-risk-password-callout></vault-at-risk-password-callout>
       <vault-organization-user-notifications></vault-organization-user-notifications>
     </ng-container>
   } @else if (vfo1Enabled()) {
@@ -78,24 +87,6 @@
 
   <!-- Outside the page's scroll area; with vfo1 it collapses alongside the title bar. -->
   <ng-container slot="above-scroll-area">
-    @if (showPremiumSpotlight$ | async) {
-      <bit-callout
-        [title]="'unlockAdvancedSecurity' | i18n"
-        [icon]="null"
-        (dismiss)="dismissVaultNudgeSpotlight(NudgeType.PremiumUpgrade)"
-      >
-        {{ "unlockAdvancedSecurityDesc" | i18n }}
-        <button
-          slot="end"
-          bitButton
-          type="button"
-          buttonType="primary"
-          (click)="showPremiumDialog()"
-        >
-          {{ "explorePremium" | i18n }}
-        </button>
-      </bit-callout>
-    }
     @if (vaultState === VaultStateEnum.Empty && showEmptyVaultSpotlight$ | async) {
       <bit-callout
         [title]="'emptyVaultNudgeTitle' | i18n"
@@ -119,10 +110,8 @@
         class="-tw-mx-5 -tw-mt-3 tw-flex tw-flex-col tw-px-2 tw-mb-3"
       ></vault-organization-user-notifications>
     } @else {
-      <!-- At-Risk callout displays as a banner and should always remain visually above all other callouts -->
       <!-- When vfo1 is enabled these are rendered in the full-width-notice slot instead -->
       @if (!vfo1Enabled()) {
-        <vault-at-risk-password-callout></vault-at-risk-password-callout>
         <vault-organization-user-notifications
           class="-tw-mx-5 -tw-mt-3 tw-flex tw-flex-col tw-px-2 tw-mb-3"
         ></vault-organization-user-notifications>

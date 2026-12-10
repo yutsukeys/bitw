@@ -1,0 +1,294 @@
+/* flat-chrome: part of the flat popup theme (see flat-theme.css for the palette and conventions).
+ *
+ * The popup's own chrome: the page header (title left, a tight toolbar of 28px ghost icon buttons
+ * right), the Add button, the lock button, the Settings list grouping, the account rows and the
+ * bottom navigation. */
+
+/* ---------- header ---------- */
+/* Title and toolbar line up with the page content edge (popup-page pads by 0.75rem). */
+:root:root popup-header > header {
+  padding-left: 0.75rem !important;
+  padding-right: 0.75rem !important;
+}
+:root:root
+  popup-header
+  > header:has([data-testid="title-bar"] button[bitIconButton="bwi-angle-left"]) {
+  padding-left: 6px !important;
+}
+
+/* the right-hand column of the title bar is the toolbar */
+:root:root popup-header [data-testid="title-bar"] > div > div:last-child {
+  gap: 2px !important;
+  height: 32px !important;
+}
+
+/* toolbar buttons: 28px ghost squares, muted icon, soft hover */
+:root:root
+  popup-header
+  :where([data-testid="title-bar"] > div > div:last-child)
+  button[bitIconButton] {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--flat-mute) !important;
+  box-shadow: none !important;
+  transition:
+    background-color 140ms ease-out,
+    color 140ms ease-out;
+}
+:root:root
+  popup-header
+  :where([data-testid="title-bar"] > div > div:last-child)
+  button[bitIconButton]
+  .bwi {
+  font-size: 16px !important;
+  line-height: 1 !important;
+  color: inherit !important;
+}
+:root:root
+  popup-header
+  :where([data-testid="title-bar"] > div > div:last-child)
+  button[bitIconButton]:hover:not([aria-disabled="true"]) {
+  background: var(--flat-soft) !important;
+  color: var(--flat-fg) !important;
+}
+:root:root
+  popup-header
+  :where([data-testid="title-bar"] > div > div:last-child)
+  button[bitIconButton]:focus-visible {
+  outline: 2px solid var(--flat-acc) !important;
+  outline-offset: 0 !important;
+  color: var(--flat-fg) !important;
+}
+:root:root
+  popup-header
+  :where([data-testid="title-bar"] > div > div:last-child)
+  button[aria-disabled="true"] {
+  opacity: 0.45 !important;
+  cursor: default !important;
+}
+
+/* Add: the one accent action in the toolbar. Accent plus, accent-soft on hover and while its menu
+   is open (bit-menu sets aria-expanded on the trigger). */
+:root:root popup-header button[bitIconButton].app-header-add {
+  color: var(--flat-acc) !important;
+}
+:root:root popup-header button[bitIconButton].app-header-add .bwi {
+  font-size: 17px !important;
+  font-weight: 600;
+}
+:root:root popup-header button[bitIconButton].app-header-add:hover:not([aria-disabled="true"]),
+:root:root popup-header button[bitIconButton].app-header-add[aria-expanded="true"] {
+  background: var(--flat-acc-soft) !important;
+  color: var(--flat-acc) !important;
+}
+/* after the menu closes (Escape returns focus here) do not keep a pressed look */
+:root:root popup-header button[bitIconButton].app-header-add:focus:not(:focus-visible):not(:hover) {
+  background: transparent !important;
+}
+
+/* ---------- Settings: small muted section labels over hairline lists ---------- */
+:root:root bit-section.app-settings-group {
+  margin-bottom: 14px !important;
+}
+:root:root bit-section.app-settings-group:last-of-type {
+  margin-bottom: 0 !important;
+}
+:root:root bit-section.app-settings-group bit-section-header {
+  padding: 0 0 4px !important;
+}
+:root:root bit-section.app-settings-group bit-section-header h2 {
+  margin: 0 !important;
+}
+
+/* ---------- in-page icon buttons: the header toolbar's quiet 16px glyph ----------
+   Row actions (copy, launch, more), trailing row buttons, field suffixes (eye, generate), the
+   generator's regenerate/copy and the item footer all use one size and one muted tone; hover brings
+   back full contrast. Danger buttons keep their colour. */
+:root:root bit-item-action button[bitIconButton],
+:root:root bit-item [slot="end"] button[bitIconButton],
+:root:root bit-form-field button[bitSuffix],
+:root:root tools-credential-generator > bit-card button[bitIconButton],
+:root:root popup-footer button[bitIconButton] {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition:
+    background-color 140ms ease-out,
+    color 140ms ease-out;
+}
+:root:root tools-credential-generator > bit-card button[bitIconButton],
+:root:root popup-footer button[bitIconButton] {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+}
+:root:root bit-item-action button[bitIconButton]:not([buttonType*="danger"]),
+:root:root bit-item [slot="end"] button[bitIconButton]:not([buttonType*="danger"]),
+:root:root bit-form-field button[bitSuffix]:not([buttonType*="danger"]),
+:root:root tools-credential-generator > bit-card button[bitIconButton],
+:root:root popup-footer button[bitIconButton]:not([buttonType*="danger"]) {
+  color: var(--flat-mute) !important;
+}
+:root:root :is(bit-item-action, bit-item [slot="end"], popup-footer) button[bitIconButton] .bwi,
+:root:root bit-form-field button[bitSuffix] .bwi,
+:root:root tools-credential-generator > bit-card button[bitIconButton] .bwi {
+  font-size: 16px !important;
+  line-height: 1 !important;
+  color: inherit !important;
+}
+:root:root
+  bit-item-action
+  button[bitIconButton]:not([buttonType*="danger"]):hover:not([aria-disabled="true"]),
+:root:root
+  bit-item
+  [slot="end"]
+  button[bitIconButton]:not([buttonType*="danger"]):hover:not([aria-disabled="true"]),
+:root:root
+  bit-form-field
+  button[bitSuffix]:not([buttonType*="danger"]):hover:not([aria-disabled="true"]),
+:root:root
+  tools-credential-generator
+  > bit-card
+  button[bitIconButton]:hover:not([aria-disabled="true"]),
+:root:root
+  popup-footer
+  button[bitIconButton]:not([buttonType*="danger"]):hover:not([aria-disabled="true"]) {
+  color: var(--flat-fg) !important;
+  background: var(--flat-soft) !important;
+}
+:root:root
+  popup-footer
+  button[bitIconButton][buttonType*="danger"]:hover:not([aria-disabled="true"]) {
+  background: var(--flat-soft) !important;
+}
+/* trailing glyphs that are not buttons (About's external links, the folder row pencil) */
+:root:root bit-item [slot="end"].bwi:not(.bwi-angle-right),
+:root:root bit-item bit-icon[slot="end"],
+:root:root bit-item [bit-item-content] [data-bit-item-end-slot] .bwi:not(.bwi-angle-right) {
+  font-size: 16px !important;
+  color: var(--flat-mute) !important;
+}
+
+/* row icons: one muted 16px column so labels line up */
+:root:root bit-item [slot="start"].bwi,
+:root:root bit-item bit-icon[slot="start"] {
+  width: 18px;
+  font-size: 16px !important;
+  text-align: center;
+  color: var(--flat-mute) !important;
+}
+:root:root bit-item [slot="end"].bwi-angle-right {
+  font-size: 13px !important;
+  color: var(--flat-faint) !important;
+}
+:root:root bit-item:hover [slot="end"].bwi-angle-right {
+  color: var(--flat-mute) !important;
+}
+/* the account row: email over host, a touch more air than a plain row */
+:root:root bit-item a[data-testid="settings-account-row"] {
+  padding-top: 7px !important;
+  padding-bottom: 7px !important;
+}
+:root:root bit-item a[data-testid="settings-account-row"] [slot="secondary"] {
+  display: block;
+  margin-top: 1px;
+}
+
+/* account switcher: the status glyph at the end of each account row */
+:root:root bit-item .app-account-status {
+  font-size: 15px !important;
+  color: var(--flat-mute) !important;
+}
+
+/* ---------- bottom navigation: three items on one hairline ---------- */
+:root:root bit-bottom-navigation > footer {
+  background: var(--flat-bg) !important;
+  border: 0 !important;
+  border-top: 1px solid var(--flat-line) !important;
+  box-shadow: none !important;
+}
+:root:root bit-bottom-navigation nav,
+:root:root bit-bottom-navigation nav > [role="list"] {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+:root:root bit-bottom-navigation nav > [role="list"] {
+  padding: 0 8px !important;
+  gap: 0 !important;
+}
+:root:root bit-bottom-nav-item {
+  flex: 1 1 0;
+  min-width: 0;
+}
+:root:root bit-bottom-nav-item > button {
+  height: 48px !important;
+  padding: 5px 4px 4px !important;
+  gap: 3px !important;
+  justify-content: center !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--flat-mute) !important;
+  font-weight: 400 !important;
+  transition: color 140ms ease-out;
+}
+:root:root bit-bottom-nav-item > button:hover {
+  background: transparent !important;
+  color: var(--flat-fg) !important;
+}
+:root:root bit-bottom-nav-item > button[aria-current="page"] {
+  color: var(--flat-acc) !important;
+  font-weight: 500 !important;
+}
+:root:root bit-bottom-nav-item > button:focus-visible {
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: 2px solid var(--flat-acc) !important;
+  outline-offset: -2px !important;
+}
+/* the new icons draw in currentColor; neutralise the library's per-path fill rules */
+:root:root bit-bottom-nav-item bit-svg,
+:root:root bit-bottom-nav-item bit-svg svg {
+  display: block;
+  width: 20px !important;
+  height: 20px !important;
+}
+/* the library paints `svg path` with the brand fill on hover/focus; line paths must stay unfilled */
+:root:root bit-bottom-nav-item bit-svg path:not(.tw-fill-current) {
+  fill: none !important;
+}
+:root:root bit-bottom-nav-item bit-svg .tw-fill-current {
+  fill: currentColor !important;
+}
+:root:root bit-bottom-nav-item > button span {
+  font-size: 11px !important;
+  line-height: 13px !important;
+  letter-spacing: 0.1px;
+}
+/* settings berry: a small dot on the gear's shoulder, ringed by the bar colour */
+:root:root bit-bottom-nav-item bit-berry {
+  transform: translate(3px, -1px);
+  box-shadow: 0 0 0 2px var(--flat-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:root popup-header button[bitIconButton],
+  :root:root bit-item-action button[bitIconButton],
+  :root:root bit-item [slot="end"] button[bitIconButton],
+  :root:root bit-form-field button[bitSuffix],
+  :root:root tools-credential-generator > bit-card button[bitIconButton],
+  :root:root popup-footer button[bitIconButton],
+  :root:root bit-bottom-nav-item > button {
+    transition: none !important;
+  }
+}

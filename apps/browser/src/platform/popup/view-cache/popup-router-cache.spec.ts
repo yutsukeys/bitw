@@ -1,3 +1,4 @@
+import { Location } from "@angular/common";
 import { Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { Router, UrlSerializer, UrlTree } from "@angular/router";
@@ -17,6 +18,7 @@ import { UserId } from "@bitwarden/common/types/guid";
 import { POPUP_ROUTE_HISTORY_KEY } from "../../services/popup-view-cache-background.service";
 
 import {
+  inFullPageTab,
   PopupRouterCacheService,
   popupRouterCacheGuard,
   resetPopupRouteHistory,
@@ -162,6 +164,66 @@ describe("Popup router cache guard", () => {
         url: "/a",
       },
     ]);
+  });
+});
+
+describe("Popup router cache in a full-page tab (?uilocation=tab)", () => {
+  const fakeGlobalStateProvider = new FakeGlobalStateProvider();
+  const cached = [{ url: "/tabs/vault" }, { url: "/view-cipher?cipherId=gone" }];
+  let originalUrl: string;
+
+  beforeEach(async () => {
+    originalUrl = window.location.href;
+    TestBed.configureTestingModule({
+      imports: [RouterTestingModule.withRoutes([{ path: "a", component: EmptyComponent }])],
+      providers: [{ provide: GlobalStateProvider, useValue: fakeGlobalStateProvider }],
+    });
+    await fakeGlobalStateProvider.get(POPUP_ROUTE_HISTORY_KEY).update(() => cached);
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, "", originalUrl);
+  });
+
+  const create = () => TestBed.runInInjectionContext(() => new PopupRouterCacheService());
+
+  it("replays the popup's routes into the toolbar popup", async () => {
+    const go = jest.spyOn(TestBed.inject(Location), "go");
+    create();
+    await flushPromises();
+
+    expect(go.mock.calls.map(([url]) => url)).toEqual(cached.map((h) => h.url));
+  });
+
+  it("neither replays nor redirects to the popup's routes in a tab", async () => {
+    window.history.replaceState(null, "", "/popup/index.html?uilocation=tab#/manage");
+    const go = jest.spyOn(TestBed.inject(Location), "go");
+    create();
+    await flushPromises();
+
+    expect(go).not.toHaveBeenCalled();
+    const response = await firstValueFrom(
+      TestBed.runInInjectionContext(() => popupRouterCacheGuard()),
+    );
+    expect(response).toBe(true);
+  });
+
+  it("does not record the tab's own routes", async () => {
+    window.history.replaceState(null, "", "/popup/index.html?uilocation=tab#/manage");
+    create();
+    await TestBed.inject(Router).navigate(["a"]);
+    await flushPromises();
+
+    expect(
+      await firstValueFrom(fakeGlobalStateProvider.get(POPUP_ROUTE_HISTORY_KEY).state$),
+    ).toEqual(cached);
+  });
+
+  it("treats a popout window like the popup", () => {
+    window.history.replaceState(null, "", "/popup/index.html?uilocation=popout#/tabs/vault");
+    expect(inFullPageTab(window)).toBe(false);
+    window.history.replaceState(null, "", "/popup/index.html?uilocation=tab#/manage");
+    expect(inFullPageTab(window)).toBe(true);
   });
 });
 

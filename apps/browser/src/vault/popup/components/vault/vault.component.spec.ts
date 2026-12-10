@@ -8,13 +8,12 @@ import { mock, MockProxy } from "jest-mock-extended";
 import { BehaviorSubject, Observable, Subject, of } from "rxjs";
 
 import { CollectionService } from "@bitwarden/admin-console/common";
-import { PremiumUpgradeDialogComponent } from "@bitwarden/angular/billing/components";
-import { NudgeType, NudgesService, PremiumUpsellService } from "@bitwarden/angular/vault";
+import { NudgeType, NudgesService } from "@bitwarden/angular/vault";
 import {
   AutoConfirmExtensionSetupDialogComponent,
   AutomaticUserConfirmationService,
 } from "@bitwarden/auto-confirm/angular";
-import { CurrentAccountComponent } from "@bitwarden/browser/auth/popup/account-switching/current-account.component";
+import { LockButtonComponent } from "@bitwarden/browser/auth/popup/account-switching/lock-button.component";
 import AutofillService from "@bitwarden/browser/autofill/services/autofill.service";
 import { PopOutComponent } from "@bitwarden/browser/platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "@bitwarden/browser/platform/popup/layout/popup-header.component";
@@ -56,6 +55,7 @@ import BrowserPopupUtils from "../../../../platform/browser/browser-popup-utils"
 import { ImportConfirmationPopupService } from "../../../../tools/popup/settings/import/import-confirmation-popup.service";
 import { ImportUpgradeNavigationService } from "../../../../tools/popup/settings/import/import-upgrade-navigation.service";
 import { IntroCarouselService } from "../../services/intro-carousel.service";
+import { VaultManageNavigationService } from "../../services/vault-manage-navigation.service";
 import { VaultPopupAutofillService } from "../../services/vault-popup-autofill.service";
 import { VaultPopupItemsService } from "../../services/vault-popup-items.service";
 import { VaultPopupListFiltersService } from "../../services/vault-popup-list-filters.service";
@@ -64,7 +64,6 @@ import { VaultPopupListTableService } from "../../services/vault-popup-list-tabl
 import { VaultPopupLoadingService } from "../../services/vault-popup-loading.service";
 import { VaultPopupScrollPositionService } from "../../services/vault-popup-scroll-position.service";
 import { VaultPopupTourService } from "../../services/vault-popup-tour.service";
-import { AtRiskPasswordCalloutComponent } from "../at-risk-callout/at-risk-password-callout.component";
 
 import { AutofillVaultListItemsComponent } from "./autofill-vault-list-items/autofill-vault-list-items.component";
 import { BlockedInjectionBanner } from "./blocked-injection-banner/blocked-injection-banner.component";
@@ -105,12 +104,12 @@ export class VaultSwitcherStubComponent {
 }
 
 @Component({
-  selector: "app-current-account",
+  selector: "app-lock-button",
   standalone: true,
   template: "",
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-class CurrentAccountStubComponent {}
+class LockButtonStubComponent {}
 
 @Component({
   selector: "app-new-item-dropdown",
@@ -146,14 +145,6 @@ class BlockedInjectionBannerStubComponent {}
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 class FillAssistActiveBannerStubComponent {}
-
-@Component({
-  selector: "vault-at-risk-password-callout",
-  standalone: true,
-  template: "",
-  changeDetection: ChangeDetectionStrategy.OnPush,
-})
-class VaultAtRiskCalloutStubComponent {}
 
 @Component({
   selector: "vault-organization-user-notifications",
@@ -206,10 +197,6 @@ const mockDialogRef = {
 } as unknown as import("@bitwarden/components").DialogRef<any, any>;
 
 jest
-  .spyOn(PremiumUpgradeDialogComponent, "open")
-  .mockImplementation((_: DialogService) => mockDialogRef as any);
-
-jest
   .spyOn(DecryptionFailureDialogComponent, "open")
   .mockImplementation((_: DialogService, _params: any) => mockDialogRef as any);
 
@@ -235,6 +222,8 @@ describe("VaultComponent", () => {
   function queryAllSpotlights(fixture: any): HTMLElement[] {
     return Array.from(fixture.nativeElement.querySelectorAll("bit-callout")) as HTMLElement[];
   }
+
+  const manageNavSvc = { openManageTab: jest.fn().mockResolvedValue(undefined) };
 
   const itemsSvc: any = {
     emptyVault$: new BehaviorSubject<boolean>(false),
@@ -333,10 +322,6 @@ describe("VaultComponent", () => {
   const importUpgradeNavigationSvc = mock<ImportUpgradeNavigationService>();
   const importConfirmationPopupSvc = mock<ImportConfirmationPopupService>();
 
-  const premiumUpsellSvc = {
-    showUpsell: jest.fn().mockReturnValue(false),
-  };
-
   const autoConfirmSvc = {
     configuration$: jest.fn().mockReturnValue(of({})),
     canManageAutoConfirm$: jest.fn().mockReturnValue(of(false)),
@@ -350,13 +335,13 @@ describe("VaultComponent", () => {
     // No import result is pending unless a test says so.
     importConfirmationPopupSvc.conditionallyOpen.mockReset();
     importConfirmationPopupSvc.conditionallyOpen.mockResolvedValue(false);
-    premiumUpsellSvc.showUpsell.mockReturnValue(false);
     routeParams$.next(convertToParamMap({}));
     vaultNav$.next({ vaults: [], organizationDataOwnership: false });
     await TestBed.configureTestingModule({
       imports: [VaultComponent, RouterTestingModule],
       providers: [
         provideNoopAnimations(),
+        { provide: VaultManageNavigationService, useValue: manageNavSvc },
         { provide: VaultPopupItemsService, useValue: itemsSvc },
         { provide: VaultPopupListFiltersService, useValue: filtersSvc },
         {
@@ -442,7 +427,6 @@ describe("VaultComponent", () => {
             memberOrganizations$: jest.fn().mockReturnValue(of([])),
           },
         },
-        { provide: PremiumUpsellService, useValue: premiumUpsellSvc },
         {
           provide: CollectionService,
           useValue: { decryptedCollections$: jest.fn().mockReturnValue(of([])) },
@@ -456,12 +440,11 @@ describe("VaultComponent", () => {
         imports: [
           PopupHeaderComponent,
           VaultHeaderComponent,
-          CurrentAccountComponent,
+          LockButtonComponent,
           NewItemDropdownComponent,
           PopOutComponent,
           BlockedInjectionBanner,
           FillAssistActiveBannerComponent,
-          AtRiskPasswordCalloutComponent,
           AutofillVaultListItemsComponent,
           VaultListItemsContainerComponent,
           VaultOrganizationUserNotificationsComponent,
@@ -476,12 +459,11 @@ describe("VaultComponent", () => {
         imports: [
           PopupHeaderStubComponent,
           VaultHeaderStubComponent,
-          CurrentAccountStubComponent,
+          LockButtonStubComponent,
           NewItemDropdownStubComponent,
           PopOutStubComponent,
           BlockedInjectionBannerStubComponent,
           FillAssistActiveBannerStubComponent,
-          VaultAtRiskCalloutStubComponent,
           AutofillVaultListItemsStubComponent,
           VaultListItemsContainerStubComponent,
           VaultOrganizationUserNotificationsStubComponent,
@@ -494,6 +476,14 @@ describe("VaultComponent", () => {
 
     defaultFixture = TestBed.createComponent(VaultComponent);
     component = defaultFixture.componentInstance;
+  });
+
+  describe("header", () => {
+    it("opens the full-page manager from the header button", async () => {
+      await (component as any).openManageTab();
+
+      expect(manageNavSvc.openManageTab).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("vaultState", () => {
@@ -923,11 +913,6 @@ describe("VaultComponent", () => {
     }));
   });
 
-  it("showPremiumDialog opens PremiumUpgradeDialogComponent", () => {
-    component["showPremiumDialog"]();
-    expect(PremiumUpgradeDialogComponent.open).toHaveBeenCalledTimes(1);
-  });
-
   it("navigateToImport navigates to import route", fakeAsync(async () => {
     configSvc.getFeatureFlag.mockResolvedValue(false);
     const ngRouter = TestBed.inject(Router);
@@ -997,7 +982,7 @@ describe("VaultComponent", () => {
     expect(spy).toHaveBeenCalledWith(NudgeType.HasVaultItems, "user-xyz");
   }));
 
-  it("renders Premium spotlight when eligible and opens dialog on click", fakeAsync(() => {
+  it("never renders a Premium spotlight, even for an eligible account", fakeAsync(() => {
     activeAccount$.next({
       id: "user-1",
       creationDate: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
@@ -1006,7 +991,6 @@ describe("VaultComponent", () => {
     itemsSvc.cipherCount$.next(10);
 
     hasPremiumFromAnySource$.next(false);
-    premiumUpsellSvc.showUpsell.mockReturnValue(true);
 
     configSvc.getFeatureFlag$.mockImplementation((_flag: string) => of(true));
 
@@ -1024,20 +1008,8 @@ describe("VaultComponent", () => {
 
     fixture.detectChanges();
 
-    const spotlights = Array.from(
-      fixture.nativeElement.querySelectorAll("bit-callout"),
-    ) as HTMLElement[];
-    expect(spotlights.length).toBe(1);
-
-    const spotDe = fixture.debugElement.query(By.css("bit-callout"));
-    expect(spotDe).toBeTruthy();
-
-    const button = spotDe.query(By.css("[slot='end']"));
-    button.nativeElement.click();
-
-    fixture.detectChanges();
-
-    expect(PremiumUpgradeDialogComponent.open).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.querySelectorAll("bit-callout").length).toBe(0);
+    expect(fixture.nativeElement.textContent).not.toContain("unlockAdvancedSecurity");
   }));
 
   it("renders Empty-Vault spotlight when vaultState is Empty and nudge is on", fakeAsync(() => {

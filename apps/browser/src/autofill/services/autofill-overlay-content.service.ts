@@ -38,6 +38,7 @@ import {
   debounce,
   elementIsFillableFormField,
   elementIsSelectElement,
+  elementIsTextAreaElement,
   getAttributeBoolean,
   isReadonlyOrDisabledFormFieldElement,
   isSubFramePositioningMessageData,
@@ -1117,6 +1118,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       accountCreationFieldType: autofillFieldData?.accountCreationFieldType,
       focusedFieldForm: autofillFieldData?.form ?? undefined,
       focusedFieldOpid: autofillFieldData?.opid,
+      focusedFieldIsTextArea: elementIsTextAreaElement(formFieldElement),
     };
 
     const allFields = this.formFieldElements;

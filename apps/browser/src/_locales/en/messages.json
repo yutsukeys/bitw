@@ -7053,6 +7053,24 @@
   "accountSecurity": {
     "message": "Account security"
   },
+  "account": {
+    "message": "Account",
+    "description": "Heading of the Settings section that holds the signed-in account, Lock now and Log out."
+  },
+  "preferences": {
+    "message": "Preferences",
+    "description": "Heading of the Settings section that groups the settings pages."
+  },
+  "accountOptions": {
+    "message": "Account options for $EMAIL$",
+    "description": "Accessible name of the Settings row that opens the account page.",
+    "placeholders": {
+      "email": {
+        "content": "$1",
+        "example": "user@example.com"
+      }
+    }
+  },
   "phishingBlocker": {
     "message": "Phishing Blocker"
   },
@@ -7811,6 +7829,129 @@
   },
   "noItemsInTrash": {
     "message": "No items in trash"
+  },
+  "manageItems": {
+    "message": "Manage items",
+    "description": "Title of the full-page vault manager, and the settings row that opens it in a new tab."
+  },
+  "oneItem": {
+    "message": "1 item",
+    "description": "Item count when there is exactly one item."
+  },
+  "itemsShownOfTotal": {
+    "message": "$SHOWN$ of $TOTAL$ items",
+    "description": "Item count in the vault manager while a search or filter hides some items.",
+    "placeholders": {
+      "shown": { "content": "$1", "example": "3" },
+      "total": { "content": "$2", "example": "15" }
+    }
+  },
+  "updatingItemsProgress": {
+    "message": "Updating $DONE$ of $TOTAL$…",
+    "description": "Progress of a bulk action in the vault manager.",
+    "placeholders": {
+      "done": { "content": "$1", "example": "3" },
+      "total": { "content": "$2", "example": "10" }
+    }
+  },
+  "selectAll": {
+    "message": "Select all"
+  },
+  "selectItemA11y": {
+    "message": "Select $NAME$",
+    "placeholders": {
+      "name": { "content": "$1", "example": "My login" }
+    }
+  },
+  "moveToFolder": {
+    "message": "Move to folder"
+  },
+  "allFolders": {
+    "message": "All folders"
+  },
+  "allTypes": {
+    "message": "All types"
+  },
+  "yesterday": {
+    "message": "Yesterday"
+  },
+  "itemsAddedToFolder": {
+    "message": "Items moved to folder"
+  },
+  "itemsNowHaveNoFolder": {
+    "message": "Items removed from folder"
+  },
+  "itemMovedToFolder": {
+    "message": "Item moved to folder"
+  },
+  "itemRemovedFromFolder": {
+    "message": "Item removed from folder"
+  },
+  "emptyTrash": {
+    "message": "Empty trash",
+    "description": "Vault manager action that permanently deletes every item in the trash."
+  },
+  "emptyTrashTitle": {
+    "message": "Empty trash?"
+  },
+  "emptyTrashDesc": {
+    "message": "All $COUNT$ items in the trash will be permanently deleted. This can't be undone.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "12" }
+    }
+  },
+  "emptyTrashDescOne": {
+    "message": "The item in the trash will be permanently deleted. This can't be undone."
+  },
+  "dateDeleted": {
+    "message": "Deleted",
+    "description": "Vault manager column head: when a trashed item was deleted."
+  },
+  "itemDetailsColumn": {
+    "message": "Details",
+    "description": "Vault manager column head for each item's secondary text: a login's username, a card's brand and last digits, an identity's name."
+  },
+  "itemsAddedToFavorites": {
+    "message": "Items added to favorites"
+  },
+  "itemsRemovedFromFavorites": {
+    "message": "Items removed from favorites"
+  },
+  "deleteSelectedItemsTitle": {
+    "message": "Send $COUNT$ items to trash?",
+    "placeholders": {
+      "count": { "content": "$1", "example": "3" }
+    }
+  },
+  "deleteSelectedItemsDesc": {
+    "message": "You can restore them from the trash."
+  },
+  "permanentlyDeleteSelectedItemsTitle": {
+    "message": "Permanently delete $COUNT$ items?",
+    "placeholders": {
+      "count": { "content": "$1", "example": "3" }
+    }
+  },
+  "permanentlyDeleteSelectedItemsDesc": {
+    "message": "This can't be undone."
+  },
+  "permanentlyDelete": {
+    "message": "Delete permanently"
+  },
+  "deletedItems": {
+    "message": "Items sent to trash"
+  },
+  "permanentlyDeletedItems": {
+    "message": "Items permanently deleted"
+  },
+  "restoredItems": {
+    "message": "Items restored"
+  },
+  "missingPermissions": {
+    "message": "Skipped $COUNT$ items you don't have permission to change.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "2" }
+    }
   },
   "noItemsInTrashDesc": {
     "message": "Items you delete will appear here and be permanently deleted after 30 days"

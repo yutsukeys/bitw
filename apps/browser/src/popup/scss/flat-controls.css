@@ -1,0 +1,430 @@
+/**
+ * flat-controls: form fields, buttons, tooltips, toasts, dialogs and the lock screen for the flat
+ * popup theme (palette and the `:root:root ... !important` convention live in flat-theme.css).
+ * Loaded last, so it wins ties with the other flat-*.css sheets.
+ *
+ * Token overrides here are scoped to the elements that need them, never to :root, because the
+ * stock tokens (--color-border-strong, --color-fg-contrast, ...) have other users that rely on
+ * their stock values.
+ */
+
+/* ---------- form fields: hairline border, values at body size ---------- */
+/* The field container draws its border with --color-border-strong (stock slate gray-400). Only the
+   default colour changes: focus (border-brand), error (!border-danger) and disabled (border-base)
+   keep their own classes. */
+:root:root bit-form-field [bitfieldcontainer] {
+  --color-border-strong: var(--flat-line2);
+  --color-border-danger: var(--flat-bad);
+}
+:root:root bit-form-field [bitfieldcontainer]:not(:has(:focus-visible)):hover {
+  --color-border-strong: color-mix(in srgb, var(--flat-line2) 55%, var(--flat-mute));
+}
+/* standalone bitInput (no field container) uses secondary-500, also slate */
+:root:root :is(input, select, textarea).tw-border-secondary-500:not(:focus) {
+  border-color: var(--flat-line2);
+}
+
+/* tw-text-sm is 12.25px on the 14px root: smaller than the 12.5px labels above the values */
+:root:root bit-form-field input,
+:root:root bit-form-field select,
+:root:root bit-form-field textarea,
+:root:root bit-form-field .ng-select .ng-value-label,
+:root:root bit-form-field .ng-select .ng-placeholder,
+:root:root bit-form-field .ng-select input,
+:root:root bit-search input {
+  font-size: 14px !important;
+}
+:root:root bit-form-field [bitfieldcontainer] {
+  line-height: 20px;
+}
+/* inline field errors: 12px, danger colour, no oversized glyph */
+:root:root bit-form-field bit-error {
+  margin-top: 4px !important;
+  font-size: 12px !important;
+  line-height: 16px !important;
+  color: var(--flat-bad) !important;
+}
+
+/* ---------- buttons ---------- */
+:root:root button[bitButton],
+:root:root a[bitButton] {
+  font-size: 13px !important;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out !important;
+}
+/* Primary hover/expanded/focus used --color-border-brand-strong (stock navy brand-900 in light,
+   pale brand-200 in dark), drawing an outline ring around the darker fill. Match it to the fill so
+   only the fill shifts. */
+:root:root [bitButton],
+:root:root [bitIconButton] {
+  --color-border-brand-strong: var(--color-bg-brand-strong);
+}
+/* dark: hover darkens the accent (the lighter --flat-acc-strong is for text on the dark surface;
+   under white text it drops below 3:1) */
+:root:root.theme_dark [bitButton],
+:root:root.theme_dark [bitIconButton] {
+  --color-bg-brand-strong: color-mix(in srgb, var(--flat-acc) 84%, #000);
+}
+
+/* Text on accent / danger / success fills is white in both themes. The stock dark theme sets
+   --color-fg-contrast to gray-900 (it is also the text colour on the light bg-contrast surfaces:
+   bulk-action bar, subtle buttons), so the token is overridden only on filled elements. */
+:root:root.theme_dark
+  :is(
+    .tw-bg-bg-brand,
+    .tw-bg-bg-danger,
+    .tw-bg-bg-success,
+    .tw-bg-bg-warning,
+    .tw-bg-bg-accent-primary-strong,
+    .tw-bg-primary-600,
+    .tw-bg-danger-600,
+    .tw-bg-success-600
+  ),
+:root:root.theme_dark :is(input[type="checkbox"], input[type="radio"]) {
+  --color-fg-contrast: #fff;
+  --color-fg-contrast-strong: #fff;
+  --color-text-contrast: 255 255 255;
+}
+
+/* danger buttons: the flat red, darker on hover, never a ring in another colour */
+:root:root [bitButton].tw-bg-bg-danger {
+  --color-bg-danger-strong: color-mix(in srgb, var(--flat-bad) 85%, #000);
+  --color-border-danger: var(--flat-bad);
+  --color-border-danger-strong: var(--color-bg-danger-strong);
+}
+
+/* secondary: hairline outline, neutral text; hover is a soft fill, not blue text */
+:root:root button[bitButton].tw-bg-bg-secondary,
+:root:root a[bitButton].tw-bg-bg-secondary {
+  --color-fg-brand-strong: var(--flat-fg);
+  border-color: var(--flat-line2) !important;
+}
+
+/* ---------- tooltips: a small quiet chip, no arrow ---------- */
+:root:root .bit-tooltip-container {
+  max-width: 15rem;
+  border-radius: 6px;
+  box-shadow: none;
+  transform: none;
+  transition: opacity 120ms ease-out;
+}
+:root:root .bit-tooltip-container::before,
+:root:root .bit-tooltip-container::after {
+  display: none;
+}
+:root:root .bit-tooltip-container[data-visible="true"] {
+  transform: none;
+}
+/* without the arrow the 10px cdk offset reads as detached: pull the chip 4px toward its trigger */
+:root:root .bit-tooltip-above-center .bit-tooltip-container {
+  translate: 0 4px;
+}
+:root:root .bit-tooltip-below-center .bit-tooltip-container {
+  translate: 0 -4px;
+}
+:root:root .bit-tooltip-left-center .bit-tooltip-container {
+  translate: 4px 0;
+}
+:root:root .bit-tooltip-right-center .bit-tooltip-container {
+  translate: -4px 0;
+}
+:root:root .bit-tooltip {
+  max-width: 15rem;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--flat-fg);
+  color: var(--flat-bg);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+/* dark: a raised hairline chip instead of a white flash */
+:root:root.theme_dark .bit-tooltip {
+  background: #2a2a2e;
+  color: var(--flat-fg);
+  box-shadow: inset 0 0 0 1px var(--flat-line2);
+}
+
+/* ---------- toasts: a compact floating pill, the variant only tints the icon ---------- */
+/* popup: centred just under the 44px header, as wide as the message */
+:root:root .toast-container.toast-top-full-width {
+  top: 52px;
+  right: auto;
+  bottom: auto;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  transform: translateX(-50%);
+}
+:root:root .toast-container.toast-top-full-width .ngx-toastr {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+}
+/* the popup UI opened in a tab or pop-out window (html.body-full without the manager) keeps the
+   popup placement; the manager tab keeps flat-manage.css's bottom-centre placement */
+html.body-full:not(:has(.vm)) .toast-container.toast-top-full-width {
+  top: 52px !important;
+  bottom: auto !important;
+  width: max-content !important;
+  max-width: min(420px, calc(100% - 24px)) !important;
+}
+html.body-full:not(:has(.vm)) .toast-container.toast-top-full-width .ngx-toastr {
+  width: auto !important;
+}
+:root:root bit-toast > div {
+  min-width: 0 !important;
+  margin: 0 0 6px !important;
+  border: 1px solid var(--flat-line2) !important;
+  border-radius: 8px !important;
+  background: var(--flat-bg) !important;
+  box-shadow: var(--flat-pop-shadow) !important;
+  color: var(--flat-fg) !important;
+}
+:root:root bit-toast > div > div:first-child {
+  gap: 8px !important;
+  padding: 6px 4px 6px 12px !important;
+  min-height: 36px;
+}
+:root:root bit-toast > div > div:first-child > i.bwi {
+  padding: 0 !important;
+  font-size: 15px !important;
+  line-height: 20px !important;
+  color: var(--flat-acc);
+}
+:root:root bit-toast > div > div:first-child > i.bwi-check-circle {
+  color: var(--flat-ok) !important;
+}
+:root:root bit-toast > div > div:first-child > i.bwi-error {
+  color: var(--flat-bad) !important;
+}
+:root:root bit-toast > div > div:first-child > i.bwi-exclamation-triangle {
+  color: var(--flat-warn) !important;
+}
+:root:root bit-toast [data-testid="toast-title"] {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 18px !important;
+}
+:root:root bit-toast [data-testid="toast-message"] {
+  margin: 0 !important;
+  font-size: 13px !important;
+  line-height: 18px !important;
+  color: var(--flat-fg) !important;
+}
+:root:root bit-toast [data-testid="toast-title"] + [data-testid="toast-message"] {
+  color: var(--flat-mute) !important;
+}
+:root:root bit-toast button[data-testid="bit-toast-close"] {
+  margin-left: 4px !important;
+  width: 24px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  border-color: transparent !important;
+  color: var(--flat-mute) !important;
+  font-size: 12px !important;
+}
+:root:root bit-toast button[data-testid="bit-toast-close"]:hover {
+  background: var(--flat-soft) !important;
+  color: var(--flat-fg) !important;
+}
+/* the countdown bar is noise on a 3-5 second message */
+:root:root bit-toast > div > div:last-child:not(:first-child) {
+  display: none !important;
+}
+
+/* ---------- simple (confirm) dialogs: 8px floating panel, left-aligned, inline buttons ---------- */
+:root:root :is(bit-simple-dialog, [bit-simple-dialog]) > div {
+  width: min(340px, calc(100vw - 32px)) !important;
+  margin: 16px 0 !important;
+  padding: 16px 0 !important;
+  border: 1px solid var(--flat-line2) !important;
+  border-radius: 8px !important;
+  background: var(--flat-bg) !important;
+  box-shadow: var(--flat-pop-shadow) !important;
+  color: var(--flat-fg) !important;
+}
+:root:root :is(bit-simple-dialog, [bit-simple-dialog]) > div > div:first-child {
+  align-items: flex-start !important;
+  gap: 0 !important;
+  padding: 0 16px !important;
+  text-align: left !important;
+}
+/* the glyph is decoration; the accept button's colour carries the risk */
+:root:root :is(bit-simple-dialog, [bit-simple-dialog]) > div > div:first-child > :not(h1) {
+  display: none !important;
+}
+:root:root :is(bit-simple-dialog, [bit-simple-dialog]) h1[bitDialogTitleContainer] {
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  color: var(--flat-fg) !important;
+}
+:root:root :is(bit-simple-dialog, [bit-simple-dialog]) > div > div:nth-child(2) {
+  margin: 6px 0 16px !important;
+  padding: 0 16px !important;
+  text-align: left !important;
+  font-size: 14px !important;
+  line-height: 1.45 !important;
+  color: var(--flat-mute) !important;
+}
+:root:root :is(bit-simple-dialog, [bit-simple-dialog]) > div > div:last-child {
+  flex-direction: row-reverse !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  padding: 0 16px !important;
+}
+:root:root :is(bit-simple-dialog, [bit-simple-dialog]) > div > div:last-child [bitButton] {
+  width: auto !important;
+  min-width: 72px;
+  height: 32px;
+  padding: 0 14px !important;
+}
+/* A warning confirm (delete item, overwrite, discard changes) asks the user to do something risky:
+   its accept button is drawn as destructive. Danger dialogs already get buttonType "danger". */
+:root:root
+  [bit-simple-dialog]:has([bitDialogIcon].tw-text-warning)
+  button[type="submit"].tw-bg-bg-brand {
+  --color-bg-brand: var(--flat-bad);
+  --color-border-brand: var(--flat-bad);
+  --color-bg-brand-strong: color-mix(in srgb, var(--flat-bad) 85%, #000);
+  --color-fg-contrast: #fff;
+  --color-fg-contrast-strong: #fff;
+}
+
+/* ---------- dialogs (bit-dialog, also used as an attribute on a <form>) ---------- */
+/* In the popup it is a bottom sheet (rounded top only); from md up a centred 8px panel. */
+:root:root :is(bit-dialog, [bit-dialog]) > section {
+  border: 1px solid var(--flat-line2) !important;
+  border-radius: 8px 8px 0 0 !important;
+  background: var(--flat-bg) !important;
+  box-shadow: var(--flat-pop-shadow) !important;
+  color: var(--flat-fg) !important;
+}
+@media (min-width: 768px) {
+  :root:root :is(bit-dialog, [bit-dialog]) > section {
+    border-radius: 8px !important;
+  }
+}
+:root:root :is(bit-dialog, [bit-dialog]) > section > header {
+  min-height: 44px;
+  padding: 6px 8px 6px 16px !important;
+  border-color: transparent !important;
+}
+:root:root :is(bit-dialog, [bit-dialog]) > section > header.tw-border-secondary-100 {
+  border-color: var(--flat-line) !important;
+}
+:root:root :is(bit-dialog, [bit-dialog]) h2[bitDialogTitleContainer] {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+}
+:root:root :is(bit-dialog, [bit-dialog]) > section > header [bitIconButton] {
+  font-size: 16px !important;
+}
+:root:root :is(bit-dialog, [bit-dialog]) > section > div.tw-relative > div {
+  padding: 4px 16px 12px !important;
+  font-size: 14px;
+  line-height: 1.45;
+}
+:root:root :is(bit-dialog, [bit-dialog]) > section > footer {
+  gap: 8px !important;
+  padding: 10px 16px !important;
+}
+:root:root :is(bit-dialog, [bit-dialog]) > section > div.tw-border-secondary-100 {
+  border-color: var(--flat-line) !important;
+}
+:root:root :is(bit-dialog, [bit-dialog]) > section > :is(div, footer) {
+  background: var(--flat-bg) !important;
+}
+
+/* dim, not grey out, the page behind a dialog */
+:root:root .cdk-overlay-backdrop.tw-bg-bg-overlay {
+  background: rgba(20, 20, 24, 0.28) !important;
+}
+:root:root.theme_dark .cdk-overlay-backdrop.tw-bg-bg-overlay {
+  background: rgba(0, 0, 0, 0.5) !important;
+}
+
+/* ---------- lock screen: no wordmark or padlock hero, a compact centred form ---------- */
+/* The anon layout renders through the router as <ng-component>, so the page is keyed on bit-lock. */
+:root:root popup-page:has(bit-lock) popup-header bit-svg,
+:root:root auth-anon-layout:has(bit-lock) bit-landing-hero > div > div:has(bit-svg) {
+  display: none !important;
+}
+/* the header keeps only the pop-out button: no bar, no hairline */
+:root:root popup-page:has(bit-lock) popup-header > header,
+:root:root popup-page:has(bit-lock) popup-header .tw-bg-bg-nav {
+  border-bottom-color: transparent !important;
+}
+/* hero title 15px/600 like every other title, the account as a muted line under it */
+:root:root auth-anon-layout bit-landing-hero h1 {
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  color: var(--flat-fg) !important;
+}
+:root:root auth-anon-layout bit-landing-hero h1 + div {
+  margin-top: 2px !important;
+  font-size: 12.5px !important;
+  color: var(--flat-mute) !important;
+}
+:root:root auth-anon-layout bit-landing-hero > div {
+  margin-bottom: 16px !important;
+}
+/* centre the form in the popup's height, at a readable width */
+:root:root auth-anon-layout:has(bit-lock) bit-landing-content > div {
+  justify-content: center;
+  padding-bottom: 40px !important;
+}
+:root:root auth-anon-layout:has(bit-lock) bit-landing-content > div > div {
+  width: 100%;
+  max-width: 300px;
+}
+:root:root auth-anon-layout:has(bit-lock) bit-landing-card {
+  margin-bottom: 0 !important;
+}
+:root:root bit-lock bit-form-field {
+  margin-bottom: 12px !important;
+}
+/* "or" and the alternative actions: quiet secondary text, Log out a plain text link */
+:root:root bit-lock .tw-space-y-3 > * + * {
+  margin-top: 8px !important;
+}
+:root:root bit-lock .tw-space-y-3 > p {
+  margin-bottom: 0 !important;
+  font-size: 12px !important;
+  color: var(--flat-mute) !important;
+}
+:root:root bit-lock bit-unlock-via-prf:empty {
+  display: none !important;
+}
+/* when Log out is the only thing after "or", the "or" is noise */
+:root:root
+  bit-lock
+  .tw-space-y-3
+  > p:has(+ bit-unlock-via-prf:empty + [data-testid="lock-log-out-button"]) {
+  display: none !important;
+}
+:root:root bit-lock [bitButton] {
+  height: 32px;
+}
+:root:root bit-lock button[data-testid="lock-log-out-button"] {
+  border-color: transparent !important;
+  background: transparent !important;
+  color: var(--flat-mute) !important;
+  font-weight: 400 !important;
+}
+:root:root bit-lock button[data-testid="lock-log-out-button"]:hover {
+  background: var(--flat-soft) !important;
+  color: var(--flat-fg) !important;
+}
+:root:root auth-anon-layout:has(bit-lock) bit-landing-footer footer,
+:root:root auth-anon-layout:has(bit-lock) bit-landing-footer footer * {
+  font-size: 12px !important;
+  color: var(--flat-mute) !important;
+}

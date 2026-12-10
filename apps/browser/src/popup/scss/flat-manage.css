@@ -1,0 +1,743 @@
+/* flat-manage: full-page manager and tab-mode layout rules (see flat-theme.css for the palette and conventions). */
+
+/*
+ * The vault manager (route /manage) runs in its own extension tab: html.body-full, full width.
+ * Laid out like drop.yutsukey.com: a header with a bottom hairline, a sticky toolbar, and a
+ * fixed-layout table with 12px muted column heads and hairline rows. All rules are scoped to the
+ * component's `.vm` classes, so nothing here reaches the popup.
+ */
+
+.vault-manage-page {
+  display: block;
+  height: 100%;
+}
+.vm {
+  --vm-bar-h: 52px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 18px 24px 64px;
+  color: var(--flat-fg);
+  font-size: 14px;
+}
+
+/* ---------- header ---------- */
+.vm-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--flat-line2);
+}
+.vm-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+}
+.vm-sum {
+  font-size: 12.5px;
+  color: var(--flat-mute);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vm-head-end {
+  margin-left: auto;
+}
+/* one muted line under the header (the trash's retention rule) */
+.vm-note {
+  margin: 8px 0 0;
+  color: var(--flat-mute);
+  font-size: 12px;
+}
+
+/* ---------- toolbar (and the selection bar that takes its place) ---------- */
+/* --vm-bar-h follows the bar's real height (the component measures it), for the sticky heads */
+.vm-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  padding: 8px 0;
+  background: var(--flat-bg);
+}
+.vm-bar-in {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  border-radius: 8px;
+  transition: background-color 150ms ease-out;
+}
+.vm-bar-in.vm-bar-selecting {
+  padding: 0 6px;
+  background: var(--flat-acc-soft);
+  animation: vm-in 150ms ease-out;
+}
+@keyframes vm-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+/* buttons: 30px, hairline border, muted icons */
+.vm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--flat-line2);
+  border-radius: 6px;
+  background: var(--flat-bg);
+  color: var(--flat-fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out,
+    color 120ms ease-out;
+}
+.vm-btn > .bwi {
+  font-size: 14px;
+  color: var(--flat-mute);
+  transition: color 120ms ease-out;
+}
+.vm-btn:hover:not(:disabled) {
+  background: var(--flat-soft);
+}
+.vm-btn:hover:not(:disabled) > .bwi {
+  color: var(--flat-fg);
+}
+.vm-btn:focus-visible,
+.vm-ib:focus-visible,
+.vm-seg button:focus-visible,
+.vm-sort:focus-visible,
+.vm-open:focus-visible,
+.vm-link:focus-visible,
+.vm-search-clear:focus-visible {
+  outline: 2px solid var(--flat-acc);
+  outline-offset: 1px;
+}
+.vm-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.vm-btn .vm-caret {
+  font-size: 11px;
+  color: var(--flat-faint);
+  margin-left: -1px;
+}
+.vm-btn-primary {
+  background: var(--flat-acc);
+  border-color: var(--flat-acc);
+  color: #fff;
+}
+.vm-btn-primary > .bwi,
+.vm-btn-primary:hover:not(:disabled) > .bwi {
+  color: #fff;
+}
+.vm-btn-primary:hover:not(:disabled) {
+  background: var(--flat-acc-strong);
+  border-color: var(--flat-acc-strong);
+}
+.vm-btn-danger,
+.vm-btn-danger > .bwi,
+.vm-btn-danger:hover:not(:disabled) > .bwi {
+  color: var(--flat-bad);
+}
+/* a quiet danger action (Empty trash): no outline until hovered */
+.vm-btn-ghost {
+  border-color: transparent;
+  background: transparent;
+}
+.vm-btn-danger.vm-btn-ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--flat-bad) 9%, transparent);
+}
+
+/* an active filter reads as "on": accent text on the soft accent */
+.vm-btn.vm-on {
+  background: var(--flat-acc-soft);
+  border-color: color-mix(in srgb, var(--flat-acc) 45%, transparent);
+  color: var(--flat-acc);
+}
+.vm-btn.vm-on > .bwi {
+  color: var(--flat-acc);
+}
+.vm-filter-label {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* inside the selection bar the actions are ghost buttons on the accent tint */
+.vm-bar-selecting .vm-btn {
+  background: transparent;
+  border-color: transparent;
+}
+.vm-bar-selecting .vm-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--flat-acc) 12%, transparent);
+}
+.vm-selcount {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vm-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: color-mix(in srgb, var(--flat-acc) 25%, transparent);
+}
+.vm-ib {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--flat-mute);
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+.vm-ib:hover {
+  background: color-mix(in srgb, var(--flat-acc) 12%, transparent);
+  color: var(--flat-fg);
+}
+
+/* search */
+.vm-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 1 300px;
+  min-width: 140px;
+  height: 30px;
+  padding: 0 4px 0 9px;
+  border: 1px solid var(--flat-line2);
+  border-radius: 6px;
+  background: var(--flat-bg);
+  color: var(--flat-faint);
+  cursor: text;
+  transition: border-color 120ms ease-out;
+}
+.vm-search:hover {
+  border-color: var(--flat-faint);
+}
+.vm-search:focus-within {
+  border-color: var(--flat-acc);
+  outline: 1px solid var(--flat-acc);
+}
+.vm-search > .bwi {
+  font-size: 13px;
+}
+.vm-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--flat-fg);
+  font: inherit;
+  font-size: 13.5px;
+}
+.vm-search input::placeholder {
+  color: var(--flat-faint);
+}
+.vm-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.vm-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--flat-faint);
+  font-size: 11px;
+  cursor: pointer;
+}
+.vm-search-clear:hover {
+  background: var(--flat-soft);
+  color: var(--flat-fg);
+}
+
+/* Items | Trash segmented switch */
+.vm-seg {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--flat-soft);
+}
+.vm-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--flat-mute);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out;
+}
+.vm-seg button:hover {
+  color: var(--flat-fg);
+}
+.vm-seg button > .bwi {
+  font-size: 13px;
+}
+.vm-seg button.vm-on {
+  background: var(--flat-bg);
+  color: var(--flat-fg);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    0 0 0 1px var(--flat-line);
+}
+.theme_dark .vm-seg button.vm-on {
+  background: var(--flat-line2);
+  box-shadow: none;
+}
+.vm-n {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--flat-faint);
+  font-variant-numeric: tabular-nums;
+}
+.vm-seg button.vm-on .vm-n {
+  color: var(--flat-mute);
+}
+
+/* menus opened from the toolbar: count + check on the right */
+.vm-menu-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.vm-menu-n {
+  font-variant-numeric: tabular-nums;
+}
+/* the check keeps its space when off, so the counts line up */
+.vm-menu-off {
+  visibility: hidden;
+}
+
+/* ---------- table ---------- */
+.vm-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13.5px;
+}
+.vm-c-check {
+  width: 40px;
+}
+.vm-c-name {
+  width: 34%;
+}
+.vm-c-folder {
+  width: 15%;
+}
+.vm-c-type {
+  width: 104px;
+}
+.vm-c-mod {
+  width: 108px;
+}
+.vm-table th,
+.vm-table td {
+  padding: 0 12px 0 0;
+  text-align: left;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vm-table th {
+  position: sticky;
+  top: var(--vm-bar-h);
+  z-index: 1;
+  height: 30px;
+  background: var(--flat-bg);
+  border-bottom: 1px solid var(--flat-line2);
+  color: var(--flat-mute);
+  font-size: 12px;
+  font-weight: 500;
+}
+.vm-table td {
+  height: 38px;
+  border-bottom: 1px solid var(--flat-line);
+  transition: background-color 120ms ease-out;
+}
+.vm-table .vm-check {
+  padding: 0 0 0 10px;
+  cursor: pointer;
+}
+.vm-table .vm-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  padding-right: 10px;
+}
+
+/* sortable heads: the arrow shows on the sorted column, and faintly on hover */
+.vm-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.vm-sort:hover {
+  color: var(--flat-fg);
+}
+.vm-arrow {
+  font-size: 9px;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.vm-arrow::before {
+  content: "\f171";
+}
+.vm-sort:hover .vm-arrow {
+  opacity: 0.45;
+}
+/* right-aligned head: arrow on the left so the label lines up with the values */
+.vm-num .vm-sort {
+  flex-direction: row-reverse;
+}
+th[aria-sort="ascending"] .vm-sort,
+th[aria-sort="descending"] .vm-sort {
+  color: var(--flat-fg);
+}
+th[aria-sort="ascending"] .vm-arrow,
+th[aria-sort="descending"] .vm-arrow {
+  opacity: 1;
+}
+th[aria-sort="descending"] .vm-arrow::before {
+  content: "\f174";
+}
+
+/* rows */
+.vm-row {
+  cursor: pointer;
+}
+.vm-row:hover td {
+  background: var(--flat-soft);
+}
+.vm-row.vm-sel td {
+  background: var(--flat-acc-soft);
+}
+.vm-row.vm-sel:hover td {
+  background: color-mix(in srgb, var(--flat-acc) 14%, var(--flat-bg));
+}
+.vm-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.vm-name app-vault-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--flat-mute);
+  font-size: 15px;
+}
+.vm-name app-vault-icon img {
+  width: 20px !important;
+  height: 20px !important;
+  border-radius: 4px;
+}
+.vm-open {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--flat-fg);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.vm-fav {
+  flex: none;
+  font-size: 11px;
+  color: var(--flat-warn);
+}
+.vm-org {
+  flex: none;
+  font-size: 12px;
+  color: var(--flat-faint);
+}
+.vm-sub,
+.vm-type {
+  color: var(--flat-mute);
+  font-size: 13px;
+}
+.vm-mod {
+  color: var(--flat-mute);
+  font-size: 12.5px;
+}
+.vm-tag {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: var(--flat-soft);
+  color: var(--flat-mute);
+  font-size: 11.5px;
+  line-height: 20px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vm-row:hover .vm-tag {
+  background: var(--flat-line);
+}
+.vm-row.vm-sel .vm-tag {
+  background: color-mix(in srgb, var(--flat-acc) 10%, var(--flat-bg));
+}
+.vm-none {
+  color: var(--flat-faint);
+}
+
+/* checkboxes: 15px, accent when on, a dash when partly on */
+.vm-cb {
+  appearance: none;
+  -webkit-appearance: none;
+  display: grid;
+  place-content: center;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border: 1.5px solid var(--flat-faint);
+  border-radius: 4px;
+  background: var(--flat-bg);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+.vm-cb:hover:not(:disabled) {
+  border-color: var(--flat-mute);
+}
+.vm-cb:checked,
+.vm-cb:indeterminate {
+  border-color: var(--flat-acc);
+  background: var(--flat-acc);
+}
+.vm-cb:checked::before {
+  content: "";
+  width: 8px;
+  height: 4px;
+  margin-top: -2px;
+  border-left: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: rotate(-45deg);
+}
+.vm-cb:indeterminate::before {
+  content: "";
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: #fff;
+}
+.vm-cb:focus-visible {
+  outline: 2px solid var(--flat-acc);
+  outline-offset: 2px;
+}
+.vm-cb:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/*
+ * loading: bit-skeleton bars, so the colour and the one shared sweep come from the popup's
+ * skeleton recipe (flat-loading.css); only the geometry is set here. The rows fade in after
+ * 150ms, so a fast load never flashes them.
+ */
+.vm-skel {
+  animation: vm-skel-in 200ms ease-out 150ms both;
+}
+@keyframes vm-skel-in {
+  from {
+    opacity: 0;
+  }
+}
+.vm-skel td {
+  cursor: default;
+}
+.vm-sk {
+  display: block;
+  height: 9px;
+}
+.vm-sk-56 {
+  width: 56px;
+}
+.vm-sk-44 {
+  width: 44px;
+}
+.vm-sk-40 {
+  width: 40px;
+}
+.vm-sk-box {
+  width: 15px;
+  height: 15px;
+}
+.vm-sk-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+:root:root .vm-sk-icon > div {
+  border-radius: 5px !important;
+}
+.vm-num .vm-sk {
+  margin-left: auto;
+}
+
+/* empty states */
+.vm-empty {
+  padding: 56px 16px;
+  text-align: center;
+  color: var(--flat-mute);
+  font-size: 13.5px;
+}
+.vm-empty > .bwi {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 22px;
+  color: var(--flat-faint);
+}
+.vm-empty p {
+  margin: 0 0 6px;
+}
+.vm-link {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--flat-acc);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.vm-link:hover {
+  text-decoration: underline;
+}
+
+/* narrow tabs: drop the folder and type columns, tighten gutters */
+@media (max-width: 760px) {
+  .vm {
+    padding: 14px 16px 48px;
+  }
+  /* Collapse rather than hide the cells: a fixed-layout table maps cells to columns by position. */
+  .vm .vm-hide-s {
+    padding: 0;
+    font-size: 0;
+    border-left: 0;
+  }
+  .vm .vm-hide-s > * {
+    display: none;
+  }
+  .vm .vm-c-folder,
+  .vm .vm-c-type {
+    width: 0;
+  }
+  .vm-filter-label {
+    max-width: 96px;
+  }
+}
+
+/*
+ * very narrow tabs (down to ~400px): the bar wraps instead of overflowing. Search takes the first
+ * row, the filters and the Items | Trash switch the second; the selection bar wraps its actions.
+ */
+@media (max-width: 600px) {
+  .vm-bar-in {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .vm-bar-in > .vm-search {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .vm-bar-in.vm-bar-selecting {
+    padding: 3px 6px;
+  }
+  .vm-filter-label {
+    max-width: 88px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vm *,
+  .vm *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/*
+ * Tab mode (html.body-full): the popup's full-width toast at the top would cover the page's
+ * toolbar, so toasts sit bottom-centre at a readable width instead.
+ */
+html.body-full .toast-container.toast-top-full-width {
+  top: auto !important;
+  right: auto !important;
+  bottom: 20px !important;
+  left: 50% !important;
+  width: min(420px, calc(100% - 32px)) !important;
+  transform: translateX(-50%);
+}
+html.body-full .toast-container.toast-top-full-width .ngx-toastr {
+  width: 100% !important;
+}
+
+/* an empty list shows its empty state, not column heads over nothing */
+.vm-table thead.vm-hidden {
+  display: none;
+}

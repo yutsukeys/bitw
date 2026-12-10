@@ -89,10 +89,7 @@ describe("VaultSettingsComponent", () => {
     await TestBed.configureTestingModule({
       imports: [VaultSettingsComponent],
       providers: [
-        provideRouter([
-          { path: "archive", component: VaultSettingsComponent },
-          { path: "premium", component: VaultSettingsComponent },
-        ]),
+        provideRouter([{ path: "archive", component: VaultSettingsComponent }]),
         { provide: SyncService, useValue: mock<SyncService>() },
         { provide: MessagingService, useValue: mock<MessagingService>() },
         { provide: ToastService, useValue: mock<ToastService>() },
@@ -146,28 +143,21 @@ describe("VaultSettingsComponent", () => {
       expect(archiveLink?.nativeElement.getAttribute("routerLink")).toBe("/archive");
     });
 
-    it("routes to archive when user has archived items but cannot archive", async () => {
+    it("keeps the archive link when user has archived items but cannot archive", () => {
       setArchiveState(false, [{ id: "cipher1" } as CipherView]);
 
-      const premiumArchiveLink = queryByTestId("premium-archive-link");
+      const archiveLink = queryByTestId("archive-link");
 
-      premiumArchiveLink?.nativeElement.click();
-      await fixture.whenStable();
-
-      expect(router.navigate).toHaveBeenCalledWith(["/archive"]);
+      expect(archiveLink?.nativeElement.getAttribute("routerLink")).toBe("/archive");
+      expect(component["userHasArchivedItems"]()).toBe(true);
     });
 
-    it("prompts for premium when user cannot archive and has no archived items", async () => {
+    it("hides the archive row when user cannot archive and has no archived items", () => {
       setArchiveState(false, []);
-      const badge = component["premiumBadgeComponent"]();
-      jest.spyOn(badge!, "promptForPremium");
 
-      const premiumArchiveLink = queryByTestId("premium-archive-link");
-
-      premiumArchiveLink?.nativeElement.click();
-      await fixture.whenStable();
-
-      expect(badge!.promptForPremium).toHaveBeenCalled();
+      expect(queryByTestId("archive-link")).toBeNull();
+      expect(queryByTestId("premium-archive-link")).toBeNull();
+      expect(fixture.nativeElement.querySelector("app-premium-badge")).toBeNull();
     });
   });
 
@@ -179,20 +169,6 @@ describe("VaultSettingsComponent", () => {
 
       expect(archiveLink).toBeTruthy();
       expect(component["userCanArchive"]()).toBe(true);
-    });
-
-    it("shows premium badge when user has no archived items and cannot archive", () => {
-      setArchiveState(false, []);
-
-      expect(component["premiumBadgeComponent"]()).toBeTruthy();
-      expect(component["userHasArchivedItems"]()).toBe(false);
-    });
-
-    it("shows premium badge when user has archived items but cannot archive", () => {
-      setArchiveState(false, [{ id: "cipher1" } as CipherView]);
-
-      expect(component["premiumBadgeComponent"]()).toBeTruthy();
-      expect(component["userHasArchivedItems"]()).toBe(true);
     });
   });
 

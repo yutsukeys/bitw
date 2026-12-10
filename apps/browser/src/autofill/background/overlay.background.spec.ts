@@ -3872,14 +3872,76 @@ describe("OverlayBackground", () => {
 
         expect(menuPosition).toEqual({
           width: "49px",
-          top: "366px",
+          top: "370px",
           left: "1271px",
         });
         expect(buttonPosition).toEqual({
+          width: "16px",
+          height: "16px",
+          top: "326px",
+          left: "1294px",
+        });
+      });
+      it("centres the button vertically on a tall single-line input", () => {
+        overlayBackground["focusedFieldData"] = createFocusedFieldDataMock({
+          focusedFieldRects: { width: 300, height: 56, top: 100, left: 200 },
+        });
+
+        const buttonPosition = overlayBackground["getInlineMenuButtonPosition"](null);
+
+        // 16px icon (same parity as the field) centred on the 56px field: top + (56 - 16) / 2,
+        // 10px from the right edge.
+        expect(buttonPosition).toEqual({
+          width: "16px",
+          height: "16px",
+          top: "120px",
+          left: "474px",
+        });
+      });
+      it("picks an odd icon size for an odd-height field so it centres exactly", () => {
+        overlayBackground["focusedFieldData"] = createFocusedFieldDataMock({
+          focusedFieldRects: { width: 300, height: 41, top: 100, left: 200 },
+        });
+
+        const buttonPosition = overlayBackground["getInlineMenuButtonPosition"](null);
+
+        // (41 - 17) / 2 = 12px above and below the icon.
+        expect(buttonPosition).toEqual({
           width: "17px",
           height: "17px",
-          top: "314px",
-          left: "1293px",
+          top: "112px",
+          left: "473px",
+        });
+      });
+      it("rounds a fractional field box before centring the icon", () => {
+        overlayBackground["focusedFieldData"] = createFocusedFieldDataMock({
+          focusedFieldRects: { width: 300, height: 40.4, top: 99.5, left: 200 },
+        });
+
+        const buttonPosition = overlayBackground["getInlineMenuButtonPosition"](null);
+
+        // The field box snaps to 100-140, so a 16px icon sits 12px below its top.
+        expect(buttonPosition).toEqual({
+          width: "16px",
+          height: "16px",
+          top: "112px",
+          left: "474px",
+        });
+      });
+      it("keeps the button on the first line of a textarea", () => {
+        overlayBackground["focusedFieldData"] = createFocusedFieldDataMock({
+          focusedFieldRects: { width: 300, height: 120, top: 100, left: 200 },
+          focusedFieldIsTextArea: true,
+        });
+
+        const buttonPosition = overlayBackground["getInlineMenuButtonPosition"](null);
+
+        // Centred within the first 40px line box rather than the whole 120px textarea.
+        expect(buttonPosition).toEqual({
+          width: "16px",
+          height: "16px",
+          top: "112px",
+          left: "474px",
         });
       });
       it("sets button and menu width and position when multi-input totp field is focused", async () => {
@@ -3956,14 +4018,14 @@ describe("OverlayBackground", () => {
         const menuPosition = overlayBackground["getInlineMenuListPosition"](subframe);
         expect(menuPosition).toEqual({
           width: "1164px",
-          top: "366px",
+          top: "370px",
           left: "1042px",
         });
         expect(buttonPosition).toEqual({
-          width: "17px",
-          height: "17px",
+          width: "16px",
+          height: "16px",
           top: "289px",
-          left: "2209px",
+          left: "2210px",
         });
       });
     });

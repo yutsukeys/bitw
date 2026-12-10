@@ -22,6 +22,16 @@ import {
 import BrowserPopupUtils from "../../browser/browser-popup-utils";
 
 /**
+ * Whether the page is a full-page extension tab (`?uilocation=tab`, e.g. the vault manager), as
+ * opposed to the toolbar popup, a popout window, the sidebar or the side panel. Such a tab keeps
+ * its own browser history: it neither replays nor records the popup's cached routes, and it has
+ * no web page of its own to autofill.
+ */
+export function inFullPageTab(win: Window): boolean {
+  return new URLSearchParams(win.location.search).get("uilocation") === "tab";
+}
+
+/**
  * Preserves route history when opening and closing the popup
  *
  * Routes marked with `doNotSaveUrl` will not be stored
@@ -42,12 +52,18 @@ export class PopupRouterCacheService {
   }
 
   constructor() {
-    // init history with existing state
-    this.history$()
-      .pipe(first())
-      .subscribe(
-        (history) => Array.isArray(history) && history.forEach(({ url }) => this.location.go(url)),
-      );
+    // Init history with existing state, so Back walks the restored routes. The popup and popout
+    // windows share the popup's routes; a full-page tab keeps its own history and must not inherit
+    // them (Back from the tab's first page would otherwise walk into stale popup routes, and every
+    // reload of the tab would push them again). `push` already records only in the popup.
+    if (!inFullPageTab(window)) {
+      this.history$()
+        .pipe(first())
+        .subscribe(
+          (history) =>
+            Array.isArray(history) && history.forEach(({ url }) => this.location.go(url)),
+        );
+    }
 
     // update state when route change occurs
     this.router.events
@@ -164,7 +180,8 @@ export const popupRouterCacheGuard = ((): Observable<true | UrlTree> => {
   const popupHistoryService = inject(PopupRouterCacheService);
   const urlSerializer = inject(UrlSerializer);
 
-  if (popupHistoryService.hasRestoredCache) {
+  // A full-page tab opens on its own route; it never resumes the popup's last page.
+  if (popupHistoryService.hasRestoredCache || inFullPageTab(window)) {
     return of(true);
   }
 

@@ -1,0 +1,211 @@
+/*
+ * flat-loading: loaders in the flat popup theme (see flat-theme.css for the palette and the
+ * `:root:root ... !important` convention).
+ *
+ * Every loader is the same small, thin, calm ring: a 2px hairline track (--flat-line) with an
+ * accent arc (--flat-acc), one turn every 0.8s. Skeletons are --flat-soft bars with one shared,
+ * slow sweep. The boot loader in popup/index.ejs repeats the ring with hard-coded hex values,
+ * because it draws before this sheet's variables exist.
+ */
+
+@keyframes flat-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes flat-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+/* the sweep crosses the popup, then rests for the last third of the cycle */
+@keyframes flat-shimmer {
+  0% {
+    background-position: -150% 0;
+  }
+  65%,
+  100% {
+    background-position: 250% 0;
+  }
+}
+
+/* ---------- icon-font spinners (popup-page overlay, lock screen, login/2FA/SSO, triage) ---------- */
+/* The glyph is dropped and the element itself becomes the ring, so it no longer waits on the font. */
+:root:root .bwi.bwi-spinner.bwi-spin {
+  display: inline-block !important;
+  box-sizing: border-box !important;
+  width: 16px !important;
+  height: 16px !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  vertical-align: -3px !important;
+  border: 2px solid var(--flat-line) !important;
+  border-top-color: var(--flat-acc) !important;
+  border-radius: 50% !important;
+  animation:
+    flat-spin 0.8s linear infinite,
+    flat-fade-in 0.2s ease-out 0.15s both !important;
+}
+:root:root .bwi.bwi-spinner.bwi-spin::before {
+  content: none !important;
+}
+/* page-level spinners (bwi-2x/3x/4x were 28-56px glyphs) */
+:root:root .bwi.bwi-spinner.bwi-spin:is(.bwi-2x, .bwi-3x, .bwi-4x) {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+/* ---------- popup-page [loading] overlay ---------- */
+/* Fast loads finish before the delay ends, so they never flash a spinner. */
+:root:root popup-page main > span.tw-absolute.tw-inset-0 {
+  animation: flat-fade-in 0.2s ease-out 0.15s both;
+}
+
+/* ---------- bit-spinner (SVG: button / icon-button loading, settings pages) ---------- */
+:root:root bit-spinner svg.tw-animate-spin {
+  animation: flat-spin 0.8s linear infinite !important;
+}
+/* a visible hairline track; stock maps to --flat-soft, which vanishes on white */
+:root:root bit-spinner circle.tw-stroke-bg-quaternary {
+  stroke: var(--flat-line) !important;
+}
+/*
+ * Sizes, and a stroke width per size so every ring renders 2px wide. CSS px inside the SVG are
+ * user units of its 56-unit viewBox, so the width is 2 * 56 / rendered size.
+ */
+:root:root bit-spinner > div.tw-size-4 {
+  width: 14px !important;
+  height: 14px !important;
+}
+:root:root bit-spinner > div.tw-size-4 circle {
+  stroke-width: 8px !important;
+}
+:root:root bit-spinner > div.tw-size-6 {
+  width: 18px !important;
+  height: 18px !important;
+}
+:root:root bit-spinner > div.tw-size-6 circle {
+  stroke-width: 6.2px !important;
+}
+:root:root bit-spinner > div.tw-size-14 {
+  width: 24px !important;
+  height: 24px !important;
+}
+:root:root bit-spinner > div.tw-size-14 circle {
+  stroke-width: 4.7px !important;
+}
+:root:root bit-spinner > div.tw-size-20 {
+  width: 32px !important;
+  height: 32px !important;
+}
+:root:root bit-spinner > div.tw-size-20 circle {
+  stroke-width: 3.5px !important;
+}
+
+/* ---------- bit-skeleton / bit-skeleton-text ---------- */
+/*
+ * The highlight is fixed to the viewport, so all bars on screen share one sweep instead of each
+ * bar running its own.
+ */
+:root:root bit-skeleton > div {
+  background-color: color-mix(in srgb, var(--flat-soft) 70%, var(--flat-line)) !important;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0,
+    var(--flat-line) 50%,
+    transparent 100%
+  ) !important;
+  background-size: 60% 100%;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  animation: flat-shimmer 2s ease-in-out infinite !important;
+}
+:root:root bit-skeleton > div:not(.tw-rounded-full) {
+  border-radius: 4px !important;
+}
+
+/* ---------- vault list skeleton (vault-loading-skeleton) ---------- */
+/* Mirrors the real list: a 12px muted section label, then 44px rows divided by hairlines. */
+:root:root .flat-skel {
+  display: block;
+  padding-top: 6px;
+}
+:root:root .flat-skel-head {
+  display: block;
+  width: 64px;
+  height: 8px;
+  margin: 4px 0 10px 3px;
+}
+:root:root .flat-skel-list {
+  border-top: 1px solid var(--flat-line);
+  -webkit-mask-image: linear-gradient(#000 45%, transparent 95%);
+  mask-image: linear-gradient(#000 45%, transparent 95%);
+}
+:root:root .flat-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 45px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--flat-line);
+}
+:root:root .flat-skel-icon {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+:root:root .flat-skel-lines {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+}
+:root:root .flat-skel-l1,
+:root:root .flat-skel-l2 {
+  display: block;
+  max-width: 100%;
+}
+:root:root .flat-skel-l1 {
+  width: 46%;
+  height: 9px;
+}
+:root:root .flat-skel-l2 {
+  width: 30%;
+  height: 7px;
+}
+/* vary the widths so the list reads as names, not a barcode */
+:root:root .flat-skel-row:nth-child(4n + 2) .flat-skel-l1 {
+  width: 34%;
+}
+:root:root .flat-skel-row:nth-child(4n + 3) .flat-skel-l1 {
+  width: 56%;
+}
+:root:root .flat-skel-row:nth-child(4n) .flat-skel-l1 {
+  width: 40%;
+}
+:root:root .flat-skel-row:nth-child(3n + 2) .flat-skel-l2 {
+  width: 42%;
+}
+:root:root .flat-skel-row:nth-child(3n) .flat-skel-l2 {
+  width: 22%;
+}
+
+/* ---------- reduced motion: no sweep, slower rings (rotation stays as the activity cue) ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :root:root bit-skeleton > div {
+    animation: none !important;
+    background-image: none !important;
+  }
+  :root:root .bwi.bwi-spinner.bwi-spin {
+    animation: flat-spin 1.6s linear infinite !important;
+  }
+  :root:root bit-spinner svg.tw-animate-spin {
+    animation-duration: 1.6s !important;
+  }
+  :root:root popup-page main > span.tw-absolute.tw-inset-0 {
+    animation: none;
+  }
+}

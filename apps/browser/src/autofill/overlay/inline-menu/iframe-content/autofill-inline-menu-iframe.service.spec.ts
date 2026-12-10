@@ -319,7 +319,9 @@ describe("AutofillInlineMenuIframeService", () => {
           expect(updateElementStylesSpy).toHaveBeenCalledWith(
             autofillInlineMenuIframeService["iframe"],
             {
-              borderColor: "#4c525f",
+              borderColor: "#2e2e32",
+              backgroundColor: "#18181a",
+              boxShadow: "0 4px 14px rgba(0, 0, 0, 0.2)",
             },
           );
         });

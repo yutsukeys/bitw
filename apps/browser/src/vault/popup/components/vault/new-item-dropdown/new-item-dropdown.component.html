@@ -1,27 +1,29 @@
 @if (useNewItemDialog()) {
   <button
-    bitButton
-    buttonType="primary"
+    id="new-item-dropdown_button_add"
+    bitIconButton="bwi-plus"
+    size="small"
+    buttonType="primaryGhost"
     type="button"
+    class="app-header-add"
     (click)="navigateToNewItemPage()"
     [disabled]="!canCreateCipher()"
-    [bitTooltip]="!canCreateCipher() ? ('organizationIsDeactivated' | i18n) : ''"
-    startIcon="bwi-plus"
-  >
-    {{ "add" | i18n }}
-  </button>
+    [label]="'add' | i18n"
+    [bitTooltip]="!canCreateCipher() ? ('organizationIsDeactivated' | i18n) : ('add' | i18n)"
+  ></button>
 } @else {
   <button
-    bitButton
-    startIcon="bwi-plus"
-    [bitMenuTriggerFor]="itemOptions"
-    buttonType="primary"
+    id="new-item-dropdown_button_add"
+    bitIconButton="bwi-plus"
+    size="small"
+    buttonType="primaryGhost"
     type="button"
+    class="app-header-add"
+    [bitMenuTriggerFor]="itemOptions"
     [disabled]="!canCreateCipher()"
-    [bitTooltip]="!canCreateCipher() ? ('organizationIsDeactivated' | i18n) : ''"
-  >
-    {{ "add" | i18n }}
-  </button>
+    [label]="'add' | i18n"
+    [bitTooltip]="!canCreateCipher() ? ('organizationIsDeactivated' | i18n) : ('add' | i18n)"
+  ></button>
   <bit-menu #itemOptions>
     @for (menuItem of cipherMenuItems$ | async; track menuItem.type) {
       <a bitMenuItem [routerLink]="['/add-cipher']" [queryParams]="buildQueryParams(menuItem.type)">

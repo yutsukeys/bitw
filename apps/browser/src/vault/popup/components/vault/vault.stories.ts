@@ -8,7 +8,7 @@ import { BehaviorSubject, of } from "rxjs";
 
 import { CollectionService, OrganizationUserApiService } from "@bitwarden/admin-console/common";
 import { WINDOW } from "@bitwarden/angular/services/injection-tokens";
-import { NudgesService, NudgeType, PremiumUpsellService } from "@bitwarden/angular/vault";
+import { NudgesService, NudgeType } from "@bitwarden/angular/vault";
 import { AutomaticUserConfirmationService } from "@bitwarden/auto-confirm/angular";
 import {
   InternalOrganizationServiceAbstraction,
@@ -327,8 +327,6 @@ type StoryArgs = {
   showDeactivatedOrg?: boolean;
   /** Nudges to report as active. Everything not listed here reports `false`. */
   activeNudges?: NudgeType[];
-  /** `premiumUpsellService.showUpsell()` — the third condition behind the premium spotlight. */
-  showPremiumUpsell?: boolean;
   /** When true, an enabled OrganizationUserNotification policy is present so the banner renders. */
   showOrgNotification?: boolean;
   /**
@@ -557,11 +555,6 @@ const buildProviders = (args: StoryArgs) => {
         showNudgeSpotlight$: (type: NudgeType) => of(activeNudges.has(type)),
         dismissNudge: () => Promise.resolve(),
       },
-    },
-    {
-      // One of three conditions behind the premium spotlight — see `showPremiumSpotlight$`.
-      provide: PremiumUpsellService,
-      useValue: { showUpsell: () => args.showPremiumUpsell ?? false },
     },
     {
       provide: AccountService,
@@ -977,15 +970,6 @@ export const NoSearchResults: Story = buildStory({
 
 /** Takes precedence over every other state and unmounts the table even when the flag is on. */
 export const DeactivatedOrg: Story = buildStory({ showDeactivatedOrg: true });
-
-/**
- * `showPremiumSpotlight$` requires all three: the PremiumUpgrade nudge on, the HasVaultItems nudge
- * off (it wins when both are active), and `showUpsell()` true.
- */
-export const WithPremiumSpotlight: Story = buildStory({
-  activeNudges: [NudgeType.PremiumUpgrade],
-  showPremiumUpsell: true,
-});
 
 export const WithHasItemsNudge: Story = buildStory({
   activeNudges: [NudgeType.HasVaultItems],

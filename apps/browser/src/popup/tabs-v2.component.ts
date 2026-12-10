@@ -3,22 +3,9 @@ import { toSignal } from "@angular/core/rxjs-interop";
 import { combineLatest, map, switchMap } from "rxjs";
 
 import { NudgesService } from "@bitwarden/angular/vault";
-import {
-  VaultInactive,
-  VaultActive,
-  GeneratorInactive,
-  GeneratorActive,
-  HealthInactive,
-  HealthActive,
-  SendInactive,
-  SendActive,
-  SettingsInactive,
-  SettingsActive,
-} from "@bitwarden/assets/svg";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { AutofillSettingsServiceAbstraction } from "@bitwarden/common/autofill/services/autofill-settings.service";
-import { SendPolicyService } from "@bitwarden/send-ui";
 import {
   ALL_ITEMS_SCOPE,
   parseVaultScope,
@@ -26,8 +13,16 @@ import {
   vaultScopeCommands,
 } from "@bitwarden/vault";
 
-import { HealthAccessService } from "../dirt/health/popup/services/health-access.service";
 import { VaultPopupListTableFiltersService } from "../vault/popup/services/vault-popup-list-table-filters.service";
+
+import {
+  NavGenerator,
+  NavGeneratorActive,
+  NavSettings,
+  NavSettingsActive,
+  NavVault,
+  NavVaultActive,
+} from "./tab-nav-icons";
 
 // FIXME(https://bitwarden.atlassian.net/browse/CL-764): Migrate to OnPush
 // eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
@@ -43,8 +38,6 @@ export class TabsV2Component {
     private autofillSettingsService: AutofillSettingsServiceAbstraction,
   ) {}
 
-  private sendPolicyService = inject(SendPolicyService);
-  private healthAccessService = inject(HealthAccessService);
   private readonly listFiltersService = inject(VaultPopupListTableFiltersService);
   private readonly vaultBasePath = inject(VAULT_BASE_ROUTE);
 
@@ -59,37 +52,15 @@ export class TabsV2Component {
   ]).pipe(map(([hasBadges, showClipboard]) => hasBadges || showClipboard));
 
   protected readonly icons = {
-    VaultInactive,
-    VaultActive,
-    GeneratorInactive,
-    GeneratorActive,
-    SendInactive,
-    SendActive,
-    HealthInactive,
-    HealthActive,
-    SettingsInactive,
-    SettingsActive,
+    VaultInactive: NavVault,
+    VaultActive: NavVaultActive,
+    GeneratorInactive: NavGenerator,
+    GeneratorActive: NavGeneratorActive,
+    SettingsInactive: NavSettings,
+    SettingsActive: NavSettingsActive,
   };
 
   protected readonly showSettingsBerry = toSignal(this.showSettingsBerry$, { initialValue: false });
-
-  protected readonly sendEnabled = toSignal(
-    this.sendPolicyService.disableSend$.pipe(map((disableSend) => !disableSend)),
-    { initialValue: true },
-  );
-
-  protected readonly healthEnabled = toSignal(
-    this.userId$.pipe(switchMap((userId) => this.healthAccessService.healthEnabled$(userId))),
-    { initialValue: false },
-  );
-
-  protected readonly showHealthBerry = toSignal(
-    this.userId$.pipe(
-      switchMap((userId) => this.healthAccessService.healthHasBeenOpened$(userId)),
-      map((opened) => !opened),
-    ),
-    { initialValue: false },
-  );
 
   protected readonly vaultPage = computed(() => {
     const scope =

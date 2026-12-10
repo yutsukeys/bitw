@@ -650,8 +650,8 @@ describe("CipherViewComponent", () => {
   });
 
   describe("showTotpUpgradeCallout", () => {
-    it("is true for the user's own item", () => {
-      expect(component["showTotpUpgradeCallout"]()).toBe(true);
+    it("is false even for the user's own item (upgrade prompts are disabled)", () => {
+      expect(component["showTotpUpgradeCallout"]()).toBe(false);
     });
 
     it("is false in the emergency-access view", () => {

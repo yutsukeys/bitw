@@ -119,5 +119,81 @@ describe("VaultPopupAfterDeletionNavigationService", () => {
         expect(router.navigate).toHaveBeenCalledWith(["/archive"]);
       });
     });
+
+    describe("manager route (full-page tab)", () => {
+      let originalUrl: string;
+      let path: string;
+      let onPopState: (() => void) | undefined;
+
+      beforeEach(() => {
+        originalUrl = window.location.href;
+        window.history.replaceState(null, "", "/popup/index.html?uilocation=tab#/view-cipher");
+        path = "/view-cipher?cipherId=1&routeAfterDeletion=%2Fmanage";
+        onPopState = undefined;
+        location.path.mockImplementation(() => path);
+        location.subscribe.mockImplementation((next) => {
+          onPopState = next as () => void;
+          return { unsubscribe: jest.fn() };
+        });
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+        window.history.replaceState(null, "", originalUrl);
+      });
+
+      const landOn = (url: string) =>
+        location.historyGo.mockImplementation(() => {
+          path = url;
+          onPopState?.();
+        });
+
+      it("steps back one page from the item to the manager", async () => {
+        landOn("/manage?q=red");
+
+        await service.navigateAfterDeletion(ROUTES_AFTER_EDIT_DELETION.manage);
+
+        expect(location.historyGo).toHaveBeenCalledWith(-1);
+        expect(router.navigate).not.toHaveBeenCalled();
+        expect(popupRouterCacheService.history$).not.toHaveBeenCalled();
+      });
+
+      it("steps back two pages from the edit page opened from the item", async () => {
+        path = "/edit-cipher?cipherId=1&routeAfterDeletion=%2Fmanage";
+        landOn("/manage");
+
+        await service.navigateAfterDeletion(ROUTES_AFTER_EDIT_DELETION.manage);
+
+        expect(location.historyGo).toHaveBeenCalledWith(-2);
+        expect(router.navigate).not.toHaveBeenCalled();
+      });
+
+      it("navigates to the manager when the step lands elsewhere", async () => {
+        landOn("/tabs/vault");
+
+        await service.navigateAfterDeletion(ROUTES_AFTER_EDIT_DELETION.manage);
+
+        expect(router.navigate).toHaveBeenCalledWith(["/manage"], { replaceUrl: true });
+      });
+
+      it("navigates to the manager when there is no history to step back through", async () => {
+        jest.useFakeTimers();
+
+        const done = service.navigateAfterDeletion(ROUTES_AFTER_EDIT_DELETION.manage);
+        await jest.advanceTimersByTimeAsync(1000);
+        await done;
+
+        expect(router.navigate).toHaveBeenCalledWith(["/manage"], { replaceUrl: true });
+      });
+
+      it("goes to the vault instead outside a full-page tab", async () => {
+        window.history.replaceState(null, "", "/popup/index.html");
+
+        await service.navigateAfterDeletion(ROUTES_AFTER_EDIT_DELETION.manage);
+
+        expect(location.historyGo).not.toHaveBeenCalled();
+        expect(router.navigate).toHaveBeenCalledWith(["/tabs/vault"]);
+      });
+    });
   });
 });

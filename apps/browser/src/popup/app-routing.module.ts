@@ -24,7 +24,6 @@ import {
   RegistrationStartSecondaryComponentData,
 } from "@bitwarden/angular/auth/registration";
 import { canAccessFeature } from "@bitwarden/angular/platform/guard/feature-flag.guard";
-import { featureFlaggedRoute } from "@bitwarden/angular/platform/utils/feature-flagged-route";
 import {
   DevicesIcon,
   ExpiredIcon,
@@ -74,13 +73,6 @@ import { AutofillComponent } from "../autofill/popup/settings/autofill.component
 import { BlockedDomainsComponent } from "../autofill/popup/settings/blocked-domains.component";
 import { ExcludedDomainsComponent } from "../autofill/popup/settings/excluded-domains.component";
 import { NotificationsSettingsComponent } from "../autofill/popup/settings/notifications.component";
-import { PremiumV2Component } from "../billing/popup/settings/premium-v2.component";
-import { HealthRiskCategoryDetailComponent } from "../dirt/health/popup/health-risk-category-detail.component";
-import { HealthComponent } from "../dirt/health/popup/health.component";
-import {
-  canAccessHealth,
-  canAccessHealthDetail,
-} from "../dirt/health/popup/services/health-access.service";
 import { PhishingWarningComponent } from "../dirt/phishing-detection/popup/phishing-warning.component";
 import { ProtectedByComponent } from "../dirt/phishing-detection/popup/protected-by-component";
 import BrowserPopupUtils from "../platform/browser/browser-popup-utils";
@@ -91,41 +83,35 @@ import { CredentialGeneratorComponent } from "../tools/popup/generator/credentia
 import { filePickerPopoutGuard } from "../tools/popup/guards/file-picker-popout.guard";
 import { importUpgradeRedirectGuard } from "../tools/popup/guards/import-upgrade-redirect.guard";
 import { importUpgradeRequiredGuard } from "../tools/popup/guards/import-upgrade-required.guard";
-import { SendAddEditComponent as SendAddEditV2Component } from "../tools/popup/send-v2/add-edit/send-add-edit.component";
-import { SendCreatedComponent } from "../tools/popup/send-v2/send-created/send-created.component";
-import { SendV2Component } from "../tools/popup/send-v2/send-v2.component";
 import { AboutPageV2Component } from "../tools/popup/settings/about-page/about-page-v2.component";
 import { ExportBrowserV2Component } from "../tools/popup/settings/export/export-browser-v2.component";
 import { ImportBrowserV2Component } from "../tools/popup/settings/import/import-browser-v2.component";
 import { IMPORT_CONFIRMATION_ROUTE_PATH } from "../tools/popup/settings/import/import-confirmation-state.service";
 import { ImportShellBrowserComponent } from "../tools/popup/settings/import/import-shell-browser.component";
 import { SettingsV2Component } from "../tools/popup/settings/settings-v2.component";
-import { ShareItemComponent } from "../tools/popup/share/share-item.component";
 import { AtRiskPasswordsComponent } from "../vault/popup/components/at-risk-passwords/at-risk-passwords.component";
 import { AddEditComponent } from "../vault/popup/components/vault/add-edit/add-edit.component";
 import { AssignCollections } from "../vault/popup/components/vault/assign-collections/assign-collections.component";
 import { AttachmentsComponent } from "../vault/popup/components/vault/attachments/attachments.component";
-import { IntroCarouselComponent } from "../vault/popup/components/vault/intro-carousel/intro-carousel.component";
 import { NewItemPageComponent } from "../vault/popup/components/vault/new-item-page/new-item-page.component";
 import { PasswordHistoryComponent } from "../vault/popup/components/vault/vault-password-history/vault-password-history.component";
 import { VaultComponent } from "../vault/popup/components/vault/vault.component";
 import { ViewComponent } from "../vault/popup/components/vault/view/view.component";
-import { WelcomePageComponent } from "../vault/popup/components/vault/welcome-page/welcome-page.component";
+import { VaultManageComponent } from "../vault/popup/components/vault-manage/vault-manage.component";
 import {
   atRiskPasswordAuthGuard,
   canAccessAtRiskPasswords,
   hasAtRiskPasswords,
 } from "../vault/popup/guards/at-risk-passwords.guard";
 import { clearVaultStateGuard } from "../vault/popup/guards/clear-vault-state.guard";
-import { IntroCarouselGuard } from "../vault/popup/guards/intro-carousel.guard";
+import { rememberLockedUrlGuard } from "../vault/popup/guards/remember-locked-url.guard";
 import { restoreVaultScopeGuard } from "../vault/popup/guards/restore-vault-scope.guard";
 import { restrictedCipherGuard } from "../vault/popup/guards/restricted-cipher.guard";
+import { VAULT_MANAGE_ROUTE } from "../vault/popup/services/vault-manage-navigation.service";
 import { AdminSettingsComponent } from "../vault/popup/settings/admin-settings.component";
 import { AppearanceComponent } from "../vault/popup/settings/appearance.component";
 import { ArchiveComponent } from "../vault/popup/settings/archive.component";
-import { DownloadBitwardenComponent } from "../vault/popup/settings/download-bitwarden.component";
 import { FoldersComponent } from "../vault/popup/settings/folders.component";
-import { MoreFromBitwardenPageComponent } from "../vault/popup/settings/more-from-bitwarden-page.component";
 import { TrashComponent } from "../vault/popup/settings/trash.component";
 import { VaultSettingsComponent } from "../vault/popup/settings/vault-settings.component";
 
@@ -425,12 +411,6 @@ const routes: Routes = [
     data: { elevation: 2 } satisfies RouteDataProperties,
   },
   {
-    path: "premium",
-    component: PremiumV2Component,
-    canActivate: [authGuard],
-    data: { elevation: 3 } satisfies RouteDataProperties,
-  },
-  {
     path: "appearance",
     component: AppearanceComponent,
     canActivate: [authGuard],
@@ -447,31 +427,6 @@ const routes: Routes = [
     component: AddEditComponent,
     canActivate: [authGuard, restrictedCipherGuard(RestrictedCipherAction.Clone)],
     data: { elevation: 1 } satisfies RouteDataProperties,
-  },
-  {
-    path: "add-send",
-    component: SendAddEditV2Component,
-    canActivate: [authGuard, filePickerPopoutGuard()],
-    data: { elevation: 1 } satisfies RouteDataProperties,
-  },
-  {
-    path: "edit-send",
-    component: SendAddEditV2Component,
-    canActivate: [authGuard],
-    data: { elevation: 1 } satisfies RouteDataProperties,
-  },
-  {
-    path: "send-created",
-    component: SendCreatedComponent,
-    canActivate: [authGuard],
-    data: { elevation: 1 } satisfies RouteDataProperties,
-  },
-  {
-    path: "share-item",
-    component: ShareItemComponent,
-    canActivate: [authGuard, canAccessFeature(FeatureFlag.PM34203TemporaryItemSharing)],
-    // Above "view-cipher"
-    data: { elevation: 4 } satisfies RouteDataProperties,
   },
   {
     // Hosts the complementary Triage + Webmapper authoring tools; the `view`
@@ -540,11 +495,7 @@ const routes: Routes = [
       },
       {
         path: AuthRoute.Login,
-        canActivate: [
-          unauthGuardFn(unauthRouteOverrides),
-          DefaultPasswordManagerPromptGuard,
-          IntroCarouselGuard,
-        ],
+        canActivate: [unauthGuardFn(unauthRouteOverrides), DefaultPasswordManagerPromptGuard],
         data: {
           pageTitle: {
             key: "loginPageEmailEntryScreenTitle",
@@ -765,48 +716,18 @@ const routes: Routes = [
     data: { elevation: 1 } satisfies RouteDataProperties,
   },
   {
-    path: "more-from-bitwarden",
-    component: MoreFromBitwardenPageComponent,
-    canActivate: [authGuard],
-    data: { elevation: 2 } satisfies RouteDataProperties,
-  },
-  {
-    path: "download-bitwarden",
-    component: DownloadBitwardenComponent,
-    canActivate: [authGuard],
-    data: { elevation: 2 } satisfies RouteDataProperties,
-  },
-  {
     path: "default-password-manager-prompt",
     component: DefaultPasswordManagerPromptComponent,
     canActivate: [],
     data: { elevation: 0, doNotSaveUrl: true } satisfies RouteDataProperties,
   },
-  ...featureFlaggedRoute({
-    defaultComponent: ExtensionAnonLayoutWrapperComponent,
-    flaggedComponent: WelcomePageComponent,
-    featureFlag: FeatureFlag.PM45335_ExtensionWelcomePage,
-    routeOptions: {
-      path: "intro-carousel",
-      canActivate: [],
-      data: { elevation: 0, doNotSaveUrl: true } satisfies RouteDataProperties,
-      children: [
-        {
-          path: "",
-          component: IntroCarouselComponent,
-          data: {
-            pageIcon: null,
-            hideFooter: true,
-          } satisfies ExtensionAnonLayoutWrapperData,
-        },
-      ],
-    },
-    flaggedRouteOptions: {
-      path: "intro-carousel",
-      canActivate: [],
-      data: { elevation: 0, doNotSaveUrl: true } satisfies RouteDataProperties,
-    },
-  }),
+  // The intro carousel / welcome slides are never shown in this build: a logged-out popup opens on
+  // the login page, and anything that still links to the carousel lands there too.
+  {
+    path: "intro-carousel",
+    redirectTo: "login",
+    pathMatch: "full",
+  },
   {
     path: "confirm-key-connector-domain",
     component: ExtensionAnonLayoutWrapperComponent,
@@ -879,24 +800,15 @@ const routes: Routes = [
         data: { elevation: 0 } satisfies RouteDataProperties,
       },
       {
+        // Send and Health were removed; a cached URL from an older build lands on the vault.
         path: "send",
-        component: SendV2Component,
-        canActivate: [authGuard],
-        data: { elevation: 0 } satisfies RouteDataProperties,
+        redirectTo: "/tabs/vault",
       },
       {
         path: "health",
-        component: HealthComponent,
-        canActivate: [authGuard, canAccessHealth],
-        data: { elevation: 0 } satisfies RouteDataProperties,
+        redirectTo: "/tabs/vault",
       },
     ],
-  },
-  {
-    path: "health/:category",
-    component: HealthRiskCategoryDetailComponent,
-    canActivate: [authGuard, canAccessHealth, canAccessHealthDetail],
-    data: { elevation: 1 } satisfies RouteDataProperties,
   },
   {
     path: "at-risk-passwords",
@@ -919,6 +831,13 @@ const routes: Routes = [
     component: ArchiveComponent,
     canActivate: [authGuard],
     data: { elevation: 2 } satisfies RouteDataProperties,
+  },
+  {
+    // Full-page manager, opened in its own tab (VaultManageNavigationService).
+    path: VAULT_MANAGE_ROUTE,
+    component: VaultManageComponent,
+    canActivate: [rememberLockedUrlGuard, authGuard],
+    data: { elevation: 1 } satisfies RouteDataProperties,
   },
   {
     path: "security",
@@ -944,6 +863,15 @@ const routes: Routes = [
         } satisfies AnonLayoutWrapperData,
       },
     ],
+  },
+  /**
+   * KEEP THIS LAST. Removed pages (Send, Health, Premium, More from Bitwarden, Download apps,
+   * Share via link) and any other unknown URL restored by popupRouterCacheGuard land on the vault
+   * instead of a blank popup. Add new routes above this entry.
+   */
+  {
+    path: "**",
+    redirectTo: "/tabs/vault",
   },
 ];
 

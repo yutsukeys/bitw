@@ -14,7 +14,6 @@ import {
   ButtonModule,
   FormFieldModule,
   IconButtonModule,
-  ToastService,
 } from "@bitwarden/components";
 import { BiometricsStatus, KeyService } from "@bitwarden/key-management";
 import { LogService } from "@bitwarden/logging";
@@ -43,7 +42,6 @@ import { UnlockViaPrfComponent } from "../unlock-via-prf.component";
 export class MasterPasswordLockComponent implements OnInit, OnDestroy {
   private readonly accountService = inject(AccountService);
   private readonly i18nService = inject(I18nService);
-  private readonly toastService = inject(ToastService);
   private readonly logService = inject(LogService);
   private readonly platformUtilsService = inject(PlatformUtilsService);
   private readonly messageListener = inject(MessageListener);
@@ -97,12 +95,8 @@ export class MasterPasswordLockComponent implements OnInit, OnDestroy {
   submit = async () => {
     this.formGroup.markAllAsTouched();
     const masterPassword = this.formGroup.controls.masterPassword.value;
+    // An empty field shows the inline "required" error under it (markAllAsTouched above).
     if (this.formGroup.invalid || !masterPassword) {
-      this.toastService.showToast({
-        variant: "error",
-        title: this.i18nService.t("errorOccurred"),
-        message: this.i18nService.t("masterPasswordRequired"),
-      });
       return;
     }
 
@@ -135,11 +129,14 @@ export class MasterPasswordLockComponent implements OnInit, OnDestroy {
         "[MasterPasswordLockComponent] Failed to unlock via master password",
         error,
       );
-      this.toastService.showToast({
-        variant: "error",
-        title: this.i18nService.t("errorOccurred"),
-        message: this.i18nService.t("invalidMasterPassword"),
+      // Shown under the field rather than as a toast: a toast outlives the lock screen and stays
+      // over the vault after the next, successful attempt. The control validates on submit, so
+      // the error stays while the user retypes and clears on the next submit.
+      const control = this.formGroup.controls.masterPassword;
+      control.setErrors({
+        invalidMasterPassword: { message: this.i18nService.t("invalidMasterPassword") },
       });
+      control.markAsTouched();
     }
   }
 

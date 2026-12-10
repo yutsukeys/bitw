@@ -1,241 +1,101 @@
 import { TestBed } from "@angular/core/testing";
-import { mock } from "jest-mock-extended";
-import { firstValueFrom, of } from "rxjs";
+import { firstValueFrom } from "rxjs";
 
-import { ApiService } from "@bitwarden/common/abstractions/api.service";
-import { OrganizationService } from "@bitwarden/common/admin-console/abstractions/organization/organization.service.abstraction";
-import { PolicyService } from "@bitwarden/common/admin-console/abstractions/policy/policy.service.abstraction";
-import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
-import { PinServiceAbstraction } from "@bitwarden/common/key-management/pin/pin.service.abstraction";
-import { VaultTimeoutSettingsService } from "@bitwarden/common/key-management/vault-timeout";
-import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { StateProvider } from "@bitwarden/common/platform/state";
 import { UserId } from "@bitwarden/common/types/guid";
-import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
-import { BiometricStateService } from "@bitwarden/key-management";
 
 import { FakeStateProvider, mockAccountServiceWith } from "../../../../../libs/common/spec";
 
-import {
-  HasItemsNudgeService,
-  EmptyVaultNudgeService,
-  NewAccountNudgeService,
-  AccountSecurityNudgeService,
-  VaultSettingsImportNudgeService,
-} from "./custom-nudges-services";
-import { AutoConfirmNudgeService } from "./custom-nudges-services/auto-confirm-nudge.service";
 import { DefaultSingleNudgeService } from "./default-single-nudge.service";
-import { NudgesService, NudgeType } from "./nudges.service";
+import { NUDGE_DISMISSED_DISK_KEY, NudgesService, NudgeType } from "./nudges.service";
+
+const userId = "user-id" as UserId;
+const allNudgeTypes = Object.values(NudgeType);
 
 describe("Vault Nudges Service", () => {
   let fakeStateProvider: FakeStateProvider;
 
-  let testBed: TestBed;
+  beforeEach(() => {
+    fakeStateProvider = new FakeStateProvider(mockAccountServiceWith(userId));
 
-  const nudgeServices = [
-    EmptyVaultNudgeService,
-    NewAccountNudgeService,
-    AccountSecurityNudgeService,
-    AutoConfirmNudgeService,
-  ];
-
-  beforeEach(async () => {
-    fakeStateProvider = new FakeStateProvider(mockAccountServiceWith("user-id" as UserId));
-
-    testBed = TestBed.configureTestingModule({
-      imports: [],
+    TestBed.configureTestingModule({
       providers: [
-        {
-          provide: NudgesService,
-        },
-        {
-          provide: DefaultSingleNudgeService,
-        },
-        {
-          provide: StateProvider,
-          useValue: fakeStateProvider,
-        },
-        {
-          provide: HasItemsNudgeService,
-          useValue: mock<HasItemsNudgeService>(),
-        },
-        {
-          provide: NewAccountNudgeService,
-          useValue: mock<NewAccountNudgeService>(),
-        },
-        {
-          provide: EmptyVaultNudgeService,
-          useValue: mock<EmptyVaultNudgeService>(),
-        },
-        {
-          provide: AccountSecurityNudgeService,
-          useValue: mock<AccountSecurityNudgeService>(),
-        },
-        {
-          provide: VaultSettingsImportNudgeService,
-          useValue: mock<VaultSettingsImportNudgeService>(),
-        },
-        {
-          provide: AutoConfirmNudgeService,
-          useValue: mock<AutoConfirmNudgeService>(),
-        },
-        {
-          provide: ApiService,
-          useValue: mock<ApiService>(),
-        },
-        { provide: CipherService, useValue: mock<CipherService>() },
-        { provide: LogService, useValue: mock<LogService>() },
-        {
-          provide: AccountService,
-          useValue: mock<AccountService>(),
-        },
-        {
-          provide: LogService,
-          useValue: mock<LogService>(),
-        },
-        {
-          provide: PinServiceAbstraction,
-          useValue: mock<PinServiceAbstraction>(),
-        },
-        {
-          provide: VaultTimeoutSettingsService,
-          useValue: mock<VaultTimeoutSettingsService>(),
-        },
-        {
-          provide: BiometricStateService,
-          useValue: mock<BiometricStateService>(),
-        },
-        {
-          provide: PolicyService,
-          useValue: mock<PolicyService>(),
-        },
-        {
-          provide: OrganizationService,
-          useValue: mock<OrganizationService>(),
-        },
+        { provide: NudgesService },
+        { provide: DefaultSingleNudgeService },
+        { provide: StateProvider, useValue: fakeStateProvider },
       ],
     });
   });
 
   describe("DefaultSingleNudgeService", () => {
     it("should return hasSpotlightDismissed === true when EmptyVaultNudge dismissed is true", async () => {
-      const service = testBed.inject(DefaultSingleNudgeService);
+      const service = TestBed.inject(DefaultSingleNudgeService);
 
       await service.setNudgeStatus(
         NudgeType.EmptyVaultNudge,
         { hasBadgeDismissed: true, hasSpotlightDismissed: true },
-        "user-id" as UserId,
+        userId,
       );
 
-      const result = await firstValueFrom(
-        service.nudgeStatus$(NudgeType.EmptyVaultNudge, "user-id" as UserId),
-      );
+      const result = await firstValueFrom(service.nudgeStatus$(NudgeType.EmptyVaultNudge, userId));
       expect(result).toEqual({ hasBadgeDismissed: true, hasSpotlightDismissed: true });
     });
 
-    it("should return hasSpotlightDismissed === true when EmptyVaultNudge dismissed is false", async () => {
-      const service = testBed.inject(DefaultSingleNudgeService);
+    it("should return hasSpotlightDismissed === false when EmptyVaultNudge dismissed is false", async () => {
+      const service = TestBed.inject(DefaultSingleNudgeService);
 
       await service.setNudgeStatus(
         NudgeType.EmptyVaultNudge,
         { hasBadgeDismissed: false, hasSpotlightDismissed: false },
-        "user-id" as UserId,
+        userId,
       );
 
-      const result = await firstValueFrom(
-        service.nudgeStatus$(NudgeType.EmptyVaultNudge, "user-id" as UserId),
-      );
+      const result = await firstValueFrom(service.nudgeStatus$(NudgeType.EmptyVaultNudge, userId));
       expect(result).toEqual({ hasBadgeDismissed: false, hasSpotlightDismissed: false });
     });
   });
 
-  describe("NudgesService", () => {
-    it("should return true, the proper value from the custom nudge service nudgeStatus$", async () => {
-      TestBed.overrideProvider(HasItemsNudgeService, {
-        useValue: { nudgeStatus$: () => of(true) },
+  describe("NudgesService (onboarding and promo nudges disabled)", () => {
+    it.each(allNudgeTypes)("never shows the %s spotlight or badge", async (nudge) => {
+      const service = TestBed.inject(NudgesService);
+
+      expect(await firstValueFrom(service.showNudgeSpotlight$(nudge, userId))).toBe(false);
+      expect(await firstValueFrom(service.showNudgeBadge$(nudge, userId))).toBe(false);
+      expect(await firstValueFrom(service.showNudgeStatus$(nudge, userId))).toEqual({
+        hasBadgeDismissed: true,
+        hasSpotlightDismissed: true,
       });
-      const service = testBed.inject(NudgesService);
-
-      const result = await firstValueFrom(
-        service.showNudgeStatus$(NudgeType.HasVaultItems, "user-id" as UserId),
-      );
-
-      expect(result).toBe(true);
     });
 
-    it("should return false, the proper value for the custom nudge service nudgeStatus$", async () => {
-      TestBed.overrideProvider(HasItemsNudgeService, {
-        useValue: { nudgeStatus$: () => of(false) },
+    it("ignores stored state that would otherwise re-show a nudge", async () => {
+      fakeStateProvider.singleUser.getFake(userId, NUDGE_DISMISSED_DISK_KEY).nextState({
+        [NudgeType.HasVaultItems]: { hasBadgeDismissed: false, hasSpotlightDismissed: false },
+        [NudgeType.AutofillNudge]: { hasBadgeDismissed: false, hasSpotlightDismissed: false },
       });
-      const service = testBed.inject(NudgesService);
+      const service = TestBed.inject(NudgesService);
 
-      const result = await firstValueFrom(
-        service.showNudgeStatus$(NudgeType.HasVaultItems, "user-id" as UserId),
+      expect(
+        await firstValueFrom(service.showNudgeSpotlight$(NudgeType.HasVaultItems, userId)),
+      ).toBe(false);
+      expect(await firstValueFrom(service.showNudgeBadge$(NudgeType.AutofillNudge, userId))).toBe(
+        false,
       );
-
-      expect(result).toBe(false);
     });
 
-    it("should return showNudgeSpotlight$ false if hasSpotLightDismissed is true", async () => {
-      TestBed.overrideProvider(HasItemsNudgeService, {
-        useValue: {
-          nudgeStatus$: () => of({ hasSpotlightDismissed: true, hasBadgeDismissed: true }),
-        },
-      });
-      const service = testBed.inject(NudgesService);
+    it("dismissNudge resolves without error", async () => {
+      const service = TestBed.inject(NudgesService);
 
-      const result = await firstValueFrom(
-        service.showNudgeSpotlight$(NudgeType.HasVaultItems, "user-id" as UserId),
-      );
-
-      expect(result).toBe(false);
-    });
-
-    it("should return showNudgeBadge$ false when hasBadgeDismissed is true", async () => {
-      TestBed.overrideProvider(HasItemsNudgeService, {
-        useValue: {
-          nudgeStatus$: () => of({ hasSpotlightDismissed: true, hasBadgeDismissed: true }),
-        },
-      });
-      const service = testBed.inject(NudgesService);
-
-      const result = await firstValueFrom(
-        service.showNudgeBadge$(NudgeType.HasVaultItems, "user-id" as UserId),
-      );
-
-      expect(result).toBe(false);
+      await expect(
+        service.dismissNudge(NudgeType.GeneratorNudgeStatus, userId),
+      ).resolves.toBeUndefined();
     });
   });
 
   describe("HasActiveBadges", () => {
-    it("should return true if a nudgeType with hasBadgeDismissed === false", async () => {
-      nudgeServices.forEach((service) => {
-        TestBed.overrideProvider(service, {
-          useValue: {
-            nudgeStatus$: () => of({ hasBadgeDismissed: false, hasSpotlightDismissed: false }),
-          },
-        });
-      });
+    it("never reports an active badge, so the Settings tab shows no berry", async () => {
+      const service = TestBed.inject(NudgesService);
 
-      const service = testBed.inject(NudgesService);
-
-      const result = await firstValueFrom(service.hasActiveBadges$("user-id" as UserId));
-
-      expect(result).toBe(true);
-    });
-    it("should return false if all nudgeTypes have hasBadgeDismissed === true", async () => {
-      nudgeServices.forEach((service) => {
-        TestBed.overrideProvider(service, {
-          useValue: {
-            nudgeStatus$: () => of({ hasBadgeDismissed: true, hasSpotlightDismissed: false }),
-          },
-        });
-      });
-      const service = testBed.inject(NudgesService);
-
-      const result = await firstValueFrom(service.hasActiveBadges$("user-id" as UserId));
-
-      expect(result).toBe(false);
+      expect(await firstValueFrom(service.hasActiveBadges$(userId))).toBe(false);
     });
   });
 });

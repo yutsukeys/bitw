@@ -1,0 +1,406 @@
+import { CommonModule, Location } from "@angular/common";
+import { ChangeDetectionStrategy, Component, input } from "@angular/core";
+import { ComponentFixture, TestBed } from "@angular/core/testing";
+import { provideRouter, Router } from "@angular/router";
+import { mock } from "jest-mock-extended";
+import { BehaviorSubject, of } from "rxjs";
+
+import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
+import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
+import { mockAccountServiceWith } from "@bitwarden/common/spec";
+import { UserId } from "@bitwarden/common/types/guid";
+import { FolderService } from "@bitwarden/common/vault/abstractions/folder/folder.service.abstraction";
+import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
+import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
+import { FolderView } from "@bitwarden/common/vault/models/view/folder.view";
+import { RestrictedItemTypesService } from "@bitwarden/common/vault/services/restricted-item-types.service";
+import { DialogService, MenuModule, SkeletonComponent } from "@bitwarden/components";
+import { I18nPipe } from "@bitwarden/ui-common";
+import { PasswordRepromptService } from "@bitwarden/vault";
+
+import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page.component";
+import { VaultPopupItemsService } from "../../services/vault-popup-items.service";
+import { PopupCipherViewLike } from "../../views/popup-cipher.view";
+
+import { VaultManageBulkService } from "./vault-manage-bulk.service";
+import { VaultManageStateService } from "./vault-manage-state.service";
+import { VaultManageComponent } from "./vault-manage.component";
+
+@Component({
+  selector: "app-vault-icon",
+  template: "",
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class StubVaultIconComponent {
+  readonly cipher = input<unknown>();
+  readonly size = input<number>();
+}
+
+describe("VaultManageComponent", () => {
+  let fixture: ComponentFixture<VaultManageComponent>;
+  const active$ = new BehaviorSubject<PopupCipherViewLike[]>([]);
+  const deleted$ = new BehaviorSubject<PopupCipherViewLike[]>([]);
+  const bulk = mock<VaultManageBulkService>();
+  const location = mock<Location>();
+
+  const cipher = (id: string, name: string, opts: Partial<CipherView> = {}) => {
+    const view = new CipherView();
+    view.id = id;
+    view.name = name;
+    view.type = CipherType.SecureNote;
+    view.reprompt = CipherRepromptType.None;
+    Object.assign(view, opts);
+    return view as PopupCipherViewLike;
+  };
+
+  const el = () => fixture.nativeElement as HTMLElement;
+  const rowNames = () =>
+    [...el().querySelectorAll("tbody tr.vm-row .vm-open")].map((b) => b.textContent?.trim());
+  const checkbox = (i: number) =>
+    el().querySelectorAll<HTMLInputElement>("tbody tr.vm-row td.vm-check input")[i];
+  const click = (target: Element, init: MouseEventInit = {}) =>
+    target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
+  const key = (target: EventTarget, k: string, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent("keydown", {
+      key: k,
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
+    target.dispatchEvent(event);
+    return event;
+  };
+  const selectedCount = () => el().querySelectorAll("tr.vm-sel").length;
+  const settle = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    active$.next([
+      cipher("c", "Charlie", { folderId: "f1" }),
+      cipher("a", "Alpha"),
+      cipher("b", "Bravo", { favorite: true }),
+    ]);
+    deleted$.next([cipher("x", "Xray")]);
+    bulk.moveToTrash.mockResolvedValue(true);
+    location.path.mockReturnValue("/manage");
+
+    const folder = new FolderView();
+    folder.id = "f1";
+    folder.name = "Work";
+
+    await TestBed.configureTestingModule({
+      imports: [VaultManageComponent],
+      providers: [
+        provideRouter([]),
+        { provide: Location, useValue: location },
+        {
+          provide: VaultPopupItemsService,
+          useValue: { activeCiphers$: active$, deletedCiphers$: deleted$ },
+        },
+        {
+          provide: FolderService,
+          useValue: { folderViews$: () => of([folder, new FolderView()]) },
+        },
+        { provide: AccountService, useValue: mockAccountServiceWith("u1" as UserId) },
+        { provide: RestrictedItemTypesService, useValue: { restricted$: of([]) } },
+        {
+          provide: I18nService,
+          useValue: { t: (k: string, p?: unknown) => (p ? `${k}:${p}` : k) },
+        },
+        { provide: DialogService, useValue: mock<DialogService>() },
+        { provide: PasswordRepromptService, useValue: mock<PasswordRepromptService>() },
+      ],
+    })
+      .overrideComponent(VaultManageComponent, {
+        set: {
+          imports: [
+            CommonModule,
+            I18nPipe,
+            MenuModule,
+            PopupPageComponent,
+            SkeletonComponent,
+            StubVaultIconComponent,
+          ],
+          providers: [{ provide: VaultManageBulkService, useValue: bulk }],
+        },
+      })
+      .compileComponents();
+
+    fixture = TestBed.createComponent(VaultManageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+  });
+
+  afterEach(() => {
+    document.querySelectorAll(".test-overlay").forEach((n) => n.remove());
+  });
+
+  it("lists active items sorted by name, with the total shown once", () => {
+    expect(rowNames()).toEqual(["Alpha", "Bravo", "Charlie"]);
+    expect(el().querySelector(".vm-sum")).toBeNull();
+    expect(el().querySelector("#vault-manage_button_show-items")?.textContent).toContain("3");
+  });
+
+  it("shows how many a filter leaves", async () => {
+    const input = el().querySelector<HTMLInputElement>("#vault-manage_input_search")!;
+    input.value = "a";
+    input.dispatchEvent(new Event("input"));
+    await settle();
+
+    expect(el().querySelector(".vm-sum")?.textContent).toContain("itemsShownOfTotal");
+  });
+
+  it("filters as the user types and keeps the view in the URL", async () => {
+    const input = el().querySelector<HTMLInputElement>("#vault-manage_input_search")!;
+    input.value = "br";
+    input.dispatchEvent(new Event("input"));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(rowNames()).toEqual(["Bravo"]);
+    expect(location.replaceState).toHaveBeenLastCalledWith("/manage?q=br");
+  });
+
+  it("shift-click selects a range and shows the selection bar", () => {
+    click(checkbox(0));
+    click(checkbox(2), { shiftKey: true });
+    fixture.detectChanges();
+
+    expect(el().querySelectorAll("tr.vm-sel")).toHaveLength(3);
+    expect(el().querySelector(".vm-selcount")?.textContent).toContain("filtersSelected:3");
+    expect(el().querySelector("#vault-manage_button_move")).not.toBeNull();
+  });
+
+  it("header checkbox selects all, Escape clears", () => {
+    click(el().querySelector("th.vm-check")!);
+    fixture.detectChanges();
+    expect(el().querySelectorAll("tr.vm-sel")).toHaveLength(3);
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    fixture.detectChanges();
+    expect(el().querySelectorAll("tr.vm-sel")).toHaveLength(0);
+  });
+
+  it("Escape that a menu or dialog consumed keeps the selection", () => {
+    click(checkbox(0));
+    click(checkbox(1));
+    fixture.detectChanges();
+
+    const consumed = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    consumed.preventDefault();
+    document.dispatchEvent(consumed);
+    fixture.detectChanges();
+    expect(selectedCount()).toBe(2);
+
+    // The overlay closed and detached itself before the key reached the document.
+    const overlay = document.createElement("div");
+    overlay.className = "cdk-overlay-container test-overlay";
+    const item = document.createElement("button");
+    overlay.appendChild(item);
+    document.body.appendChild(overlay);
+    item.addEventListener("keydown", () => overlay.remove());
+    key(item, "Escape");
+    fixture.detectChanges();
+    expect(selectedCount()).toBe(2);
+
+    key(document, "Escape");
+    fixture.detectChanges();
+    expect(selectedCount()).toBe(0);
+  });
+
+  it("ignores shortcuts while a menu or dialog is open", () => {
+    click(checkbox(0));
+    fixture.detectChanges();
+    const overlay = document.createElement("div");
+    overlay.className = "cdk-overlay-container test-overlay";
+    overlay.innerHTML = '<div class="cdk-overlay-pane"></div>';
+    document.body.appendChild(overlay);
+
+    key(document, "Delete");
+    key(document, "Escape");
+    fixture.detectChanges();
+
+    expect(bulk.moveToTrash).not.toHaveBeenCalled();
+    expect(selectedCount()).toBe(1);
+  });
+
+  it("Delete works with focus on a row checkbox", async () => {
+    click(checkbox(1));
+    checkbox(1).focus();
+    fixture.detectChanges();
+
+    key(checkbox(1), "Delete");
+    await settle();
+
+    expect(bulk.moveToTrash).toHaveBeenCalledWith([expect.objectContaining({ id: "b" })]);
+  });
+
+  it("Ctrl+A and / work with focus on a row checkbox, not in the search box", () => {
+    click(checkbox(0));
+    checkbox(0).focus();
+    key(checkbox(0), "a", { ctrlKey: true });
+    fixture.detectChanges();
+    expect(selectedCount()).toBe(3);
+
+    key(document, "Escape");
+    fixture.detectChanges();
+    const search = el().querySelector<HTMLInputElement>("#vault-manage_input_search")!;
+    checkbox(0).focus();
+    key(checkbox(0), "/");
+    expect(document.activeElement).toBe(search);
+
+    const inSearch = key(search, "a", { ctrlKey: true });
+    fixture.detectChanges();
+    expect(inSearch.defaultPrevented).toBe(false);
+    expect(selectedCount()).toBe(0);
+  });
+
+  it("starts a bulk action once, however fast it is asked twice", async () => {
+    let finish!: (ran: boolean) => void;
+    bulk.moveToTrash.mockReturnValue(new Promise<boolean>((resolve) => (finish = resolve)));
+    click(checkbox(0));
+    fixture.detectChanges();
+
+    key(document, "Delete");
+    key(document, "Delete");
+    fixture.detectChanges();
+    click(el().querySelector("#vault-manage_button_delete")!);
+    expect(el().querySelector<HTMLButtonElement>("#vault-manage_button_delete")!.disabled).toBe(
+      true,
+    );
+
+    finish(true);
+    await settle();
+    expect(bulk.moveToTrash).toHaveBeenCalledTimes(1);
+    expect(selectedCount()).toBe(0);
+  });
+
+  it("ignores a held Delete key", () => {
+    click(checkbox(0));
+    fixture.detectChanges();
+
+    key(document, "Delete", { repeat: true });
+
+    expect(bulk.moveToTrash).not.toHaveBeenCalled();
+  });
+
+  it("Delete sends the selection to the bulk service and clears it", async () => {
+    click(checkbox(1));
+    fixture.detectChanges();
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete" }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(bulk.moveToTrash).toHaveBeenCalledWith([expect.objectContaining({ id: "b" })]);
+    expect(el().querySelectorAll("tr.vm-sel")).toHaveLength(0);
+  });
+
+  it("drops selected ids whose rows disappear", () => {
+    click(checkbox(0));
+    click(checkbox(1));
+    fixture.detectChanges();
+
+    active$.next([cipher("b", "Bravo"), cipher("c", "Charlie")]);
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    expect(el().querySelectorAll("tr.vm-sel")).toHaveLength(1);
+  });
+
+  it("switches to the trash: title, deleted dates, retention note and Empty trash", async () => {
+    click(el().querySelector("#vault-manage_button_show-trash")!);
+    fixture.detectChanges();
+
+    expect(rowNames()).toEqual(["Xray"]);
+    expect(el().querySelector(".vm-title")?.textContent).toContain("trash");
+    expect(el().querySelector("#vault-manage_button_sort-modified")?.textContent).toContain(
+      "dateDeleted",
+    );
+    expect(el().querySelector(".vm-note")?.textContent).toContain("trashWarning");
+    expect(el().querySelector("#vault-manage_button_new-item")).toBeNull();
+
+    bulk.emptyTrash.mockResolvedValue(true);
+    click(el().querySelector("#vault-manage_button_empty-trash")!);
+    await settle();
+    expect(bulk.emptyTrash).toHaveBeenCalledWith([expect.objectContaining({ id: "x" })]);
+  });
+
+  it("scopes the menu counts to the other filters and marks the current move folder", async () => {
+    const input = el().querySelector<HTMLInputElement>("#vault-manage_input_search")!;
+    input.value = "charlie";
+    input.dispatchEvent(new Event("input"));
+    await settle();
+
+    const component = fixture.componentInstance as unknown as {
+      folderCounts: () => Map<string | null, number>;
+      typeOptions: () => { type: CipherType; count: number }[];
+      moveCurrent: () => string | null | undefined;
+    };
+    expect(component.folderCounts().get("f1")).toBe(1);
+    expect(component.folderCounts().get(null)).toBeUndefined();
+    expect(component.typeOptions()).toEqual([
+      expect.objectContaining({ type: CipherType.SecureNote, count: 1 }),
+    ]);
+
+    click(checkbox(0));
+    fixture.detectChanges();
+    expect(component.moveCurrent()).toBe("f1");
+  });
+
+  it("shows a dash for an item with no details, and sorts by details", () => {
+    expect(el().querySelector("tbody tr.vm-row .vm-sub .vm-none")?.textContent).toBe("—");
+    click(el().querySelector("#vault-manage_button_sort-details")!);
+    fixture.detectChanges();
+    expect(location.replaceState).toHaveBeenLastCalledWith("/manage?sort=subtitle");
+  });
+
+  it("restores the selection after returning from an item page", async () => {
+    click(checkbox(0));
+    click(checkbox(2));
+    fixture.detectChanges();
+    fixture.destroy();
+
+    fixture = TestBed.createComponent(VaultManageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(selectedCount()).toBe(2);
+  });
+
+  it("does not restore a selection made in a different view", async () => {
+    click(checkbox(0));
+    fixture.detectChanges();
+    const state = TestBed.inject(VaultManageStateService);
+    fixture.destroy();
+    state.save({ ...state.take("/manage")!, url: "/manage?q=other" });
+
+    fixture = TestBed.createComponent(VaultManageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(selectedCount()).toBe(0);
+  });
+
+  it("opens an item on row click", async () => {
+    const router = TestBed.inject(Router);
+    const navigate = jest.spyOn(router, "navigate").mockResolvedValue(true);
+    const reprompt = TestBed.inject(
+      PasswordRepromptService,
+    ) as jest.Mocked<PasswordRepromptService>;
+    reprompt.passwordRepromptCheck.mockResolvedValue(true);
+
+    click(el().querySelector("tbody tr.vm-row .vm-sub")!);
+    await fixture.whenStable();
+
+    expect(navigate).toHaveBeenCalledWith(["/view-cipher"], {
+      queryParams: { cipherId: "a", type: CipherType.SecureNote, routeAfterDeletion: "/manage" },
+    });
+  });
+});

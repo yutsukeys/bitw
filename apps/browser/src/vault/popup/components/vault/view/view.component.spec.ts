@@ -561,13 +561,21 @@ describe("ViewComponent", () => {
     }));
   });
 
-  it("allows the TOTP upgrade callout in the item's login credentials", fakeAsync(() => {
+  it("never allows the TOTP upgrade callout in the item's login credentials", fakeAsync(() => {
     component.cipher = mockCipher;
     tick();
     fixture.detectChanges();
 
     const credentials = fixture.debugElement.query(By.css("app-login-credentials-view"));
-    expect(credentials.componentInstance.allowPremiumUpgradeCallout()).toBe(true);
+    expect(credentials.componentInstance.allowPremiumUpgradeCallout()).toBe(false);
+  }));
+
+  it("does not offer Share via link under the item", fakeAsync(() => {
+    component.cipher = mockCipher;
+    tick();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector("app-share-button")).toBeNull();
   }));
 
   describe("archive button", () => {
@@ -896,6 +904,36 @@ describe("ViewComponent", () => {
       const result = component.showAutofillButton();
 
       expect(result).toBe(true);
+    }));
+
+    it("offers neither Autofill nor the pop-out button in a full-page tab", fakeAsync(() => {
+      const originalUrl = window.location.href;
+      window.history.replaceState(null, "", "/popup/index.html?uilocation=tab#/view-cipher");
+      try {
+        autofillAllowed$.next(true);
+        fixture = TestBed.createComponent(ViewComponent);
+        component = fixture.componentInstance;
+        component.cipher = {
+          ...mockCipher,
+          type: CipherType.Login,
+          isArchived: false,
+          isDeleted: false,
+        } as CipherView;
+        fixture.detectChanges();
+        flush();
+
+        expect(component.showAutofillButton()).toBe(false);
+        expect(fixture.nativeElement.querySelector("app-pop-out")).toBeNull();
+      } finally {
+        window.history.replaceState(null, "", originalUrl);
+      }
+    }));
+
+    it("shows the pop-out button outside a full-page tab", fakeAsync(() => {
+      fixture.detectChanges();
+      flush();
+
+      expect(fixture.nativeElement.querySelector("app-pop-out")).not.toBeNull();
     }));
 
     it("returns false when autofill is not allowed", fakeAsync(() => {

@@ -3,10 +3,9 @@ import { ChangeDetectionStrategy, Component, inject } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
-import { EmptyTrash } from "@bitwarden/assets/svg";
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
-import { CalloutModule, StatusLockupComponent, SvgComponent } from "@bitwarden/components";
+import { CalloutModule, StatusLockupComponent } from "@bitwarden/components";
 import { EmptyVaultComponent, VaultScope, VaultScopeType } from "@bitwarden/vault";
 
 import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
@@ -28,15 +27,11 @@ import { TrashListItemsContainerComponent } from "./trash-list-items-container/t
     CalloutModule,
     EmptyVaultComponent,
     StatusLockupComponent,
-    SvgComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TrashComponent {
   protected readonly deletedCiphers$ = this.vaultPopupItemsService.deletedCiphers$;
-
-  /** Legacy (flag-off) empty-trash icon — see {@link vfo1Enabled}. */
-  protected readonly emptyTrashIcon = EmptyTrash;
 
   protected readonly trashScope: VaultScope = { type: VaultScopeType.Trash };
 

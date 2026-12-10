@@ -17,7 +17,6 @@ import {
 import { toObservable, toSignal } from "@angular/core/rxjs-interop";
 import { Observable, switchMap } from "rxjs";
 
-import { PremiumBadgeComponent } from "@bitwarden/angular/billing/components/premium-badge";
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { BillingAccountProfileStateService } from "@bitwarden/common/billing/abstractions";
 import { EventCollectionService, EventType } from "@bitwarden/common/dirt/event-logs";
@@ -26,7 +25,6 @@ import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { UserId } from "@bitwarden/common/types/guid";
-import { PremiumUpgradePromptService } from "@bitwarden/common/vault/abstractions/premium-upgrade-prompt.service";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import {
   BadgeComponent,
@@ -102,7 +100,6 @@ type TotpCodeValues = {
     BitTotpCountdownComponent,
     ReadOnlyCipherCardComponent,
     LinkModule,
-    PremiumBadgeComponent,
     BadgeComponent,
     TotpUpgradeCalloutComponent,
   ],
@@ -154,7 +151,6 @@ export class LoginCredentialsViewComponent implements OnChanges {
 
   private datePipe = inject(DatePipe);
   private readonly configService = inject(ConfigService);
-  private readonly premiumUpgradePromptService = inject(PremiumUpgradePromptService);
 
   protected readonly upgradePathsFlagOn = toSignal(
     this.configService.getFeatureFlag$(FeatureFlag.PM42214_FeatureBasedUpgradePaths),
@@ -173,11 +169,6 @@ export class LoginCredentialsViewComponent implements OnChanges {
 
   protected get calloutReplacesTotpField(): boolean {
     return this.allowPremiumUpgradeCallout() && !this.isPremium() && !this.isOrgOwned;
-  }
-
-  protected get showPremiumBadge(): boolean {
-    const shouldShowCallout = this.upgradePathsFlagOn() && this.calloutReplacesTotpField;
-    return !this.isPremium() && !shouldShowCallout;
   }
 
   protected get showLoginCredentialsSection(): boolean {
@@ -240,10 +231,6 @@ export class LoginCredentialsViewComponent implements OnChanges {
       false,
       this.cipher.organizationId,
     );
-  }
-
-  protected async promptForPremium() {
-    await this.premiumUpgradePromptService.promptForPremium(this.cipher.organizationId);
   }
 
   launchChangePasswordEvent(): void {

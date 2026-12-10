@@ -1,39 +1,33 @@
 import { CommonModule } from "@angular/common";
-import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { ChangeDetectionStrategy, Component, inject } from "@angular/core";
 import { RouterModule } from "@angular/router";
-import {
-  combineLatest,
-  filter,
-  firstValueFrom,
-  map,
-  Observable,
-  shareReplay,
-  switchMap,
-} from "rxjs";
+import { filter, map, Observable, shareReplay, switchMap } from "rxjs";
 
-import { PremiumUpgradeDialogComponent } from "@bitwarden/angular/billing/components";
 import { JslibModule } from "@bitwarden/angular/jslib.module";
-import { NudgesService, NudgeType } from "@bitwarden/angular/vault";
 import { AutomaticUserConfirmationService } from "@bitwarden/auto-confirm";
 import { Account, AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { AutofillSettingsServiceAbstraction } from "@bitwarden/common/autofill/services/autofill-settings.service";
-import { BillingAccountProfileStateService } from "@bitwarden/common/billing/abstractions";
-import { UserId } from "@bitwarden/common/types/guid";
+import { EnvironmentService } from "@bitwarden/common/platform/abstractions/environment.service";
 import {
-  DialogService,
-  ItemModule,
-  LinkModule,
-  TypographyModule,
-  CalloutModule,
   BerryComponent,
+  IconModule,
+  ItemModule,
+  SectionComponent,
+  SectionHeaderComponent,
+  TypographyModule,
 } from "@bitwarden/components";
 
-import { CurrentAccountComponent } from "../../../auth/popup/account-switching/current-account.component";
+import { LockButtonComponent } from "../../../auth/popup/account-switching/lock-button.component";
 import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 
+/**
+ * Settings tab. Lock lives in the header and Lock now / Log out / Add account live on the account
+ * page (the Account row), so each action appears in one place. Onboarding nudge badges are off in
+ * this build (NudgesService), so the only badge left is the one-time clipboard setting notice.
+ */
 @Component({
   templateUrl: "settings-v2.component.html",
   imports: [
@@ -43,17 +37,21 @@ import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.co
     PopupPageComponent,
     PopupHeaderComponent,
     PopOutComponent,
+    IconModule,
     ItemModule,
-    CurrentAccountComponent,
+    LockButtonComponent,
+    SectionComponent,
+    SectionHeaderComponent,
     TypographyModule,
-    LinkModule,
-    CalloutModule,
     BerryComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SettingsV2Component {
-  readonly NudgeType = NudgeType;
+  private readonly accountService = inject(AccountService);
+  private readonly autoConfirmService = inject(AutomaticUserConfirmationService);
+  private readonly autofillSettingsService = inject(AutofillSettingsServiceAbstraction);
+  private readonly environmentService = inject(EnvironmentService);
 
   private readonly authenticatedAccount$: Observable<Account> =
     this.accountService.activeAccount$.pipe(
@@ -61,64 +59,22 @@ export class SettingsV2Component {
       shareReplay({ bufferSize: 1, refCount: true }),
     );
 
-  protected readonly hasPremium$ = this.authenticatedAccount$.pipe(
-    switchMap((account) => this.accountProfileStateService.hasPremiumFromAnySource$(account.id)),
-  );
+  /** The clipboard-timeout default changed under the user; flagged until Autofill is opened. */
+  readonly showAutofillBadge$: Observable<boolean> =
+    this.autofillSettingsService.showClipboardSettingUpdateNotification$;
 
-  readonly showDownloadBitwardenNudge$: Observable<boolean> = this.authenticatedAccount$.pipe(
-    switchMap((account) =>
-      this.nudgesService.showNudgeBadge$(NudgeType.DownloadBitwarden, account.id),
-    ),
-  );
-
-  readonly showVaultBadge$: Observable<boolean> = this.authenticatedAccount$.pipe(
-    switchMap((account) =>
-      this.nudgesService.showNudgeBadge$(NudgeType.EmptyVaultNudge, account.id),
-    ),
-  );
-
-  readonly showAdminBadge$: Observable<boolean> = this.authenticatedAccount$.pipe(
-    switchMap((account) =>
-      this.nudgesService.showNudgeBadge$(NudgeType.AutoConfirmNudge, account.id),
-    ),
-  );
-
-  readonly showAutofillBadge$: Observable<boolean> = this.authenticatedAccount$.pipe(
-    switchMap((account) =>
-      combineLatest([
-        this.nudgesService.showNudgeBadge$(NudgeType.AutofillNudge, account.id),
-        this.autofillSettingsService.showClipboardSettingUpdateNotification$,
-      ]).pipe(
-        map(
-          ([showAutofillNudge, showClipboardNotification]) =>
-            showAutofillNudge || showClipboardNotification,
+  /** The signed-in account shown at the top of the list: email over the server host. */
+  protected readonly activeAccount$: Observable<{ email: string; host: string | undefined }> =
+    this.authenticatedAccount$.pipe(
+      switchMap((account) =>
+        this.environmentService.environment$.pipe(
+          map((env) => ({ email: account.email, host: env.getHostname() })),
         ),
       ),
-    ),
-  );
+    );
 
   readonly showAdminSettingsLink$: Observable<boolean> = this.accountService.activeAccount$.pipe(
     getUserId,
     switchMap((userId) => this.autoConfirmService.canManageAutoConfirm$(userId)),
   );
-
-  constructor(
-    private readonly nudgesService: NudgesService,
-    private readonly accountService: AccountService,
-    private readonly autoConfirmService: AutomaticUserConfirmationService,
-    private readonly accountProfileStateService: BillingAccountProfileStateService,
-    private readonly dialogService: DialogService,
-    private readonly autofillSettingsService: AutofillSettingsServiceAbstraction,
-  ) {}
-
-  protected openUpgradeDialog() {
-    PremiumUpgradeDialogComponent.open(this.dialogService);
-  }
-
-  async dismissBadge(type: NudgeType) {
-    if (await firstValueFrom(this.showVaultBadge$)) {
-      const account = await firstValueFrom(this.authenticatedAccount$);
-      await this.nudgesService.dismissNudge(type, account.id as UserId, true);
-    }
-  }
 }

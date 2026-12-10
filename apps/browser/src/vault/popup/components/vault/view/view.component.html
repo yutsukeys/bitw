@@ -4,7 +4,9 @@
       @if (cipher?.isArchived) {
         <button type="button" bit-chip-action [label]="'archived' | i18n"></button>
       }
-      <app-pop-out />
+      @if (!inTab) {
+        <app-pop-out />
+      }
     </ng-container>
   </popup-header>
 
@@ -22,14 +24,6 @@
         >
           {{ "autofillVerb" | i18n }}
         </button>
-      }
-      @if (allows(RestrictedCipherAction.Share)) {
-        <app-share-button
-          [cipher]="cipher"
-          class="tw-mt-4"
-          slot="button"
-          [skipPasswordPrompt]="true"
-        ></app-share-button>
       }
     </app-cipher-view>
   }

@@ -2076,6 +2076,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     const { width, height } = this.focusedFieldData.focusedFieldRects;
     let { top, left } = this.focusedFieldData.focusedFieldRects;
     const { paddingRight, paddingLeft } = this.focusedFieldData.focusedFieldStyles;
+    let multiInputTotp = false;
 
     if (this.isTotpFieldForCurrentField()) {
       const totpFields = this.getTotpFields();
@@ -2083,6 +2084,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         const bounds = this.calculateTotpMultiInputButtonBounds(totpFields);
         if (bounds) {
           ({ left, top } = bounds);
+          multiInputTotp = true;
         }
       }
     }
@@ -2105,16 +2107,26 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     // icon up. Typical single-line inputs are under this cap and unaffected.
     const sizingHeight = Math.min(height, 40);
 
+    // Snap the box the icon is centred in to whole pixels first, so a field at a fractional
+    // position does not pick up rounding drift. Single-line inputs centre the icon on the whole
+    // field. Textareas keep it on the first line (the top 40px), and multi-input TOTP keeps its
+    // corner-badge anchor.
+    const centringTop = Math.round(subFrameTopOffset + top);
+    const centringHeight =
+      this.focusedFieldData.focusedFieldIsTextArea || multiInputTotp
+        ? Math.round(sizingHeight)
+        : Math.round(subFrameTopOffset + top + height) - centringTop;
+
     // The icon is a small glyph next to the field's text, not a second control: about 40% of
     // the field height, kept between 14px and 18px so it reads like a native input adornment.
-    const elementHeight = Math.min(18, Math.max(14, Math.round(sizingHeight * 0.42)));
-    const verticalGap = (sizingHeight - elementHeight) / 2;
-    const rightInset = Math.min(10, Math.max(6, verticalGap));
+    const elementHeight = this.getInlineMenuButtonSize(sizingHeight * 0.42, centringHeight);
+    const verticalGap = (centringHeight - elementHeight) / 2;
+    const rightInset = Math.min(10, Math.max(6, (sizingHeight - elementHeight) / 2));
 
     const fieldPaddingRight = parseInt(paddingRight ?? "", 10);
     const fieldPaddingLeft = parseInt(paddingLeft ?? "", 10);
 
-    const elementTopPosition = subFrameTopOffset + top + verticalGap;
+    const elementTopPosition = centringTop + verticalGap;
     // A field with extra right padding is reserving room for the site's own icon; sit just left of it.
     const elementRightEdge =
       fieldPaddingRight > fieldPaddingLeft
@@ -2136,6 +2148,30 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       height: `${button.height}px`,
       width: `${button.width}px`,
     };
+  }
+
+  /**
+   * Picks the inline menu button size closest to `idealSize` within 14-18px that has the same
+   * parity as `centringHeight`, so the space above and below the icon is a whole number of
+   * pixels and the icon sits exactly on the field's centre line.
+   *
+   * @param idealSize - The preferred size, before clamping and rounding
+   * @param centringHeight - The whole-pixel height the icon is centred in
+   */
+  private getInlineMenuButtonSize(idealSize: number, centringHeight: number) {
+    const minSize = 14;
+    const maxSize = 18;
+    let bestSize = Math.min(maxSize, Math.max(minSize, Math.round(idealSize)));
+    let bestDistance = Infinity;
+    for (let size = minSize; size <= maxSize; size++) {
+      const distance = Math.abs(size - idealSize);
+      if ((centringHeight - size) % 2 === 0 && distance < bestDistance) {
+        bestSize = size;
+        bestDistance = distance;
+      }
+    }
+
+    return bestSize;
   }
 
   /**
@@ -2175,7 +2211,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
 
     const list = {
-      top: Math.round(top + height + subFrameTopOffset),
+      // A small gap lets the list read as a floating menu instead of part of the field.
+      top: Math.round(top + height + subFrameTopOffset + 4),
       left: Math.round(left + subFrameLeftOffset),
       height: 0,
       width: Math.round(width),

@@ -505,17 +505,14 @@ describe("MasterPasswordLockComponent", () => {
     });
 
     test.each([null, undefined as unknown as string, ""])(
-      "won't unlock and show password invalid toast when master password is %s",
+      "won't unlock and shows the inline required error when master password is %s",
       async (value) => {
         component.formGroup.controls.masterPassword.setValue(value);
 
         await component.submit();
 
-        expect(toastService.showToast).toHaveBeenCalledWith({
-          variant: "error",
-          title: i18nService.t("errorOccurred"),
-          message: i18nService.t("masterPasswordRequired"),
-        });
+        expect(toastService.showToast).not.toHaveBeenCalled();
+        expect(component.formGroup.controls.masterPassword.touched).toBe(true);
         expect(unlockService.unlockWithMasterPassword).not.toHaveBeenCalled();
       },
     );
@@ -532,7 +529,7 @@ describe("MasterPasswordLockComponent", () => {
       },
     );
 
-    it("shows an error toast and logs the error when unlock with master password fails", async () => {
+    it("shows an inline field error and logs the error when unlock with master password fails", async () => {
       const customError = new Error("Specialized error message");
       unlockService.unlockWithMasterPassword.mockRejectedValue(customError);
       accountService.activeAccount$ = of(activeAccount);
@@ -544,11 +541,11 @@ describe("MasterPasswordLockComponent", () => {
         activeAccount.id,
         mockMasterPassword,
       );
-      expect(toastService.showToast).toHaveBeenCalledWith({
-        variant: "error",
-        title: i18nService.t("errorOccurred"),
-        message: i18nService.t("invalidMasterPassword"),
+      expect(toastService.showToast).not.toHaveBeenCalled();
+      expect(component.formGroup.controls.masterPassword.errors).toEqual({
+        invalidMasterPassword: { message: i18nService.t("invalidMasterPassword") },
       });
+      expect(component.formGroup.controls.masterPassword.touched).toBe(true);
       expect(logService.error).toHaveBeenCalledWith(
         "[MasterPasswordLockComponent] Failed to unlock via master password",
         customError,
@@ -592,11 +589,11 @@ describe("MasterPasswordLockComponent", () => {
       expect(logService.error).toHaveBeenCalledWith(
         "[MasterPasswordLockComponent] Failed to retrieve user key after master password unlock",
       );
-      expect(toastService.showToast).toHaveBeenCalledWith({
-        variant: "error",
-        title: i18nService.t("errorOccurred"),
-        message: i18nService.t("invalidMasterPassword"),
+      expect(toastService.showToast).not.toHaveBeenCalled();
+      expect(component.formGroup.controls.masterPassword.errors).toEqual({
+        invalidMasterPassword: { message: i18nService.t("invalidMasterPassword") },
       });
+      expect(component.formGroup.controls.masterPassword.touched).toBe(true);
     });
   });
 });
