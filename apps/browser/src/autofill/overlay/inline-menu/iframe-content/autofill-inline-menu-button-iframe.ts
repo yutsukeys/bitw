@@ -10,7 +10,10 @@ export class AutofillInlineMenuButtonIframe extends AutofillInlineMenuIframeElem
       {
         background: "transparent",
         border: "none",
-        colorScheme: "auto",
+        // The icon's page is always light. A frame whose colour scheme differs from its page's is
+        // painted with an opaque backdrop, and Firefox resolves an unknown value such as "auto" from
+        // the host page's <meta name="color-scheme">, so on a dark page the icon got a white square.
+        colorScheme: "light",
       },
       chrome.i18n.getMessage("bitwardenOverlayButton"),
       chrome.i18n.getMessage("bitwardenOverlayMenuAvailable"),
