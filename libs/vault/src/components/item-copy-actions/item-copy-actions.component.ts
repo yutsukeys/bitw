@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from "@angular/core";
+import { ChangeDetectionStrategy, Component, input, signal } from "@angular/core";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { CipherType } from "@bitwarden/common/vault/enums";
@@ -37,6 +37,12 @@ type CipherItem = {
   },
 })
 export class VaultItemCopyActionsComponent {
+  /**
+   * True once a copy-menu trigger was pointed at or focused. The menus' items are built then, not
+   * with every row: projected menu content is created eagerly.
+   */
+  protected readonly menuReady = signal(false);
+
   readonly cipher = input.required<CipherViewLike>();
 
   readonly showQuickCopyActions = input(false);

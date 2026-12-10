@@ -1,5 +1,5 @@
 import { CommonModule } from "@angular/common";
-import { booleanAttribute, Component, inject, input, Input } from "@angular/core";
+import { booleanAttribute, Component, inject, input, Input, signal } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { Router, RouterModule } from "@angular/router";
 import {
@@ -88,6 +88,9 @@ const BUILT_IN_ACTION_IDS: ReadonlySet<string> = new Set([
   ],
 })
 export class ItemMoreOptionsComponent {
+  /** True once the menu trigger was pointed at or focused; the menu's items are built then. */
+  protected readonly menuReady = signal(false);
+
   private _cipher$ = new BehaviorSubject<CipherViewLike>({} as CipherViewLike);
 
   // FIXME(https://bitwarden.atlassian.net/browse/CL-903): Migrate to Signals

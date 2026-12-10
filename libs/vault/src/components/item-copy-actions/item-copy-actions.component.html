@@ -69,19 +69,25 @@
           [label]="hasLoginValues ? ('copy' | i18n) : ('noDetailsToCopy' | i18n)"
           [disabled]="disabled() || !hasLoginValues"
           [bitMenuTriggerFor]="loginOptions"
+          (pointerenter)="menuReady.set(true)"
+          (pointerdown)="menuReady.set(true)"
+          (focus)="menuReady.set(true)"
+          (click)="menuReady.set(true)"
         ></button>
         <bit-menu #loginOptions>
-          <button type="button" bitMenuItem appCopyField="username" [cipher]="_cipher">
-            {{ "copyUsername" | i18n }}
-          </button>
-          @if (_cipher.viewPassword) {
-            <button type="button" bitMenuItem appCopyField="password" [cipher]="_cipher">
-              {{ "copyPassword" | i18n }}
+          @if (menuReady()) {
+            <button type="button" bitMenuItem appCopyField="username" [cipher]="_cipher">
+              {{ "copyUsername" | i18n }}
+            </button>
+            @if (_cipher.viewPassword) {
+              <button type="button" bitMenuItem appCopyField="password" [cipher]="_cipher">
+                {{ "copyPassword" | i18n }}
+              </button>
+            }
+            <button type="button" bitMenuItem appCopyField="totp" [cipher]="_cipher">
+              {{ "copyVerificationCode" | i18n }}
             </button>
           }
-          <button type="button" bitMenuItem appCopyField="totp" [cipher]="_cipher">
-            {{ "copyVerificationCode" | i18n }}
-          </button>
         </bit-menu>
       }
     </bit-item-action>
@@ -142,14 +148,20 @@
           [label]="hasCardValues ? ('copy' | i18n) : ('noDetailsToCopy' | i18n)"
           [disabled]="disabled() || !hasCardValues"
           [bitMenuTriggerFor]="cardOptions"
+          (pointerenter)="menuReady.set(true)"
+          (pointerdown)="menuReady.set(true)"
+          (focus)="menuReady.set(true)"
+          (click)="menuReady.set(true)"
         ></button>
         <bit-menu #cardOptions>
-          <button type="button" bitMenuItem appCopyField="cardNumber" [cipher]="_cipher">
-            {{ "copyNumber" | i18n }}
-          </button>
-          <button type="button" bitMenuItem appCopyField="securityCode" [cipher]="_cipher">
-            {{ "copySecurityCode" | i18n }}
-          </button>
+          @if (menuReady()) {
+            <button type="button" bitMenuItem appCopyField="cardNumber" [cipher]="_cipher">
+              {{ "copyNumber" | i18n }}
+            </button>
+            <button type="button" bitMenuItem appCopyField="securityCode" [cipher]="_cipher">
+              {{ "copySecurityCode" | i18n }}
+            </button>
+          }
         </bit-menu>
       }
     </bit-item-action>
@@ -178,20 +190,26 @@
         [label]="hasIdentityValues ? ('copy' | i18n) : ('noDetailsToCopy' | i18n)"
         [disabled]="disabled() || !hasIdentityValues"
         [bitMenuTriggerFor]="identityOptions"
+        (pointerenter)="menuReady.set(true)"
+        (pointerdown)="menuReady.set(true)"
+        (focus)="menuReady.set(true)"
+        (click)="menuReady.set(true)"
       ></button>
       <bit-menu #identityOptions>
-        <button type="button" bitMenuItem appCopyField="username" [cipher]="_cipher">
-          {{ "copyUsername" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="email" [cipher]="_cipher">
-          {{ "copyEmail" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="phone" [cipher]="_cipher">
-          {{ "copyPhone" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="address" [cipher]="_cipher">
-          {{ "copyAddress" | i18n }}
-        </button>
+        @if (menuReady()) {
+          <button type="button" bitMenuItem appCopyField="username" [cipher]="_cipher">
+            {{ "copyUsername" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="email" [cipher]="_cipher">
+            {{ "copyEmail" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="phone" [cipher]="_cipher">
+            {{ "copyPhone" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="address" [cipher]="_cipher">
+            {{ "copyAddress" | i18n }}
+          </button>
+        }
       </bit-menu>
     }
   </bit-item-action>
@@ -220,17 +238,23 @@
       [label]="hasSshKeyValues ? ('copy' | i18n) : ('noDetailsToCopy' | i18n)"
       [disabled]="disabled() || !hasSshKeyValues"
       [bitMenuTriggerFor]="sshKeyOptions"
+      (pointerenter)="menuReady.set(true)"
+      (pointerdown)="menuReady.set(true)"
+      (focus)="menuReady.set(true)"
+      (click)="menuReady.set(true)"
     ></button>
     <bit-menu #sshKeyOptions>
-      <button type="button" bitMenuItem appCopyField="privateKey" [cipher]="_cipher">
-        {{ "copyPrivateKey" | i18n }}
-      </button>
-      <button type="button" bitMenuItem appCopyField="publicKey" [cipher]="_cipher">
-        {{ "copyPublicKey" | i18n }}
-      </button>
-      <button type="button" bitMenuItem appCopyField="keyFingerprint" [cipher]="_cipher">
-        {{ "copyFingerprint" | i18n }}
-      </button>
+      @if (menuReady()) {
+        <button type="button" bitMenuItem appCopyField="privateKey" [cipher]="_cipher">
+          {{ "copyPrivateKey" | i18n }}
+        </button>
+        <button type="button" bitMenuItem appCopyField="publicKey" [cipher]="_cipher">
+          {{ "copyPublicKey" | i18n }}
+        </button>
+        <button type="button" bitMenuItem appCopyField="keyFingerprint" [cipher]="_cipher">
+          {{ "copyFingerprint" | i18n }}
+        </button>
+      }
     </bit-menu>
   </bit-item-action>
 }
@@ -256,29 +280,35 @@
         [label]="hasBankAccountValues ? ('copy' | i18n) : ('noDetailsToCopy' | i18n)"
         [disabled]="disabled() || !hasBankAccountValues"
         [bitMenuTriggerFor]="bankAccountOptions"
+        (pointerenter)="menuReady.set(true)"
+        (pointerdown)="menuReady.set(true)"
+        (focus)="menuReady.set(true)"
+        (click)="menuReady.set(true)"
       ></button>
       <bit-menu #bankAccountOptions>
-        <button type="button" bitMenuItem appCopyField="nameOnAccount" [cipher]="_cipher">
-          {{ "copyNameOnAccount" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="accountNumber" [cipher]="_cipher">
-          {{ "copyAccountNumber" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="routingNumber" [cipher]="_cipher">
-          {{ "copyRoutingNumber" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="branchNumber" [cipher]="_cipher">
-          {{ "copyBranchNumber" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="pin" [cipher]="_cipher">
-          {{ "copyPin" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="iban" [cipher]="_cipher">
-          {{ "copyIban" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="swiftCode" [cipher]="_cipher">
-          {{ "copySwiftCode" | i18n }}
-        </button>
+        @if (menuReady()) {
+          <button type="button" bitMenuItem appCopyField="nameOnAccount" [cipher]="_cipher">
+            {{ "copyNameOnAccount" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="accountNumber" [cipher]="_cipher">
+            {{ "copyAccountNumber" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="routingNumber" [cipher]="_cipher">
+            {{ "copyRoutingNumber" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="branchNumber" [cipher]="_cipher">
+            {{ "copyBranchNumber" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="pin" [cipher]="_cipher">
+            {{ "copyPin" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="iban" [cipher]="_cipher">
+            {{ "copyIban" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="swiftCode" [cipher]="_cipher">
+            {{ "copySwiftCode" | i18n }}
+          </button>
+        }
       </bit-menu>
     }
   </bit-item-action>
@@ -305,20 +335,26 @@
         [label]="hasDriversLicenseValues ? ('copy' | i18n) : ('noDetailsToCopy' | i18n)"
         [disabled]="disabled() || !hasDriversLicenseValues"
         [bitMenuTriggerFor]="driversLicenseOptions"
+        (pointerenter)="menuReady.set(true)"
+        (pointerdown)="menuReady.set(true)"
+        (focus)="menuReady.set(true)"
+        (click)="menuReady.set(true)"
       ></button>
       <bit-menu #driversLicenseOptions>
-        <button type="button" bitMenuItem appCopyField="firstNameLicense" [cipher]="_cipher">
-          {{ "copyFirstName" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="middleNameLicense" [cipher]="_cipher">
-          {{ "copyMiddleName" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="lastNameLicense" [cipher]="_cipher">
-          {{ "copyLastName" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="licenseNumber" [cipher]="_cipher">
-          {{ "copyLicenseNumber" | i18n }}
-        </button>
+        @if (menuReady()) {
+          <button type="button" bitMenuItem appCopyField="firstNameLicense" [cipher]="_cipher">
+            {{ "copyFirstName" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="middleNameLicense" [cipher]="_cipher">
+            {{ "copyMiddleName" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="lastNameLicense" [cipher]="_cipher">
+            {{ "copyLastName" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="licenseNumber" [cipher]="_cipher">
+            {{ "copyLicenseNumber" | i18n }}
+          </button>
+        }
       </bit-menu>
     }
   </bit-item-action>
@@ -345,25 +381,31 @@
         [label]="hasPassportValues ? ('copy' | i18n) : ('noDetailsToCopy' | i18n)"
         [disabled]="disabled() || !hasPassportValues"
         [bitMenuTriggerFor]="passportOptions"
+        (pointerenter)="menuReady.set(true)"
+        (pointerdown)="menuReady.set(true)"
+        (focus)="menuReady.set(true)"
+        (click)="menuReady.set(true)"
       ></button>
       <bit-menu #passportOptions>
-        <button type="button" bitMenuItem appCopyField="givenName" [cipher]="_cipher">
-          {{ "copyFirstName" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="surname" [cipher]="_cipher">
-          {{ "copyLastName" | i18n }}
-        </button>
-        <button type="button" bitMenuItem appCopyField="passportNumber" [cipher]="_cipher">
-          {{ "copyPassportNumber" | i18n }}
-        </button>
-        <button
-          type="button"
-          bitMenuItem
-          appCopyField="nationalIdentificationNumber"
-          [cipher]="_cipher"
-        >
-          {{ "copyNationalIdentificationNumber" | i18n }}
-        </button>
+        @if (menuReady()) {
+          <button type="button" bitMenuItem appCopyField="givenName" [cipher]="_cipher">
+            {{ "copyFirstName" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="surname" [cipher]="_cipher">
+            {{ "copyLastName" | i18n }}
+          </button>
+          <button type="button" bitMenuItem appCopyField="passportNumber" [cipher]="_cipher">
+            {{ "copyPassportNumber" | i18n }}
+          </button>
+          <button
+            type="button"
+            bitMenuItem
+            appCopyField="nationalIdentificationNumber"
+            [cipher]="_cipher"
+          >
+            {{ "copyNationalIdentificationNumber" | i18n }}
+          </button>
+        }
       </bit-menu>
     }
   </bit-item-action>
