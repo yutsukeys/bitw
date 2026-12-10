@@ -174,11 +174,6 @@ module.exports.buildConfig = function buildConfig(params) {
       browser: browser,
     }),
     new HtmlWebpackPlugin({
-      template: path.resolve(__dirname, "src/vault/popup/quick/quick.html"),
-      filename: "popup/quick.html",
-      chunks: ["popup/quick"],
-    }),
-    new HtmlWebpackPlugin({
       template: path.resolve(__dirname, "src/autofill/notification/bar.html"),
       filename: "notification/bar.html",
       chunks: ["notification/bar"],
@@ -272,8 +267,6 @@ module.exports.buildConfig = function buildConfig(params) {
     entry: {
       "popup/polyfills": path.resolve(__dirname, "src/popup/polyfills.ts"),
       "popup/main": params.popup.entry,
-      // The toolbar popup's first view: a small page without Angular (see quick-popup.ts).
-      "popup/quick": path.resolve(__dirname, "src/vault/popup/quick/quick-popup.ts"),
       "content/trigger-autofill-script-injection": path.resolve(
         __dirname,
         "src/autofill/content/trigger-autofill-script-injection.ts",

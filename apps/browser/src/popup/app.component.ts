@@ -59,7 +59,6 @@ import { BiometricsService, BiometricStateService, KeyService } from "@bitwarden
 import BrowserPopupUtils from "../platform/browser/browser-popup-utils";
 import { PopupCompactModeService } from "../platform/popup/layout/popup-compact-mode.service";
 import { PopupSizeService } from "../platform/popup/layout/popup-size.service";
-import { PopupRouterCacheService } from "../platform/popup/view-cache/popup-router-cache.service";
 import { initPopupClosedListener } from "../platform/services/popup-view-cache-background.service";
 
 import { routerTransition } from "./app-routing.animations";
@@ -83,15 +82,6 @@ export class AppComponent implements OnInit, OnDestroy {
   private compactModeService = inject(PopupCompactModeService);
   private sdkService = inject(SdkService);
   private readonly premiumCheckoutReturnService = inject(PremiumCheckoutReturnService);
-  /**
-   * The toolbar popup now also starts on a page the quick popup links to, skipping the root route
-   * whose guard used to create this service; created here, it remembers that first page too, so
-   * reopening the popup soon after resumes it. Only in the toolbar popup: elsewhere the service
-   * would replay the popup's routes into another window.
-   */
-  private readonly routerCache = BrowserPopupUtils.inPopup(window)
-    ? inject(PopupRouterCacheService)
-    : undefined;
 
   private lastActivity: Date;
   private activeUserId: UserId;

@@ -23,7 +23,6 @@
     "src/autofill/notification/bootstrap-bar.ts",
     "src/autofill/overlay/inline-menu/pages/button/bootstrap-autofill-inline-menu-button.ts",
     "src/autofill/overlay/inline-menu/pages/list/bootstrap-autofill-inline-menu-list.ts",
-    "src/vault/popup/quick/quick-popup.ts",
     "src/autofill/overlay/inline-menu/pages/menu-container/bootstrap-autofill-inline-menu-container.ts",
     "src/vault/content/send-on-installed-message.ts",
     "src/vault/content/send-popup-open-message.ts",

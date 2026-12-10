@@ -41,7 +41,7 @@
       "38": "images/icon38.png"
     },
     "default_title": "Bitwarden",
-    "default_popup": "popup/quick.html"
+    "default_popup": "popup/index.html"
   },
   "permissions": [
     "<all_urls>",

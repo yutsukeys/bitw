@@ -123,7 +123,6 @@ export default class RuntimeBackground {
         "getUrlAutofillTargetingRules",
         "collectPageDetailsForPopup",
         "fillCipherForPopup",
-        "quickPopup",
         "getBitwardenAutofillAttributeSettings",
         VaultMessages.checkBwInstalled,
         GET_CIPHER_LIST_VIEWS,
@@ -193,13 +192,6 @@ export default class RuntimeBackground {
             .cipherListViewsIncludingRestricted$(msg.userId)
             .pipe(filter((views) => views != null)),
         );
-      }
-      case "quickPopup": {
-        // The quick popup's requests: decrypted vault data, so only extension pages get answers.
-        if (!BrowserApi.senderIsInternal(sender, this.logService)) {
-          return null;
-        }
-        return await this.main.quickPopupBackground.handle(msg);
       }
       case "fillCipherForPopup": {
         // The popup keeps the reprompt and TOTP copy in the foreground but dispatches the fill here.
