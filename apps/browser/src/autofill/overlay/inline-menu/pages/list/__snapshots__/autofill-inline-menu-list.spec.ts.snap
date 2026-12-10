@@ -2400,9 +2400,6 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the password generato
         id="password-generator-content"
       >
         <div
-          class="password-generator-heading"
-        />
-        <div
           aria-label=":  g  e  n  e  r  a  t  e  d  P  a  s  s  w  o  r  d  1 "
           class="colorized-password"
         >
@@ -2502,6 +2499,9 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the password generato
             1
           </div>
         </div>
+        <div
+          class="password-generator-heading"
+        />
       </div>
     </button>
     <button

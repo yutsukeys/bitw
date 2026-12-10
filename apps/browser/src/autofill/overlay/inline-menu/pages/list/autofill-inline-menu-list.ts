@@ -433,9 +433,10 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     const passwordGeneratorContent = globalThis.document.createElement("div");
     passwordGeneratorContent.id = "password-generator-content";
     passwordGeneratorContent.classList.add("password-generator-content");
+    // The password leads (it is what the user is about to use); the action name follows, muted.
     passwordGeneratorContent.append(
-      passwordGeneratorHeading,
       this.buildColorizedPasswordElement(generatedPassword),
+      passwordGeneratorHeading,
     );
 
     fillGeneratedPasswordButton.append(buildSvgDomElement(keyIcon), passwordGeneratorContent);
