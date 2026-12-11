@@ -21,10 +21,7 @@ import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 
 // FIXME (PM-22628): Popup imports are forbidden in background
 // eslint-disable-next-line no-restricted-imports
-import {
-  openSsoAuthResultPopout,
-  openTwoFactorAuthWebAuthnPopout,
-} from "../auth/popup/utils/auth-popout-window";
+import { openTwoFactorAuthWebAuthnPopout } from "../auth/popup/utils/auth-popout-window";
 import {
   ADD_TO_LOCKED_VAULT_PENDING_NOTIFICATIONS,
   LockedVaultPendingNotificationsData,
@@ -671,9 +668,11 @@ describe("RuntimeBackground vault referrer gating", () => {
 
   let runtimeBackground: RuntimeBackground;
   let environmentService: MockProxy<BrowserEnvironmentService>;
+  let messagingService: MockProxy<MessagingService>;
 
   beforeEach(() => {
     (chrome.runtime as any).onInstalled = { addListener: jest.fn() };
+    messagingService = mock<MessagingService>();
 
     environmentService = mock<BrowserEnvironmentService>();
     environmentService.environment$ = new BehaviorSubject({
@@ -685,7 +684,7 @@ describe("RuntimeBackground vault referrer gating", () => {
 
     runtimeBackground = createRuntimeBackground({
       environmentService,
-      messagingService: mock<MessagingService>(),
+      messagingService,
     });
   });
 
@@ -696,27 +695,34 @@ describe("RuntimeBackground vault referrer gating", () => {
   describe("authResult", () => {
     const message = (referrer: string) => ({
       command: "authResult",
+      lastpass: true,
       code: "code",
       state: "state",
       referrer,
     });
 
-    it("opens the SSO popout when the referrer is the configured web vault", async () => {
+    it("forwards the LastPass callback when the referrer is the configured web vault", async () => {
       await runtimeBackground.processMessageWithSender(
         message("vault.selfhosted.test"),
         {} as chrome.runtime.MessageSender,
       );
 
-      expect(openSsoAuthResultPopout).toHaveBeenCalled();
+      expect(messagingService.send).toHaveBeenCalledWith("importCallbackLastPass", {
+        code: "code",
+        state: "state",
+      });
     });
 
-    it("opens the SSO popout when the referrer is a known region's web vault", async () => {
+    it("forwards the LastPass callback when the referrer is a known region's web vault", async () => {
       await runtimeBackground.processMessageWithSender(
         message("vault.bitwarden.com"),
         {} as chrome.runtime.MessageSender,
       );
 
-      expect(openSsoAuthResultPopout).toHaveBeenCalled();
+      expect(messagingService.send).toHaveBeenCalledWith("importCallbackLastPass", {
+        code: "code",
+        state: "state",
+      });
     });
 
     it("ignores a referrer that is not a known vault", async () => {
@@ -725,16 +731,28 @@ describe("RuntimeBackground vault referrer gating", () => {
         {} as chrome.runtime.MessageSender,
       );
 
-      expect(openSsoAuthResultPopout).not.toHaveBeenCalled();
+      expect(messagingService.send).not.toHaveBeenCalled();
     });
 
     it("ignores a message with no referrer", async () => {
       await runtimeBackground.processMessageWithSender(
-        { command: "authResult", code: "code", state: "state" },
+        { command: "authResult", lastpass: true, code: "code", state: "state" },
         {} as chrome.runtime.MessageSender,
       );
 
-      expect(openSsoAuthResultPopout).not.toHaveBeenCalled();
+      expect(messagingService.send).not.toHaveBeenCalled();
+    });
+
+    it("ignores an SSO result (no LastPass flag) from the web vault and leaves its tab open", async () => {
+      const closeTabSpy = jest.spyOn(BrowserApi, "closeTab").mockResolvedValue(undefined);
+
+      await runtimeBackground.processMessageWithSender(
+        { command: "authResult", code: "code", state: "state", referrer: "vault.selfhosted.test" },
+        { tab: { id: 7 } } as chrome.runtime.MessageSender,
+      );
+
+      expect(messagingService.send).not.toHaveBeenCalled();
+      expect(closeTabSpy).not.toHaveBeenCalled();
     });
   });
 

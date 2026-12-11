@@ -25,7 +25,6 @@ import { LockService, LockSource } from "@bitwarden/unlock";
 // eslint-disable-next-line no-restricted-imports
 import {
   closeUnlockPopout,
-  openSsoAuthResultPopout,
   openTwoFactorAuthWebAuthnPopout,
 } from "../auth/popup/utils/auth-popout-window";
 import {
@@ -382,26 +381,23 @@ export default class RuntimeBackground {
         return await isValidVaultReferrer(this.environmentService, referrer);
       }
       case "authResult": {
+        // Only the LastPass import callback uses this message. This build has no single sign-on,
+        // so an SSO result (no `lastpass` flag) is ignored and its tab is left alone.
+        if (!msg.lastpass) {
+          return;
+        }
         if (!(await isValidVaultReferrer(this.environmentService, msg.referrer))) {
           return;
         }
 
-        if (msg.lastpass) {
-          this.messagingService.send("importCallbackLastPass", {
-            code: msg.code,
-            state: msg.state,
-          });
-        } else {
-          try {
-            await openSsoAuthResultPopout(msg);
-          } catch {
-            this.logService.error("Unable to open sso popout tab");
-          }
-        }
+        this.messagingService.send("importCallbackLastPass", {
+          code: msg.code,
+          state: msg.state,
+        });
 
         if (sender.tab?.id) {
           await BrowserApi.closeTab(sender.tab.id).catch((error) => {
-            this.logService.error("Unable to close SSO tab", error);
+            this.logService.error("Unable to close LastPass callback tab", error);
           });
         }
         break;

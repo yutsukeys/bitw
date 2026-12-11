@@ -26,13 +26,9 @@ import {
 } from "rxjs";
 
 import { LoginApprovalDialogComponent } from "@bitwarden/angular/auth/login-approval/login-approval-dialog.component";
-import { DeviceTrustToastService } from "@bitwarden/angular/auth/services/device-trust-toast.service.abstraction";
 import { PremiumCheckoutReturnService } from "@bitwarden/angular/billing/services/premium-checkout-return.service";
 import { DocumentLangSetter } from "@bitwarden/angular/platform/i18n";
-import {
-  AuthRequestServiceAbstraction,
-  UserDecryptionOptionsServiceAbstraction,
-} from "@bitwarden/auth/common";
+import { AuthRequestServiceAbstraction } from "@bitwarden/auth/common";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { AuthRequestAnsweringService } from "@bitwarden/common/auth/abstractions/auth-request-answering/auth-request-answering.service.abstraction";
 import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
@@ -55,7 +51,7 @@ import {
   ToastOptions,
   ToastService,
 } from "@bitwarden/components";
-import { BiometricsService, BiometricStateService, KeyService } from "@bitwarden/key-management";
+import { BiometricsService, BiometricStateService } from "@bitwarden/key-management";
 
 import BrowserPopupUtils from "../platform/browser/browser-popup-utils";
 import { PopupCompactModeService } from "../platform/popup/layout/popup-compact-mode.service";
@@ -115,9 +111,6 @@ export class AppComponent implements OnInit, OnDestroy {
     private animationControlService: AnimationControlService,
     private biometricStateService: BiometricStateService,
     private biometricsService: BiometricsService,
-    private deviceTrustToastService: DeviceTrustToastService,
-    private userDecryptionOptionsService: UserDecryptionOptionsServiceAbstraction,
-    private keyService: KeyService,
     private readonly destroyRef: DestroyRef,
     private readonly documentLangSetter: DocumentLangSetter,
     private popupSizeService: PopupSizeService,
@@ -126,8 +119,6 @@ export class AppComponent implements OnInit, OnDestroy {
     private pendingAuthRequestsState: PendingAuthRequestsStateService,
     private authRequestAnsweringService: AuthRequestAnsweringService,
   ) {
-    this.deviceTrustToastService.setupListeners$.pipe(takeUntilDestroyed()).subscribe();
-
     // The toolbar popup's vault preview stays only while the app opens on the vault list.
     this.router.events
       .pipe(
@@ -206,22 +197,8 @@ export class AppComponent implements OnInit, OnDestroy {
 
             await this.biometricsService.setShouldAutopromptNow(false);
 
-            // When user is locked, normally we can just send them the lock screen.
-            // However, for account switching scenarios, we need to consider the TDE lock state.
-            const tdeEnabled = await firstValueFrom(
-              this.userDecryptionOptionsService
-                .userDecryptionOptionsById$(msg.userId)
-                .pipe(map((decryptionOptions) => decryptionOptions?.trustedDeviceOption != null)),
-            );
-
-            const everHadUserKey = await firstValueFrom(
-              this.keyService.everHadUserKey$(msg.userId),
-            );
-            if (tdeEnabled && !everHadUserKey) {
-              await this.router.navigate(["login-initiated"]);
-              return;
-            }
-
+            // This build has no trusted device encryption, so a locked account always goes to the
+            // lock screen (whose guard still refuses an account that was never decrypted here).
             await this.router.navigate(["lock"]);
           } else if (msg.command === "openLoginApproval") {
             if (this.processingPendingAuthRequests) {
@@ -274,10 +251,6 @@ export class AppComponent implements OnInit, OnDestroy {
             // FIXME: Verify that this floating promise is intentional. If it is, add an explanatory comment and ensure there is proper error handling.
             // eslint-disable-next-line @typescript-eslint/no-floating-promises
             this.router.navigate(["/"]);
-          } else if (msg.command === "convertAccountToKeyConnector") {
-            // FIXME: Verify that this floating promise is intentional. If it is, add an explanatory comment and ensure there is proper error handling.
-            // eslint-disable-next-line @typescript-eslint/no-floating-promises
-            this.router.navigate(["/remove-password"]);
           }
         }),
         takeUntil(this.destroy$),

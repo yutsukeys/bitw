@@ -6,7 +6,6 @@ jest.mock("../popup/utils/auth-popout-window", () => {
 
   return {
     ...originalModule, // avoid losing the original module's exports
-    closeSsoAuthResultPopout: jest.fn(),
     closeTwoFactorAuthWebAuthnPopout: jest.fn(),
     closeTwoFactorAuthEmailPopout: jest.fn(),
     closeTwoFactorAuthDuoPopout: jest.fn(),
@@ -27,7 +26,6 @@ import BrowserPopupUtils from "../../platform/browser/browser-popup-utils";
 // eslint-disable-next-line no-restricted-imports
 import {
   AuthPopoutType,
-  closeSsoAuthResultPopout,
   closeTwoFactorAuthDuoPopout,
   closeTwoFactorAuthEmailPopout,
   closeTwoFactorAuthWebAuthnPopout,
@@ -107,19 +105,6 @@ describe("ExtensionTwoFactorAuthComponentService", () => {
   });
 
   describe("closeSingleActionPopouts", () => {
-    it("should call closeSsoAuthResultPopout if in SSO auth result popout", async () => {
-      const inSingleActionPopoutSpy = jest
-        .spyOn(BrowserPopupUtils, "inSingleActionPopout")
-        .mockImplementation((_, key) => {
-          return key === AuthPopoutType.ssoAuthResult;
-        });
-
-      await extensionTwoFactorAuthComponentService.closeSingleActionPopouts();
-
-      expect(inSingleActionPopoutSpy).toHaveBeenCalledTimes(1);
-      expect(closeSsoAuthResultPopout).toHaveBeenCalled();
-    });
-
     it("should call closeTwoFactorAuthWebAuthnPopout if in two factor auth webauthn popout", async () => {
       const inSingleActionPopoutSpy = jest
         .spyOn(BrowserPopupUtils, "inSingleActionPopout")
@@ -129,7 +114,7 @@ describe("ExtensionTwoFactorAuthComponentService", () => {
 
       await extensionTwoFactorAuthComponentService.closeSingleActionPopouts();
 
-      expect(inSingleActionPopoutSpy).toHaveBeenCalledTimes(2);
+      expect(inSingleActionPopoutSpy).toHaveBeenCalledTimes(1);
       expect(closeTwoFactorAuthWebAuthnPopout).toHaveBeenCalled();
     });
 
@@ -142,7 +127,7 @@ describe("ExtensionTwoFactorAuthComponentService", () => {
 
       await extensionTwoFactorAuthComponentService.closeSingleActionPopouts();
 
-      expect(inSingleActionPopoutSpy).toHaveBeenCalledTimes(3);
+      expect(inSingleActionPopoutSpy).toHaveBeenCalledTimes(2);
       expect(closeTwoFactorAuthEmailPopout).toHaveBeenCalled();
     });
 
@@ -155,7 +140,7 @@ describe("ExtensionTwoFactorAuthComponentService", () => {
 
       await extensionTwoFactorAuthComponentService.closeSingleActionPopouts();
 
-      expect(inSingleActionPopoutSpy).toHaveBeenCalledTimes(4);
+      expect(inSingleActionPopoutSpy).toHaveBeenCalledTimes(3);
       expect(closeTwoFactorAuthDuoPopout).toHaveBeenCalled();
     });
   });

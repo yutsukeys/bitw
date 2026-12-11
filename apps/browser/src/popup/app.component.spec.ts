@@ -4,13 +4,9 @@ import { Router } from "@angular/router";
 import { mock, MockProxy } from "jest-mock-extended";
 import { EMPTY, of } from "rxjs";
 
-import { DeviceTrustToastService } from "@bitwarden/angular/auth/services/device-trust-toast.service.abstraction";
 import { PremiumCheckoutReturnService } from "@bitwarden/angular/billing/services/premium-checkout-return.service";
 import { DocumentLangSetter } from "@bitwarden/angular/platform/i18n";
-import {
-  AuthRequestServiceAbstraction,
-  UserDecryptionOptionsServiceAbstraction,
-} from "@bitwarden/auth/common";
+import { AuthRequestServiceAbstraction } from "@bitwarden/auth/common";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { AuthRequestAnsweringService } from "@bitwarden/common/auth/abstractions/auth-request-answering/auth-request-answering.service.abstraction";
 import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
@@ -25,7 +21,7 @@ import { MessageListener } from "@bitwarden/common/platform/messaging";
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { DialogService, ToastService } from "@bitwarden/components";
-import { BiometricsService, BiometricStateService, KeyService } from "@bitwarden/key-management";
+import { BiometricsService, BiometricStateService } from "@bitwarden/key-management";
 
 import { PopupCompactModeService } from "../platform/popup/layout/popup-compact-mode.service";
 import { PopupSizeService } from "../platform/popup/layout/popup-size.service";
@@ -73,8 +69,6 @@ describe("AppComponent (browser popup)", () => {
 
     const documentLangSetter = mock<DocumentLangSetter>();
     documentLangSetter.start.mockReturnValue({ unsubscribe: jest.fn() } as any);
-    const deviceTrustToastService = mock<DeviceTrustToastService>();
-    deviceTrustToastService.setupListeners$ = EMPTY;
 
     const sdkService = mock<SdkService>();
     (sdkService as any).client$ = of(undefined);
@@ -107,9 +101,6 @@ describe("AppComponent (browser popup)", () => {
           animationControlService,
           mock<BiometricStateService>(),
           mock<BiometricsService>(),
-          deviceTrustToastService,
-          mock<UserDecryptionOptionsServiceAbstraction>(),
-          mock<KeyService>(),
           mock<DestroyRef>(),
           documentLangSetter,
           popupSizeService,

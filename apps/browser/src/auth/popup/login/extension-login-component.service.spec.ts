@@ -4,14 +4,12 @@ import { BehaviorSubject } from "rxjs";
 
 import { DefaultLoginComponentService } from "@bitwarden/auth/angular";
 import { SsoLoginServiceAbstraction } from "@bitwarden/common/auth/abstractions/sso-login.service.abstraction";
-import { SsoUrlService } from "@bitwarden/common/auth/sso-login";
 import { ClientType } from "@bitwarden/common/enums";
 import {
   Environment,
   EnvironmentService,
 } from "@bitwarden/common/platform/abstractions/environment.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
-import { Utils } from "@bitwarden/common/platform/misc/utils";
 import { PasswordGenerationServiceAbstraction } from "@bitwarden/generator-legacy";
 // eslint-disable-next-line no-restricted-imports
 import { CryptoFunctionService } from "@bitwarden/legacy-crypto";
@@ -34,14 +32,12 @@ describe("ExtensionLoginComponentService", () => {
   let platformUtilsService: MockProxy<BrowserPlatformUtilsService>;
   let ssoLoginService: MockProxy<SsoLoginServiceAbstraction>;
   let extensionAnonLayoutWrapperDataService: MockProxy<ExtensionAnonLayoutWrapperDataService>;
-  let ssoUrlService: MockProxy<SsoUrlService>;
   beforeEach(() => {
     cryptoFunctionService = mock<CryptoFunctionService>();
     environmentService = mock<EnvironmentService>();
     passwordGenerationService = mock<PasswordGenerationServiceAbstraction>();
     platformUtilsService = mock<BrowserPlatformUtilsService>();
     ssoLoginService = mock<SsoLoginServiceAbstraction>();
-    ssoUrlService = mock<SsoUrlService>();
     extensionAnonLayoutWrapperDataService = mock<ExtensionAnonLayoutWrapperDataService>();
     environmentService.environment$ = new BehaviorSubject<Environment>({
       getWebVaultUrl: () => baseUrl,
@@ -60,7 +56,6 @@ describe("ExtensionLoginComponentService", () => {
               platformUtilsService,
               ssoLoginService,
               extensionAnonLayoutWrapperDataService,
-              ssoUrlService,
             ),
         },
         { provide: DefaultLoginComponentService, useExisting: ExtensionLoginComponentService },
@@ -73,7 +68,6 @@ describe("ExtensionLoginComponentService", () => {
           provide: ExtensionAnonLayoutWrapperDataService,
           useValue: extensionAnonLayoutWrapperDataService,
         },
-        { provide: SsoUrlService, useValue: ssoUrlService },
       ],
     });
     service = TestBed.inject(ExtensionLoginComponentService);
@@ -83,57 +77,30 @@ describe("ExtensionLoginComponentService", () => {
     expect(service).toBeTruthy();
   });
 
-  describe("redirectToSso", () => {
-    it("launches SSO browser window", async () => {
-      const email = "test@bitwarden.com";
-      const state = "testState";
-      const expectedState = "testState:clientId=browser";
-      const codeVerifier = "testCodeVerifier";
-      const codeChallenge = "testCodeChallenge";
+  describe("SSO is not offered", () => {
+    it("redirectToSsoLogin stores no SSO state and opens nothing", async () => {
+      await expect(service.redirectToSsoLogin("test@bitwarden.com")).resolves.toBeNull();
 
-      passwordGenerationService.generatePassword.mockResolvedValueOnce(state);
-      passwordGenerationService.generatePassword.mockResolvedValueOnce(codeVerifier);
-      jest
-        .spyOn(Utils as { fromArrayToUrlB64: (arr: Uint8Array) => string }, "fromArrayToUrlB64")
-        .mockReturnValue(codeChallenge);
-
-      await service.redirectToSsoLogin(email);
-
-      expect(ssoLoginService.setSsoState).toHaveBeenCalledWith(expectedState);
-      expect(ssoLoginService.setCodeVerifier).toHaveBeenCalledWith(codeVerifier);
-      expect(platformUtilsService.launchUri).toHaveBeenCalled();
+      expect(passwordGenerationService.generatePassword).not.toHaveBeenCalled();
+      expect(ssoLoginService.setSsoState).not.toHaveBeenCalled();
+      expect(ssoLoginService.setCodeVerifier).not.toHaveBeenCalled();
+      expect(ssoLoginService.setSsoEmail).not.toHaveBeenCalled();
+      expect(platformUtilsService.launchUri).not.toHaveBeenCalled();
     });
-  });
 
-  describe("redirectToSsoLoginWithOrganizationSsoIdentifier", () => {
-    it("launches SSO browser window with correct Url", async () => {
-      const email = "test@bitwarden.com";
-      const state = "testState";
-      const expectedState = "testState:clientId=browser";
-      const codeVerifier = "testCodeVerifier";
-      const codeChallenge = "testCodeChallenge";
-      const orgSsoIdentifier = "org-sso-identifier";
+    it("redirectToSsoLoginWithOrganizationSsoIdentifier stores no SSO state and opens nothing", async () => {
+      await expect(
+        service.redirectToSsoLoginWithOrganizationSsoIdentifier(
+          "test@bitwarden.com",
+          "org-sso-identifier",
+        ),
+      ).resolves.toBeNull();
 
-      passwordGenerationService.generatePassword.mockResolvedValueOnce(state);
-      passwordGenerationService.generatePassword.mockResolvedValueOnce(codeVerifier);
-      jest
-        .spyOn(Utils as { fromArrayToUrlB64: (arr: Uint8Array) => string }, "fromArrayToUrlB64")
-        .mockReturnValue(codeChallenge);
-
-      await service.redirectToSsoLoginWithOrganizationSsoIdentifier(email, orgSsoIdentifier);
-
-      expect(ssoUrlService.buildSsoUrl).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.any(String),
-        expect.any(String),
-        expect.any(String),
-        expect.any(String),
-        email,
-        orgSsoIdentifier,
-      );
-      expect(ssoLoginService.setSsoState).toHaveBeenCalledWith(expectedState);
-      expect(ssoLoginService.setCodeVerifier).toHaveBeenCalledWith(codeVerifier);
-      expect(platformUtilsService.launchUri).toHaveBeenCalled();
+      expect(passwordGenerationService.generatePassword).not.toHaveBeenCalled();
+      expect(ssoLoginService.setSsoState).not.toHaveBeenCalled();
+      expect(ssoLoginService.setCodeVerifier).not.toHaveBeenCalled();
+      expect(ssoLoginService.setSsoEmail).not.toHaveBeenCalled();
+      expect(platformUtilsService.launchUri).not.toHaveBeenCalled();
     });
   });
 

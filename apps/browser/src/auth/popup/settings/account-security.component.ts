@@ -27,7 +27,6 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { UserVerificationService } from "@bitwarden/common/auth/abstractions/user-verification/user-verification.service.abstraction";
 import { LogoutService } from "@bitwarden/common/auth/logout";
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
-import { PhishingDetectionSettingsServiceAbstraction } from "@bitwarden/common/dirt/services/abstractions/phishing-detection-settings.service.abstraction";
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { PinServiceAbstraction } from "@bitwarden/common/key-management/pin/pin.service.abstraction";
 import { SharedUnlockSettingsService } from "@bitwarden/common/key-management/shared-unlock";
@@ -51,7 +50,6 @@ import {
   SelectModule,
   TypographyModule,
   ToastService,
-  SwitchComponent,
   CalloutModule,
   SpinnerComponent,
 } from "@bitwarden/components";
@@ -98,7 +96,6 @@ import { AuthExtensionRoute } from "../constants/auth-extension-route.constant";
     SelectModule,
     SessionTimeoutSettingsComponent,
     TypographyModule,
-    SwitchComponent,
     CalloutModule,
     SpinnerComponent,
   ],
@@ -114,7 +111,6 @@ export class AccountSecurityComponent implements OnInit, OnDestroy {
     pinLockWithMasterPassword: false,
     biometric: false,
     enableAutoBiometricsPrompt: true,
-    enablePhishingDetection: true,
     allowSharingUnlockStateWithDesktop: false,
   });
 
@@ -126,7 +122,6 @@ export class AccountSecurityComponent implements OnInit, OnDestroy {
       ),
     );
 
-  protected readonly phishingDetectionAvailable$: Observable<boolean>;
   protected readonly sharedUnlockFeatureEnabled$: Observable<boolean>;
 
   // Native messaging with the desktop app is unavailable on Safari.
@@ -159,12 +154,9 @@ export class AccountSecurityComponent implements OnInit, OnDestroy {
     private toastService: ToastService,
     private vaultNudgesService: NudgesService,
     private logService: LogService,
-    private phishingDetectionSettingsService: PhishingDetectionSettingsServiceAbstraction,
     private sharedUnlockSettingsService: SharedUnlockSettingsService,
     private logoutService: LogoutService,
   ) {
-    // Check if user phishing detection available
-    this.phishingDetectionAvailable$ = this.phishingDetectionSettingsService.available$;
     this.sharedUnlockFeatureEnabled$ = this.configService.getFeatureFlag$(
       FeatureFlag.SharedUnlockPart2,
     );
@@ -197,7 +189,6 @@ export class AccountSecurityComponent implements OnInit, OnDestroy {
       enableAutoBiometricsPrompt: await firstValueFrom(
         this.biometricStateService.promptAutomatically$(activeAccount.id),
       ),
-      enablePhishingDetection: await firstValueFrom(this.phishingDetectionSettingsService.enabled$),
       allowSharingUnlockStateWithDesktop: await firstValueFrom(
         this.sharedUnlockSettingsService.allowSharingUnlockStateWithDesktop$(activeAccount.id),
       ),
@@ -262,16 +253,6 @@ export class AccountSecurityComponent implements OnInit, OnDestroy {
       .pipe(
         concatMap(async (enabled) => {
           await this.biometricStateService.setPromptAutomatically(enabled, activeAccount.id);
-        }),
-        takeUntil(this.destroy$),
-      )
-      .subscribe();
-
-    this.form.controls.enablePhishingDetection.valueChanges
-      .pipe(
-        concatMap(async (enabled) => {
-          const userId = await firstValueFrom(this.accountService.activeAccount$.pipe(getUserId));
-          await this.phishingDetectionSettingsService.setEnabled(userId, enabled);
         }),
         takeUntil(this.destroy$),
       )

@@ -5,7 +5,6 @@ import BrowserPopupUtils from "../../../platform/browser/browser-popup-utils";
 
 const AuthPopoutType = {
   unlockExtension: "auth_unlockExtension",
-  ssoAuthResult: "auth_ssoAuthResult",
   twoFactorAuthWebAuthn: "auth_twoFactorAuthWebAuthn",
   twoFactorAuthEmail: "auth_twoFactorAuthEmail",
   twoFactorAuthDuo: "auth_twoFactorAuthDuo",
@@ -53,29 +52,6 @@ async function openUnlockPopout(senderTab: chrome.tabs.Tab, onOpened?: () => voi
  */
 async function closeUnlockPopout() {
   await BrowserPopupUtils.closeSingleActionPopout(AuthPopoutType.unlockExtension);
-}
-
-/**
- * Opens a window that facilitates presenting the results for SSO authentication.
- *
- * @param resultData - The result data from the SSO authentication.
- */
-async function openSsoAuthResultPopout(resultData: { code: string; state: string }) {
-  const { code, state } = resultData;
-  const authResultUrl = `popup/index.html#/sso?code=${encodeURIComponent(
-    code,
-  )}&state=${encodeURIComponent(state)}`;
-
-  await BrowserPopupUtils.openPopout(authResultUrl, {
-    singleActionKey: AuthPopoutType.ssoAuthResult,
-  });
-}
-
-/**
- * Closes the SSO authentication result popout window.
- */
-async function closeSsoAuthResultPopout() {
-  await BrowserPopupUtils.closeSingleActionPopout(AuthPopoutType.ssoAuthResult);
 }
 
 /**
@@ -141,8 +117,6 @@ export {
   AuthPopoutType,
   openUnlockPopout,
   closeUnlockPopout,
-  openSsoAuthResultPopout,
-  closeSsoAuthResultPopout,
   openTwoFactorAuthWebAuthnPopout,
   closeTwoFactorAuthWebAuthnPopout,
   openTwoFactorAuthEmailPopout,

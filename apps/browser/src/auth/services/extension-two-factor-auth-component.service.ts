@@ -11,7 +11,6 @@ import BrowserPopupUtils from "../../platform/browser/browser-popup-utils";
 // eslint-disable-next-line no-restricted-imports
 import {
   AuthPopoutType,
-  closeSsoAuthResultPopout,
   closeTwoFactorAuthDuoPopout,
   closeTwoFactorAuthEmailPopout,
   closeTwoFactorAuthWebAuthnPopout,
@@ -56,15 +55,6 @@ export class ExtensionTwoFactorAuthComponentService
     // floating, popped out extension which could be lost behind another window or minimized.
     // Currently, the popped out window thinks it is active and wouldn't time out which
     // leads to the security concern. So, we close the popped out extension to avoid this.
-    const inSsoAuthResultPopout = BrowserPopupUtils.inSingleActionPopout(
-      this.window,
-      AuthPopoutType.ssoAuthResult,
-    );
-    if (inSsoAuthResultPopout) {
-      await closeSsoAuthResultPopout();
-      return true;
-    }
-
     const inTwoFactorAuthWebAuthnPopout = BrowserPopupUtils.inSingleActionPopout(
       this.window,
       AuthPopoutType.twoFactorAuthWebAuthn,

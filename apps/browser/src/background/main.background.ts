@@ -107,9 +107,7 @@ import {
 } from "@bitwarden/common/dirt/event-logs";
 import { EventCollectionService } from "@bitwarden/common/dirt/event-logs/services/event-collection.service";
 import { EventUploadService } from "@bitwarden/common/dirt/event-logs/services/event-upload.service";
-import { PhishingDetectionSettingsServiceAbstraction } from "@bitwarden/common/dirt/services/abstractions/phishing-detection-settings.service.abstraction";
 import { HibpApiService } from "@bitwarden/common/dirt/services/hibp-api.service";
-import { PhishingDetectionSettingsService } from "@bitwarden/common/dirt/services/phishing-detection/phishing-detection-settings.service";
 import { ClientType } from "@bitwarden/common/enums";
 import { AccountCryptographicStateService } from "@bitwarden/common/key-management/account-cryptography/account-cryptographic-state.service";
 import { DefaultAccountCryptographicStateService } from "@bitwarden/common/key-management/account-cryptography/default-account-cryptographic-state.service";
@@ -387,8 +385,6 @@ import { TargetingRulesDataService } from "../autofill/services/targeting-rules-
 import { WebmapperDraftService } from "../autofill/services/webmapper-draft.service";
 import { trackGeneratedCredential } from "../autofill/utils/credential-history-utils";
 import { SafariApp } from "../browser/safariApp";
-import { PhishingDataService } from "../dirt/phishing-detection/services/phishing-data.service";
-import { PhishingDetectionService } from "../dirt/phishing-detection/services/phishing-detection.service";
 import { BackgroundBrowserBiometricsService } from "../key-management/biometrics/background-browser-biometrics.service";
 import { BrowserProcessReloadService } from "../key-management/browser-process-reload.service";
 import { ExtensionLockService } from "../key-management/lock/services/extension-lock.service";
@@ -634,11 +630,6 @@ export default class MainBackground {
   private popupRouterCacheBackgroundService: PopupRouterCacheBackgroundService;
 
   targetingRulesDataService: TargetingRulesDataService;
-
-  // DIRT
-  private phishingDataService: PhishingDataService;
-  private phishingDetectionSettingsService: PhishingDetectionSettingsServiceAbstraction;
-  private phishingDetectionService: PhishingDetectionService;
 
   /** @param overrides Services the commercial build supplies in place of the OSS defaults. */
   constructor(overrides?: {
@@ -1853,34 +1844,6 @@ export default class MainBackground {
       this.i18nService,
       this.globalStateProvider,
       this.stateProvider,
-    );
-
-    this.phishingDataService = new PhishingDataService(
-      this.apiService,
-      this.taskSchedulerService,
-      this.globalStateProvider,
-      this.logService,
-      this.platformUtilsService,
-    );
-
-    this.phishingDetectionSettingsService = new PhishingDetectionSettingsService(
-      this.accountService,
-      this.billingAccountProfileStateService,
-      this.configService,
-      this.logService,
-      this.organizationService,
-      this.platformUtilsService,
-      this.stateProvider,
-    );
-
-    this.phishingDetectionService = new PhishingDetectionService(
-      this.logService,
-      this.phishingDataService,
-      this.phishingDetectionSettingsService,
-      this.messageListener,
-      this.eventCollectionService,
-      this.organizationService,
-      this.accountService,
     );
 
     this.sharedUnlockSettingsService = new DefaultSharedUnlockSettingsService(this.stateProvider);

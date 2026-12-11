@@ -6,10 +6,8 @@ import {
   AuthPopoutType,
   openUnlockPopout,
   closeUnlockPopout,
-  openSsoAuthResultPopout,
   openTwoFactorAuthWebAuthnPopout,
   closeTwoFactorAuthWebAuthnPopout,
-  closeSsoAuthResultPopout,
   openTwoFactorAuthEmailPopout,
   closeTwoFactorAuthEmailPopout,
   openTwoFactorAuthDuoPopout,
@@ -124,24 +122,6 @@ describe("AuthPopoutWindow", () => {
       await closeUnlockPopout();
 
       expect(closeSingleActionPopoutSpy).toHaveBeenCalledWith(AuthPopoutType.unlockExtension);
-    });
-  });
-
-  describe("openSsoAuthResultPopout", () => {
-    it("opens a window that facilitates presentation of the results for SSO authentication", async () => {
-      await openSsoAuthResultPopout({ code: "code", state: "state" });
-
-      expect(openPopoutSpy).toHaveBeenCalledWith("popup/index.html#/sso?code=code&state=state", {
-        singleActionKey: AuthPopoutType.ssoAuthResult,
-      });
-    });
-  });
-
-  describe("closeSsoAuthResultPopout", () => {
-    it("closes the SSO authentication result popout window", async () => {
-      await closeSsoAuthResultPopout();
-
-      expect(closeSingleActionPopoutSpy).toHaveBeenCalledWith(AuthPopoutType.ssoAuthResult);
     });
   });
 

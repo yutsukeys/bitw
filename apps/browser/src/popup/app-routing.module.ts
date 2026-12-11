@@ -9,10 +9,8 @@ import {
   lockGuard,
   redirectGuard,
   redirectToVaultIfUnlockedGuard,
-  tdeDecryptionRequiredGuard,
   unauthGuardFn,
 } from "@bitwarden/angular/auth/guards";
-import { LoginViaWebAuthnComponent } from "@bitwarden/angular/auth/login-via-webauthn/login-via-webauthn.component";
 import { RegistrationStartSecondaryComponentData } from "@bitwarden/angular/auth/registration";
 import { canAccessFeature } from "@bitwarden/angular/platform/guard/feature-flag.guard";
 import {
@@ -20,23 +18,13 @@ import {
   ExpiredIcon,
   EmailCodeSentIcon,
   UserLockIcon,
-  VaultIcon,
   LockIcon,
-  DomainIcon,
 } from "@bitwarden/assets/svg";
-import {
-  LoginComponent,
-  LoginDecryptionOptionsComponent,
-  LoginViaAuthRequestComponent,
-  NewDeviceVerificationComponent,
-  PasswordHintComponent,
-  SsoComponent,
-  TwoFactorAuthGuard,
-} from "@bitwarden/auth/angular";
+import { TwoFactorAuthGuard } from "@bitwarden/auth/angular";
 import { canAccessAutoConfirmSettings } from "@bitwarden/auto-confirm/angular";
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { RestrictedCipherAction } from "@bitwarden/common/vault/utils/restricted-cipher-policy";
-import { AnonLayoutWrapperComponent, AnonLayoutWrapperData } from "@bitwarden/components";
+import { AnonLayoutWrapperData } from "@bitwarden/components";
 import { canActivateImportType, IMPORT_DESTINATION_ROUTE_PATH } from "@bitwarden/importer-ui";
 import { MY_ITEMS_ROUTE, MY_ITEMS_ROUTE_DATA, vaultScopeGuard } from "@bitwarden/vault";
 
@@ -159,7 +147,13 @@ const routes: Routes = [
     path: AuthRoute.NewDeviceVerification,
     component: ExtensionAnonLayoutWrapperComponent,
     canActivate: [unauthGuardFn(), activeAuthGuard()],
-    children: [{ path: "", component: NewDeviceVerificationComponent }],
+    children: [
+      {
+        path: "",
+        loadComponent: () =>
+          import("@bitwarden/auth/angular").then((m) => m.NewDeviceVerificationComponent),
+      },
+    ],
     data: {
       pageIcon: EmailCodeSentIcon,
       pageTitle: {
@@ -171,26 +165,6 @@ const routes: Routes = [
       showBackButton: true,
       elevation: 1,
     } satisfies RouteDataProperties & ExtensionAnonLayoutWrapperData,
-  },
-  {
-    path: "remove-password",
-    component: ExtensionAnonLayoutWrapperComponent,
-    canActivate: [authGuard],
-    data: { elevation: 1 } satisfies RouteDataProperties,
-    children: [
-      {
-        path: "",
-        loadComponent: () =>
-          import("@bitwarden/key-management-ui").then((m) => m.RemovePasswordComponent),
-        data: {
-          pageTitle: {
-            key: "verifyYourOrganization",
-          },
-          showBackButton: false,
-          pageIcon: LockIcon,
-        } satisfies ExtensionAnonLayoutWrapperData,
-      },
-    ],
   },
   {
     path: "view-cipher",
@@ -516,17 +490,6 @@ const routes: Routes = [
         ],
       },
       {
-        path: AuthRoute.SetInitialPassword,
-        canActivate: [authGuard],
-        loadComponent: () =>
-          import("@bitwarden/angular/auth/password-management/set-initial-password/set-initial-password.component").then(
-            (m) => m.SetInitialPasswordComponent,
-          ),
-        data: {
-          elevation: 1,
-        } satisfies RouteDataProperties,
-      },
-      {
         path: AuthRoute.Login,
         canActivate: [unauthGuardFn(unauthRouteOverrides), DefaultPasswordManagerPromptGuard],
         data: {
@@ -542,7 +505,10 @@ const routes: Routes = [
           secondaryContentLocation: "footer",
         } satisfies RouteDataProperties & ExtensionAnonLayoutWrapperData,
         children: [
-          { path: "", component: LoginComponent },
+          {
+            path: "",
+            loadComponent: () => import("@bitwarden/auth/angular").then((m) => m.LoginComponent),
+          },
           // No "New to Bitwarden? Create account" prompt: this fork only signs in to a
           // self-hosted server with sign-ups turned off.
           {
@@ -571,32 +537,13 @@ const routes: Routes = [
           secondaryContentLocation: "footer",
         } satisfies RouteDataProperties & ExtensionAnonLayoutWrapperData,
         children: [
-          { path: "", component: LoginViaWebAuthnComponent },
           {
             path: "",
             loadComponent: () =>
-              import("@bitwarden/angular/auth/environment-selector/environment-selector.component").then(
-                (m) => m.EnvironmentSelectorComponent,
+              import("@bitwarden/angular/auth/login-via-webauthn/login-via-webauthn.component").then(
+                (m) => m.LoginViaWebAuthnComponent,
               ),
-            outlet: "environment-selector",
           },
-        ],
-      },
-      {
-        path: AuthRoute.Sso,
-        canActivate: [unauthGuardFn(unauthRouteOverrides)],
-        data: {
-          pageIcon: VaultIcon,
-          pageTitle: {
-            key: "enterpriseSingleSignOn",
-          },
-          pageSubtitle: {
-            key: "singleSignOnEnterOrgIdentifierText",
-          },
-          elevation: 1,
-        } satisfies RouteDataProperties & ExtensionAnonLayoutWrapperData,
-        children: [
-          { path: "", component: SsoComponent },
           {
             path: "",
             loadComponent: () =>
@@ -622,7 +569,11 @@ const routes: Routes = [
           elevation: 1,
         } satisfies RouteDataProperties & ExtensionAnonLayoutWrapperData,
         children: [
-          { path: "", component: LoginViaAuthRequestComponent },
+          {
+            path: "",
+            loadComponent: () =>
+              import("@bitwarden/auth/angular").then((m) => m.LoginViaAuthRequestComponent),
+          },
           {
             path: "",
             loadComponent: () =>
@@ -648,7 +599,11 @@ const routes: Routes = [
           elevation: 1,
         } satisfies RouteDataProperties & ExtensionAnonLayoutWrapperData,
         children: [
-          { path: "", component: PasswordHintComponent },
+          {
+            path: "",
+            loadComponent: () =>
+              import("@bitwarden/auth/angular").then((m) => m.PasswordHintComponent),
+          },
           {
             path: "",
             loadComponent: () =>
@@ -658,32 +613,6 @@ const routes: Routes = [
             outlet: "environment-selector",
           },
         ],
-      },
-      {
-        path: AuthRoute.AdminApprovalRequested,
-        canActivate: [redirectToVaultIfUnlockedGuard()],
-        data: {
-          pageIcon: DevicesIcon,
-          pageTitle: {
-            key: "adminApprovalRequested",
-          },
-          pageSubtitle: {
-            key: "adminApprovalRequestSentToAdmins",
-          },
-          showLogo: false,
-          showBackButton: true,
-          elevation: 1,
-        } satisfies RouteDataProperties & ExtensionAnonLayoutWrapperData,
-        children: [{ path: "", component: LoginViaAuthRequestComponent }],
-      },
-      {
-        path: AuthRoute.LoginInitiated,
-        canActivate: [tdeDecryptionRequiredGuard()],
-        data: {
-          pageIcon: DevicesIcon,
-          showAcctSwitcher: true,
-        } satisfies ExtensionAnonLayoutWrapperData,
-        children: [{ path: "", component: LoginDecryptionOptionsComponent }],
       },
       {
         path: "lock",
@@ -790,26 +719,6 @@ const routes: Routes = [
     path: "intro-carousel",
     redirectTo: "login",
     pathMatch: "full",
-  },
-  {
-    path: "confirm-key-connector-domain",
-    component: ExtensionAnonLayoutWrapperComponent,
-    canActivate: [],
-    data: { elevation: 1 } satisfies RouteDataProperties,
-    children: [
-      {
-        path: "",
-        loadComponent: () =>
-          import("@bitwarden/key-management-ui").then((m) => m.ConfirmKeyConnectorDomainComponent),
-        data: {
-          pageTitle: {
-            key: "verifyYourOrganization",
-          },
-          showBackButton: true,
-          pageIcon: DomainIcon,
-        } satisfies ExtensionAnonLayoutWrapperData,
-      },
-    ],
   },
   {
     path: "tabs",
@@ -919,37 +828,6 @@ const routes: Routes = [
       ),
     canActivate: [rememberLockedUrlGuard, authGuard],
     data: { elevation: 1 } satisfies RouteDataProperties,
-  },
-  {
-    path: "security",
-    component: AnonLayoutWrapperComponent,
-    children: [
-      {
-        path: "phishing-warning",
-        children: [
-          {
-            path: "",
-            loadComponent: () =>
-              import("../dirt/phishing-detection/popup/phishing-warning.component").then(
-                (m) => m.PhishingWarningComponent,
-              ),
-          },
-          {
-            path: "",
-            loadComponent: () =>
-              import("../dirt/phishing-detection/popup/protected-by-component").then(
-                (m) => m.ProtectedByComponent,
-              ),
-            outlet: "secondary",
-          },
-        ],
-        data: {
-          pageIcon: null,
-          hideBackgroundIllustration: true,
-          showReadonlyHostname: true,
-        } satisfies AnonLayoutWrapperData,
-      },
-    ],
   },
   /**
    * KEEP THIS LAST. Removed pages (Send, Health, Premium, More from Bitwarden, Download apps,

@@ -29,7 +29,7 @@
   }
 }
 
-/* ---------- icon-font spinners (popup-page overlay, lock screen, login/2FA/SSO, triage) ---------- */
+/* ---------- icon-font spinners (popup-page overlay, lock screen, login/2FA, triage) ---------- */
 /* The glyph is dropped and the element itself becomes the ring, so it no longer waits on the font. */
 :root:root .bwi.bwi-spinner.bwi-spin {
   display: inline-block !important;

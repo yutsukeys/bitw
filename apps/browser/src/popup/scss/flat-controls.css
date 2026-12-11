@@ -428,3 +428,17 @@ html.body-full:not(:has(.vm)) .toast-container.toast-top-full-width .ngx-toastr 
   font-size: 12px !important;
   color: var(--flat-mute) !important;
 }
+
+/* ---------- login: no single sign-on ---------- */
+/* This build has no SSO. The shared login page (libs/auth LoginComponent) always renders the
+   "Use single sign-on" button and has no switch for it, so it is hidden here, and
+   ExtensionLoginComponentService turns any remaining SSO request into a no-op. Where passkey login
+   is unavailable (Firefox, Safari) the "or" divider would introduce nothing, so it goes too. */
+:root:root [data-testid="login-sso-button"] {
+  display: none !important;
+}
+:root:root
+  div:has(> [data-testid="login-sso-button"]):not(:has(> [data-testid="login-with-passkey-button"]))
+  > div.tw-text-center {
+  display: none !important;
+}
