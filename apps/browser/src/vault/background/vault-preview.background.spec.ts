@@ -186,7 +186,12 @@ describe("VaultPreviewBackground", () => {
     });
 
     it.each([
-      ["the newer list layout is on", () => (flags[FeatureFlag.VFO1Foundation] = true)],
+      [
+        "the newer list layout is on",
+        () => {
+          flags[FeatureFlag.VFO1Foundation] = true;
+        },
+      ],
       ["quick copy buttons are shown", () => globalState.set(COPY_BUTTON, "quick")],
       [
         "'All items' is collapsed",
@@ -196,7 +201,12 @@ describe("VaultPreviewBackground", () => {
         "the user belongs to an organization",
         () => organizationService.organizations$.mockReturnValue(of([{} as Organization])),
       ],
-      ["the vault is empty", () => (views = [])],
+      [
+        "the vault is empty",
+        () => {
+          views = [];
+        },
+      ],
       [
         "the site is blocked",
         () => (domainSettingsService.blockedInteractionsUris$ = of({ "example.com": null } as any)),
