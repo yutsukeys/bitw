@@ -4,7 +4,6 @@ import { CommonModule } from "@angular/common";
 import {
   afterNextRender,
   Component,
-  computed,
   DestroyRef,
   effect,
   inject,
@@ -12,7 +11,7 @@ import {
   OnDestroy,
   OnInit,
 } from "@angular/core";
-import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop";
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router, RouterModule } from "@angular/router";
 import {
   BehaviorSubject,
@@ -23,14 +22,12 @@ import {
   map,
   Observable,
   shareReplay,
-  startWith,
   switchMap,
   take,
   tap,
   withLatestFrom,
 } from "rxjs";
 
-import { CollectionService } from "@bitwarden/admin-console/common";
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { NudgesService, NudgeType } from "@bitwarden/angular/vault";
 import { DeactivatedOrg, NoResults, VaultOpen } from "@bitwarden/assets/svg";
@@ -66,18 +63,11 @@ import {
   CalloutModule,
 } from "@bitwarden/components";
 import {
-  ALL_ITEMS_SCOPE,
   DecryptionFailureDialogComponent,
   DefaultVaultItemsTransferService,
-  NewExperienceDialogResult,
-  NewExperienceDialogService,
-  offersVaultChoice,
-  resolveVaultScope,
   routeVaultScope,
   scopedCollectionSegment,
-  type VaultScope,
   VaultItemsTransferService,
-  VaultNavService,
   VaultOrganizationUserNotificationsComponent,
   VAULT_RENDERED_MARK,
 } from "@bitwarden/vault";
@@ -94,10 +84,8 @@ import { VaultManageNavigationService } from "../../services/vault-manage-naviga
 import { VaultPopupItemsService } from "../../services/vault-popup-items.service";
 import { VaultPopupListFiltersService } from "../../services/vault-popup-list-filters.service";
 import { VaultPopupListTableFiltersService } from "../../services/vault-popup-list-table-filters.service";
-import { VaultPopupListTableService } from "../../services/vault-popup-list-table.service";
 import { VaultPopupLoadingService } from "../../services/vault-popup-loading.service";
 import { VaultPopupScrollPositionService } from "../../services/vault-popup-scroll-position.service";
-import { VaultPopupTourService } from "../../services/vault-popup-tour.service";
 import { VaultFadeInOutComponent } from "../vault-fade-in-out/vault-fade-in-out.component";
 import { VaultFadeInOutSkeletonComponent } from "../vault-fade-in-out-skeleton/vault-fade-in-out-skeleton.component";
 import { VaultLoadingSkeletonComponent } from "../vault-loading-skeleton/vault-loading-skeleton.component";
@@ -108,10 +96,7 @@ import {
   NewItemDropdownComponent,
   NewItemInitialValues,
 } from "./new-item-dropdown/new-item-dropdown.component";
-import { AppVaultFabComponent } from "./vault-fab/vault-fab.component";
 import { VaultHeaderComponent } from "./vault-header/vault-header.component";
-import { VaultPopupListTableComponent } from "./vault-popup-list-table/vault-popup-list-table.component";
-import { VaultSwitcherComponent } from "./vault-switcher/vault-switcher.component";
 
 import { AutofillVaultListItemsComponent, VaultListItemsContainerComponent } from ".";
 
@@ -122,10 +107,6 @@ const VaultState = {
 } as const;
 
 type VaultState = UnionOfValues<typeof VaultState>;
-
-// Resolved against the popup document at the extension root, not this file.
-const NEW_EXPERIENCE_LIGHT_IMG = "../../../../images/new-experience/new-experience.light.png";
-const NEW_EXPERIENCE_DARK_IMG = "../../../../images/new-experience/new-experience.dark.png";
 
 // FIXME(https://bitwarden.atlassian.net/browse/CL-764): Migrate to OnPush
 // eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
@@ -147,7 +128,6 @@ const NEW_EXPERIENCE_DARK_IMG = "../../../../images/new-experience/new-experienc
     VaultListItemsContainerComponent,
     ButtonModule,
     NewItemDropdownComponent,
-    AppVaultFabComponent,
     ScrollingModule,
     VaultHeaderComponent,
     CalloutModule,
@@ -158,8 +138,6 @@ const NEW_EXPERIENCE_DARK_IMG = "../../../../images/new-experience/new-experienc
     VaultFadeInOutSkeletonComponent,
     VaultFadeInOutComponent,
     VaultOrganizationUserNotificationsComponent,
-    VaultPopupListTableComponent,
-    VaultSwitcherComponent,
   ],
   providers: [{ provide: VaultItemsTransferService, useClass: DefaultVaultItemsTransferService }],
 })
@@ -233,12 +211,6 @@ export class VaultComponent implements OnInit, OnDestroy {
   protected otherSitesHeadingKey$ = this.vaultPopupItemsService.otherSitesHeadingKey$;
   protected otherSiteHosts$ = this.vaultPopupItemsService.otherSiteHosts$;
   protected allFilters$ = this.vaultPopupListFiltersService.allFilters$;
-  private readonly vaultPopupListTableService = inject(VaultPopupListTableService);
-
-  /**
-   * The header's item count, off the list table's rows — `cipherCount$` counts the whole vault.
-   */
-  protected cipherCount$ = this.vaultPopupListTableService.itemCount$;
 
   /** When true, show skeleton loading state with debouncing to prevent flicker */
   protected showSkeletonsLoaders$ = combineLatest([
@@ -267,15 +239,6 @@ export class VaultComponent implements OnInit, OnDestroy {
       shareReplay({ refCount: true, bufferSize: 1 }),
     );
 
-  protected popupListFiltersValues = this.vaultPopupListTableFiltersService.cachedFilters;
-
-  protected organizations$ = this.activeUserId$.pipe(
-    switchMap((userId) => this.organizationService.memberOrganizations$(userId)),
-  );
-  protected collections$ = this.activeUserId$.pipe(
-    switchMap((userId) => this.collectionService.decryptedCollections$(userId)),
-  );
-
   /**
    * Whether a new cipher can be created in the currently selected organization.
    * `false` when the target organization is suspended, since items cannot be saved to it.
@@ -286,52 +249,7 @@ export class VaultComponent implements OnInit, OnDestroy {
   /** Visual state of the vault */
   protected vaultState: VaultState | null = null;
 
-  /**
-   * When enabled, the popup renders `app-vault-popup-list-table`, which supplies its own search
-   * toolbar and section grouping. The legacy header and grouped list stay in the template behind
-   * the `@else` branches so the flag can be turned back off.
-   */
-  protected readonly vfo1Enabled = toSignal(
-    inject(ConfigService).getFeatureFlag$(FeatureFlag.VFO1Foundation),
-    { initialValue: false },
-  );
-
   private readonly activatedRoute = inject(ActivatedRoute);
-  private readonly vaultNavService = inject(VaultNavService);
-  private readonly newExperienceDialogService = inject(NewExperienceDialogService);
-  private readonly vaultTourService = inject(VaultPopupTourService);
-
-  /** The account's vaults; `undefined` until they load. */
-  private readonly vaultNav = toSignal(
-    this.activeUserId$.pipe(switchMap((userId) => this.vaultNavService.viewModel$(userId))),
-  );
-
-  /**
-   * The vault the `:vaultId` segment narrows to. Route-derived rather than held in a service, so
-   * the popup router cache restores it on reopen.
-   */
-  protected readonly vaultScope = toSignal(
-    combineLatest([
-      this.activatedRoute.paramMap,
-      this.activatedRoute.data,
-      this.activeUserId$.pipe(
-        switchMap((userId) => this.vaultNavService.viewModel$(userId)),
-        startWith(undefined),
-      ),
-    ]).pipe(map(([params, data, nav]) => resolveVaultScope(routeVaultScope(params, data), nav))),
-    { initialValue: ALL_ITEMS_SCOPE as VaultScope | null },
-  );
-
-  protected readonly pageTitle = computed(() =>
-    this.vfo1Enabled() && offersVaultChoice(this.vaultNav()) ? "" : this.i18nService.t("vault"),
-  );
-
-  /**
-   * Pushes the scope to the root-provided list table service, which cannot see `:vaultId`.
-   */
-  private readonly publishScope = effect(() =>
-    this.vaultPopupListTableService.setScope(this.vaultScope()),
-  );
 
   protected vaultIcon = VaultOpen;
   protected deactivatedIcon = DeactivatedOrg;
@@ -363,7 +281,6 @@ export class VaultComponent implements OnInit, OnDestroy {
     private eventCollectionService: EventCollectionService,
     private organizationService: InternalOrganizationServiceAbstraction,
     private scrollLayoutService: ScrollLayoutService,
-    private collectionService: CollectionService,
   ) {
     // Keyed by the route's own scope rather than `vaultScope`, which turns All items into My vault
     // once a personal-only account's vaults load, and so would save and restore under different
@@ -416,10 +333,7 @@ export class VaultComponent implements OnInit, OnDestroy {
     await this.vaultManageNavigationService.openManageTab();
   }
 
-  /**
-   * Follows the scroll region rather than latching it: the table claims it only once its rows
-   * render, and `popup-page`'s region never scrolls.
-   */
+  /** Follows the scroll region rather than latching it, so a replaced region is picked up. */
   private readonly _scrollPositionEffect = effect((onCleanup) => {
     const sub = combineLatest([
       this.scrollLayoutService.scrollableRef$,
@@ -440,13 +354,7 @@ export class VaultComponent implements OnInit, OnDestroy {
   });
 
   async ngOnInit() {
-    // Read together, and before the call below marks the carousel dismissed, so this reflects
-    // whether the user had already been through onboarding when they opened the popup.
-    const [activeUserId, onboardingWelcomeDismissed] = await Promise.all([
-      firstValueFrom(this.accountService.activeAccount$.pipe(getUserId)),
-      firstValueFrom(this.introCarouselService.introCarouselState$),
-    ]);
-    this.activeUserId = activeUserId;
+    this.activeUserId = await firstValueFrom(this.accountService.activeAccount$.pipe(getUserId));
 
     // Saved while the vault shows, not before it: nothing on this page reads it back.
     const carouselDismissed = this.introCarouselService.setIntroCarouselDismissed();
@@ -519,37 +427,7 @@ export class VaultComponent implements OnInit, OnDestroy {
     this.readySubject.next(true);
     await carouselDismissed;
 
-    // The next open gets the new experience prompt: it must not open over the import result.
-    const showedImportResult = await this.importConfirmationPopupService.conditionallyOpen(
-      this.activeUserId,
-    );
-    if (!showedImportResult) {
-      await this.openNewExperienceDialog(this.activeUserId, onboardingWelcomeDismissed);
-    }
-  }
-
-  /**
-   * Opens the new experience dialog once, for accounts that predate the GA release, and tours the
-   * redesigned vault when the user chooses to explore it.
-   *
-   * Gated on the intro carousel — the extension's onboarding welcome — so a user who has not yet
-   * been introduced to the product is not told what changed about it. The remaining rules are
-   * shared with web and desktop, and live in {@link NewExperienceDialogService}.
-   */
-  private async openNewExperienceDialog(userId: UserId, onboardingWelcomeDismissed: boolean) {
-    if (!onboardingWelcomeDismissed) {
-      return;
-    }
-
-    const result = await this.newExperienceDialogService.conditionallyOpen(userId, {
-      lightImgSrc: NEW_EXPERIENCE_LIGHT_IMG,
-      darkImgSrc: NEW_EXPERIENCE_DARK_IMG,
-    });
-    if (result !== NewExperienceDialogResult.Explore) {
-      return;
-    }
-
-    await this.vaultTourService.start(userId);
+    await this.importConfirmationPopupService.conditionallyOpen(this.activeUserId);
   }
 
   ngOnDestroy() {

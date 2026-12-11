@@ -117,7 +117,8 @@ const VAULT_SEARCH_TEXT = UserKeyDefinition.record<string>(
 );
 
 /**
- * Filter service for the vault popup list table (`VaultPopupListTableComponent`).
+ * Per-user, per-vault filter state. The vault page keys it by the route's vault, and the vault tab
+ * link and `restoreVaultScopeGuard` read the last selected vault from it.
  */
 @Injectable({
   providedIn: "root",

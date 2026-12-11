@@ -1,39 +1,28 @@
 import { TestBed } from "@angular/core/testing";
-import { firstValueFrom, NEVER, of, skip, Subject } from "rxjs";
+import { firstValueFrom, skip, Subject } from "rxjs";
 
-import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { VaultCopyButtonsService } from "@bitwarden/vault";
 
 import { VaultPopupItemsService } from "./vault-popup-items.service";
 import { VaultPopupListFiltersService } from "./vault-popup-list-filters.service";
-import { VaultPopupListTableFiltersService } from "./vault-popup-list-table-filters.service";
 import { VaultPopupLoadingService } from "./vault-popup-loading.service";
 
 describe("VaultPopupLoadingService", () => {
   let service: VaultPopupLoadingService;
   let itemsLoading$: Subject<boolean>;
-  let organizations$: Subject<any>;
-  let collections$: Subject<any>;
-  let folders$: Subject<any>;
+  let allFilters$: Subject<any>;
   let showQuickCopyActions$: Subject<boolean>;
 
   beforeEach(() => {
     itemsLoading$ = new Subject<boolean>();
-    organizations$ = new Subject<any>();
-    collections$ = new Subject<any>();
-    folders$ = new Subject<any>();
+    allFilters$ = new Subject<any>();
     showQuickCopyActions$ = new Subject<boolean>();
 
     TestBed.configureTestingModule({
       providers: [
         VaultPopupLoadingService,
         { provide: VaultPopupItemsService, useValue: { loading$: itemsLoading$ } },
-        { provide: VaultPopupListFiltersService, useValue: { allFilters$: NEVER } },
-        {
-          provide: VaultPopupListTableFiltersService,
-          useValue: { organizations$, collections$, folders$ },
-        },
-        { provide: ConfigService, useValue: { getFeatureFlag$: () => of(true) } },
+        { provide: VaultPopupListFiltersService, useValue: { allFilters$ } },
         {
           provide: VaultCopyButtonsService,
           useValue: { showQuickCopyActions$: showQuickCopyActions$ },
@@ -47,9 +36,7 @@ describe("VaultPopupLoadingService", () => {
   /** Emits on all filter and copy-actions streams so the outer combineLatest unblocks. */
   const unblockFilters = (loading = false) => {
     itemsLoading$.next(loading);
-    organizations$.next([]);
-    collections$.next([]);
-    folders$.next([]);
+    allFilters$.next([[], [], []]);
     showQuickCopyActions$.next(true);
   };
 
@@ -74,5 +61,16 @@ describe("VaultPopupLoadingService", () => {
     itemsLoading$.next(true);
 
     expect(await loadingPromise).toBe(true);
+  });
+
+  it("stays loading until the filters are populated", async () => {
+    const emissions: boolean[] = [];
+    const sub = service.loading$.subscribe((v) => emissions.push(v));
+
+    itemsLoading$.next(false);
+    showQuickCopyActions$.next(true);
+
+    expect(emissions).toEqual([true]);
+    sub.unsubscribe();
   });
 });

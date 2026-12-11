@@ -1,4 +1,4 @@
-import { inject, Injectable } from "@angular/core";
+import { Injectable } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { FormBuilder } from "@angular/forms";
 import {
@@ -53,7 +53,6 @@ import {
 } from "@bitwarden/common/vault/types/cipher-menu-items";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { BitwardenIcon, ChipFilterOption } from "@bitwarden/components";
-import { Vfo1TerminologyService } from "@bitwarden/vault";
 
 import { PopupCipherViewLike } from "../views/popup-cipher.view";
 
@@ -96,8 +95,6 @@ const INITIAL_FILTERS: PopupListFilter = {
   providedIn: "root",
 })
 export class VaultPopupListFiltersService {
-  private readonly vfo1TerminologyService = inject(Vfo1TerminologyService);
-
   /**
    * UI form for all filters
    */
@@ -503,11 +500,9 @@ export class VaultPopupListFiltersService {
         tree.nestedList.map((c) =>
           this.convertToChipFilterOption(
             c,
-            this.vfo1TerminologyService.iconClass(
-              c.node.type === CollectionTypes.DefaultUserCollection
-                ? "bwi-user"
-                : "bwi-collection-shared",
-            ),
+            c.node.type === CollectionTypes.DefaultUserCollection
+              ? "bwi-user"
+              : "bwi-collection-shared",
           ),
         ),
       ),

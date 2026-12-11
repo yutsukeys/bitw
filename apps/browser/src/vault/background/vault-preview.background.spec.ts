@@ -186,12 +186,6 @@ describe("VaultPreviewBackground", () => {
     });
 
     it.each([
-      [
-        "the newer list layout is on",
-        () => {
-          flags[FeatureFlag.VFO1Foundation] = true;
-        },
-      ],
       ["quick copy buttons are shown", () => globalState.set(COPY_BUTTON, "quick")],
       [
         "'All items' is collapsed",

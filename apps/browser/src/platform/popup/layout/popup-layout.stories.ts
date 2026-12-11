@@ -5,14 +5,11 @@ import {
   Component,
   computed,
   importProvidersFrom,
-  inject,
   input,
   signal,
 } from "@angular/core";
-import { toSignal } from "@angular/core/rxjs-interop";
 import { RouterModule } from "@angular/router";
 import { Meta, StoryObj, applicationConfig, moduleMetadata } from "@storybook/angular";
-import { of } from "rxjs";
 
 import {
   GeneratorActive,
@@ -26,8 +23,6 @@ import {
   VaultInactive,
 } from "@bitwarden/assets/svg";
 import { PolicyService } from "@bitwarden/common/admin-console/abstractions/policy/policy.service.abstraction";
-import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
-import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { SendService } from "@bitwarden/common/tools/send/services/send.service.abstraction";
 import {
@@ -42,7 +37,6 @@ import {
   BitTableV2Component,
   ChipActionComponent,
   ButtonModule,
-  type ButtonType,
   type ColumnName,
   defineTable,
   FilterMenuModule,
@@ -52,16 +46,12 @@ import {
   StatusLockupComponent,
   SearchModule,
   SectionComponent,
-  ScrollCollapseSourceDirective,
   ScrollLayoutDirective,
   SvgComponent,
   BottomNavItemComponent,
   BottomNavigationComponent,
   BerryComponent,
-  IconTileComponent,
-  TypographyModule,
 } from "@bitwarden/components";
-import { enabledFlags } from "@bitwarden/storybook";
 import { I18nPipe } from "@bitwarden/ui-common";
 
 import { VaultLoadingSkeletonComponent } from "../../../vault/popup/components/vault-loading-skeleton/vault-loading-skeleton.component";
@@ -151,57 +141,30 @@ class MockAddButtonComponent {}
       bitIconButton="bwi-popout"
       size="small"
       type="button"
-      [buttonType]="buttonType()"
+      buttonType="primaryGhost"
       label="{{ 'popOutNewWindow' | i18n }}"
       [title]="'popOutNewWindow' | i18n"
     ></button>
   `,
   imports: [I18nPipe, IconButtonModule],
 })
-class MockPopoutButtonComponent {
-  /** Optional so the mock still renders if a story runs without the feature-flag addon. */
-  private readonly configService = inject(ConfigService, { optional: true });
-
-  private readonly vfo1Enabled = toSignal(
-    this.configService?.getFeatureFlag$(FeatureFlag.VFO1Foundation) ?? of(false),
-    { initialValue: false },
-  );
-
-  protected readonly buttonType = computed<ButtonType>(() =>
-    this.vfo1Enabled() ? "side-nav" : "primaryGhost",
-  );
-}
+class MockPopoutButtonComponent {}
 
 @Component({
   selector: "mock-current-account",
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <!-- TODO: remove [class] binding and wrapperClasses when VFO1Foundation flag is removed -->
+    <!-- Mirrors CurrentAccountComponent's wrapper offset. -->
     <button
-      [class]="wrapperClasses()"
-      class="tw-bg-transparent tw-border-none tw-p-0 tw-align-middle"
+      class="tw-me-2 tw-mt-1 tw-bg-transparent tw-border-none tw-p-0 tw-align-middle"
       type="button"
     >
-      <!-- TODO: remove size binding and lock to "sm" when VFO1Foundation flag is removed -->
-      <bit-avatar text="Ash Ketchum" [size]="avatarSize()"></bit-avatar>
+      <bit-avatar text="Ash Ketchum" size="base"></bit-avatar>
     </button>
   `,
   imports: [AvatarModule],
 })
-class MockCurrentAccountComponent {
-  /** Optional so the mock still renders if a story runs without the feature-flag addon. */
-  private readonly configService = inject(ConfigService, { optional: true });
-
-  private readonly vfo1Enabled = toSignal(
-    this.configService?.getFeatureFlag$(FeatureFlag.VFO1Foundation) ?? of(false),
-    { initialValue: false },
-  );
-
-  protected readonly avatarSize = computed(() => (this.vfo1Enabled() ? "sm" : "base"));
-
-  /** TODO: remove with the VFO1Foundation flag. Mirrors CurrentAccountComponent.wrapperClasses. */
-  protected readonly wrapperClasses = computed(() => (this.vfo1Enabled() ? "" : "tw-me-2 tw-mt-1"));
-}
+class MockCurrentAccountComponent {}
 
 @Component({
   selector: "mock-search",
@@ -772,145 +735,6 @@ class MockVaultTablePageComponent {
   }
 }
 
-/**
- * The VFO1 two-bar header: a branded app bar carrying the pop out button and account switcher, above
- * a page title bar carrying the leading icon tile, title, and item count.
- */
-@Component({
-  selector: "mock-send-page-v2",
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <popup-page>
-      <popup-header slot="header" pageTitle="Send">
-        <ng-container slot="end">
-          <mock-popout-button></mock-popout-button>
-          <mock-current-account></mock-current-account>
-        </ng-container>
-        <bit-icon-tile slot="title-start" icon="bwi-send" variant="brand" size="sm"></bit-icon-tile>
-        <span slot="title-end" bitTypography="body2" class="tw-text-muted">3 Sends</span>
-      </popup-header>
-      <mock-search slot="above-scroll-area"></mock-search>
-      <div class="tw-text-main">Send content here</div>
-    </popup-page>
-  `,
-  imports: [
-    PopupPageComponent,
-    PopupHeaderComponent,
-    MockPopoutButtonComponent,
-    MockCurrentAccountComponent,
-    MockSearchComponent,
-    IconTileComponent,
-    TypographyModule,
-  ],
-})
-class MockSendPageV2Component {}
-
-/**
- * The two-bar header over enough content to overflow the popup, so the collapse-on-scroll behavior is
- * actually reachable. The title bar and the `above-scroll-area` search collapse together, against the
- * region marked `bitScrollCollapseSource`.
- */
-@Component({
-  selector: "mock-scrolling-page-v2",
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <popup-page [collapseAboveScrollArea]="true">
-      <popup-header slot="header" pageTitle="Vault">
-        <ng-container slot="end">
-          <mock-popout-button></mock-popout-button>
-          <mock-current-account></mock-current-account>
-        </ng-container>
-        <bit-icon-tile slot="title-start" icon="bwi-lock" variant="brand" size="sm"></bit-icon-tile>
-        <span slot="title-end" bitTypography="body2" class="tw-text-muted">20 items</span>
-      </popup-header>
-      <mock-search slot="above-scroll-area"></mock-search>
-      <div bitScrollCollapseSource class="tw-h-full tw-overflow-y-auto">
-        <vault-placeholder></vault-placeholder>
-      </div>
-    </popup-page>
-  `,
-  imports: [
-    PopupPageComponent,
-    PopupHeaderComponent,
-    MockPopoutButtonComponent,
-    MockCurrentAccountComponent,
-    MockSearchComponent,
-    ScrollCollapseSourceDirective,
-    IconTileComponent,
-    TypographyModule,
-    VaultComponent,
-  ],
-})
-class MockScrollingPageV2Component {}
-
-/**
- * The standard title plus a control that belongs to it — the vault switcher — projected into
- * `title-suffix`.
- */
-@Component({
-  selector: "mock-vault-page-v2",
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <popup-page>
-      <popup-header slot="header" pageTitle="My vault">
-        <ng-container slot="end">
-          <mock-popout-button></mock-popout-button>
-          <mock-current-account></mock-current-account>
-        </ng-container>
-        <bit-icon-tile
-          slot="title-start"
-          icon="bwi-vault"
-          variant="brand"
-          size="sm"
-        ></bit-icon-tile>
-        <button
-          slot="title-suffix"
-          type="button"
-          bitIconButton="bwi-angle-down"
-          size="xsmall"
-          label="Switch vault"
-        ></button>
-      </popup-header>
-      <vault-placeholder></vault-placeholder>
-    </popup-page>
-  `,
-  imports: [
-    PopupPageComponent,
-    PopupHeaderComponent,
-    MockPopoutButtonComponent,
-    MockCurrentAccountComponent,
-    VaultComponent,
-    IconButtonModule,
-    IconTileComponent,
-  ],
-})
-class MockVaultPageV2Component {}
-
-/** A subpage, where the back button sits at the leading edge of the title bar. */
-@Component({
-  selector: "mock-back-page-v2",
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <popup-page>
-      <popup-header slot="header" pageTitle="Item details" showBackButton>
-        <ng-container slot="end">
-          <mock-popout-button></mock-popout-button>
-          <mock-current-account></mock-current-account>
-        </ng-container>
-      </popup-header>
-      <vault-placeholder></vault-placeholder>
-    </popup-page>
-  `,
-  imports: [
-    PopupPageComponent,
-    PopupHeaderComponent,
-    MockPopoutButtonComponent,
-    MockCurrentAccountComponent,
-    VaultComponent,
-  ],
-})
-class MockBackPageV2Component {}
-
 // Shared so it can be provided at BOTH the module level (page content) and the
 // application level — the responsive filter dialog opened via DialogService roots
 // its injector at the app injector, so it needs I18nService provided there too.
@@ -991,10 +815,6 @@ export default {
         MockSettingsPageComponent,
         MockVaultPagePoppedComponent,
         MockVaultTablePageComponent,
-        MockSendPageV2Component,
-        MockScrollingPageV2Component,
-        MockVaultPageV2Component,
-        MockBackPageV2Component,
         StatusLockupComponent,
         VaultComponent,
         ScrollingModule,
@@ -1375,70 +1195,6 @@ export const TransparentHeader: Story = {
           </popup-header>
           <vault-placeholder></vault-placeholder>
         </popup-page>
-      </extension-container>
-    `,
-  }),
-};
-
-/**
- * Under the `vfo1-foundation` flag, `popup-header` renders two bars: a branded app bar carrying the
- * pop out button and account switcher, and a page title bar carrying the leading icon tile, title,
- * and item count. Toggle the flag in the Feature Flags addon panel to compare against v1.
- */
-export const HeaderV2: Story = {
-  globals: enabledFlags(FeatureFlag.VFO1Foundation),
-  render: (args) => ({
-    props: args,
-    template: /* HTML */ `
-      <extension-container>
-        <mock-send-page-v2></mock-send-page-v2>
-      </extension-container>
-    `,
-  }),
-};
-
-/**
- * The popup viewport is short, so the page title bar collapses while the user scrolls down and
- * returns as soon as they scroll back up. The app bar stays pinned. Scroll the list to see it — the
- * collapsed state can't be reached without interacting, so this story is excluded from snapshots.
- */
-export const HeaderV2ScrollingTitleBar: Story = {
-  globals: enabledFlags(FeatureFlag.VFO1Foundation),
-  parameters: { chromatic: { disableSnapshot: true } },
-  render: (args) => ({
-    props: args,
-    template: /* HTML */ `
-      <extension-container>
-        <mock-scrolling-page-v2></mock-scrolling-page-v2>
-      </extension-container>
-    `,
-  }),
-};
-
-/**
- * A control that belongs to the title itself — the vault switcher — goes in `title-suffix`, so the
- * page keeps the standard `pageTitle` rather than rebuilding the title region.
- */
-export const HeaderV2TitleSuffix: Story = {
-  globals: enabledFlags(FeatureFlag.VFO1Foundation),
-  render: (args) => ({
-    props: args,
-    template: /* HTML */ `
-      <extension-container>
-        <mock-vault-page-v2></mock-vault-page-v2>
-      </extension-container>
-    `,
-  }),
-};
-
-/** A subpage keeps its title bar, so the back button renders there, beside the title. */
-export const HeaderV2BackButton: Story = {
-  globals: enabledFlags(FeatureFlag.VFO1Foundation),
-  render: (args) => ({
-    props: args,
-    template: /* HTML */ `
-      <extension-container>
-        <mock-back-page-v2></mock-back-page-v2>
       </extension-container>
     `,
   }),

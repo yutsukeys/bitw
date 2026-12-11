@@ -1,4 +1,4 @@
-import { computed, signal, WritableSignal } from "@angular/core";
+import { signal, WritableSignal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { mock } from "jest-mock-extended";
 import { BehaviorSubject, firstValueFrom, of, take, timeout } from "rxjs";
@@ -11,7 +11,6 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { DomainSettingsService } from "@bitwarden/common/autofill/services/domain-settings.service";
 import { ProductTierType } from "@bitwarden/common/billing/enums";
 import { UriMatchStrategy } from "@bitwarden/common/models/domain/domain-service";
-import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { uuidAsString } from "@bitwarden/common/platform/abstractions/sdk/sdk.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
 import { SyncService } from "@bitwarden/common/platform/sync";
@@ -44,7 +43,6 @@ import {
   PopupListFilter,
   VaultPopupListFiltersService,
 } from "./vault-popup-list-filters.service";
-import { VaultPopupListTableFiltersService } from "./vault-popup-list-table-filters.service";
 
 describe("VaultPopupItemsService", () => {
   let testBed: TestBed;
@@ -55,7 +53,6 @@ describe("VaultPopupItemsService", () => {
   let mockOrg: Organization;
   let mockCollections: CollectionView[];
   let activeUserLastSync$: BehaviorSubject<Date | null>;
-  let vfo1Enabled$: BehaviorSubject<boolean>;
   let viewCacheService: {
     signal: jest.Mock;
     mockSignal: WritableSignal<string | null>;
@@ -72,13 +69,6 @@ describe("VaultPopupItemsService", () => {
   const vaultAutofillServiceMock = mock<VaultPopupAutofillService>();
   const syncServiceMock = mock<SyncService>();
   const vaultPopupListFiltersServiceMock = mock<VaultPopupListFiltersService>();
-  /** Stands in for the filters service's per-vault search text store. */
-  const searchTextByScope = signal<Record<string, string>>({});
-  const vaultPopupListTableFiltersServiceMock = mock<VaultPopupListTableFiltersService>({
-    searchText: computed(() => searchTextByScope()["allItems"] ?? ""),
-    setSearchText: jest.fn(async (text: string) => searchTextByScope.set({ allItems: text })),
-  });
-  const configServiceMock = mock<ConfigService>();
   let filters$: BehaviorSubject<PopupListFilter>;
 
   const inlineMenuFieldQualificationServiceMock = mock<InlineMenuFieldQualificationService>();
@@ -124,8 +114,6 @@ describe("VaultPopupItemsService", () => {
     searchService.searchCiphers.mockImplementation(
       async (userId, _organizationId, _query, ciphers) => ciphers!,
     );
-    vfo1Enabled$ = new BehaviorSubject<boolean>(false);
-    configServiceMock.getFeatureFlag$.mockReturnValue(vfo1Enabled$);
     cipherServiceMock.filterCiphersForUrl.mockImplementation(async (ciphers) =>
       ciphers.filter((c) => ["0", "1"].includes(uuidAsString(c.id))),
     );
@@ -158,8 +146,6 @@ describe("VaultPopupItemsService", () => {
     });
     vaultPopupListFiltersServiceMock.filters$ = filters$;
     vaultPopupListFiltersServiceMock.filterFunction$ = of((ciphers) => ciphers);
-    vaultPopupListTableFiltersServiceMock.hasFilterApplied$ = of(false);
-    searchTextByScope.set({});
 
     mockCollections = [
       { id: "col1", name: "Collection 1" } as CollectionView,
@@ -190,12 +176,7 @@ describe("VaultPopupItemsService", () => {
         { provide: CollectionService, useValue: collectionService },
         { provide: VaultPopupAutofillService, useValue: vaultAutofillServiceMock },
         { provide: VaultPopupListFiltersService, useValue: vaultPopupListFiltersServiceMock },
-        {
-          provide: VaultPopupListTableFiltersService,
-          useValue: vaultPopupListTableFiltersServiceMock,
-        },
         { provide: SyncService, useValue: syncServiceMock },
-        { provide: ConfigService, useValue: configServiceMock },
         { provide: AccountService, useValue: mockAccountServiceWith("UserId" as UserId) },
         {
           provide: InlineMenuFieldQualificationService,
@@ -766,39 +747,6 @@ describe("VaultPopupItemsService", () => {
     });
 
     service.applyFilter("test search");
-  });
-
-  it("should not write the legacy search text to the per-user state", () => {
-    service.applyFilter("test search");
-
-    expect(vaultPopupListTableFiltersServiceMock.setSearchText).not.toHaveBeenCalled();
-  });
-
-  describe("with VFO1 enabled", () => {
-    beforeEach(() => {
-      vfo1Enabled$.next(true);
-    });
-
-    it("should store the search text per user when applyScopedFilter is called", () => {
-      service.applyScopedFilter("test search");
-
-      expect(vaultPopupListTableFiltersServiceMock.setSearchText).toHaveBeenCalledWith(
-        "test search",
-      );
-      expect(viewCacheService.mockSignal()).toBe("");
-    });
-
-    it("should read the search text from the per-user state", () => {
-      service.applyScopedFilter("test search");
-
-      expect(service.searchText()).toBe("test search");
-    });
-
-    it("should ignore the view-cached search text", () => {
-      viewCacheService.mockSignal.set("legacy text");
-
-      expect(service.searchText()).toBe("");
-    });
   });
 
   describe("clearSearchText on account switch", () => {

@@ -132,16 +132,6 @@
   color: var(--flat-acc);
   speak: never;
 }
-/* vault switcher (VFO1) draws its own check */
-:root:root .bit-menu-panel [data-testid="vault-switcher-check"] {
-  color: var(--flat-acc) !important;
-}
-:root:root
-  .bit-menu-panel
-  [bitmenuitem]:has([data-testid="vault-switcher-check"]:not(.tw-invisible)) {
-  color: var(--flat-acc) !important;
-}
-
 /* ---------- filter chips (Folder / Type / Vault / Collection) ---------- */
 :root:root bit-chip-filter,
 :root:root bit-filter-menu {
@@ -215,7 +205,7 @@
   transform: scale(0.9);
 }
 
-/* filter-menu dialog (VFO1): single-select rows show a check instead of a radio dot.
+/* filter-menu dialog: single-select rows show a check instead of a radio dot.
    The virtualized tree positions rows from rem constants in TS, so only colours change there. */
 :root:root .bit-menu-panel [data-filter-option-list] [data-filter-option-row] {
   border-radius: 6px !important;

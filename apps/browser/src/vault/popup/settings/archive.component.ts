@@ -11,8 +11,6 @@ import { OrganizationService } from "@bitwarden/common/admin-console/abstraction
 import { Organization } from "@bitwarden/common/admin-console/models/domain/organization";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
-import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
-import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { CipherId, UserId } from "@bitwarden/common/types/guid";
@@ -42,12 +40,8 @@ import {
 import {
   CanDeleteCipherDirective,
   DecryptionFailureDialogComponent,
-  EmptyVaultComponent,
   OrgIconDirective,
   PasswordRepromptService,
-  Vfo1I18nPipe,
-  VaultScope,
-  VaultScopeType,
 } from "@bitwarden/vault";
 
 import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
@@ -66,7 +60,6 @@ import { ROUTES_AFTER_EDIT_DELETION } from "../services/vault-popup-after-deleti
     PopupPageComponent,
     PopupHeaderComponent,
     PopOutComponent,
-    EmptyVaultComponent,
     StatusLockupComponent,
     SvgComponent,
     ItemModule,
@@ -78,7 +71,6 @@ import { ROUTES_AFTER_EDIT_DELETION } from "../services/vault-popup-after-deleti
     TypographyModule,
     OrgIconDirective,
     IconModule,
-    Vfo1I18nPipe,
   ],
 })
 export class ArchiveComponent {
@@ -96,16 +88,8 @@ export class ArchiveComponent {
 
   private userId$: Observable<UserId> = this.accountService.activeAccount$.pipe(getUserId);
 
-  /** Legacy (flag-off) empty-archive icon — see {@link vfo1Enabled}. */
+  /** Empty-archive icon. */
   protected readonly noItemsIcon = NoResults;
-
-  protected readonly archiveScope: VaultScope = { type: VaultScopeType.Archive };
-
-  /** When enabled, the empty-archive state renders via the shared `EmptyVaultComponent`. */
-  protected readonly vfo1Enabled = toSignal(
-    inject(ConfigService).getFeatureFlag$(FeatureFlag.VFO1Foundation),
-    { initialValue: false },
-  );
 
   private readonly orgMap = toSignal(
     this.userId$.pipe(

@@ -211,14 +211,12 @@ export class VaultPreviewBackground {
 
   /**
    * False when the vault tab would not open on its plain list: the popup resumes another page, the
-   * search or a filter was kept, the newer list layout is on, quick copy buttons are shown or
-   * "All items" is collapsed.
+   * search or a filter was kept, quick copy buttons are shown or "All items" is collapsed.
    */
   private async opensOnPlainVaultList(): Promise<boolean> {
-    const [history, viewCache, vfo1, copyButtons, sections] = await Promise.all([
+    const [history, viewCache, copyButtons, sections] = await Promise.all([
       firstValueFrom(this.globalStateProvider.get(POPUP_ROUTE_HISTORY_KEY).state$),
       firstValueFrom(this.globalStateProvider.get(POPUP_VIEW_CACHE_KEY).state$),
-      firstValueFrom(this.configService.getFeatureFlag$(FeatureFlag.VFO1Foundation)),
       firstValueFrom(this.globalStateProvider.get(COPY_BUTTON).state$),
       firstValueFrom(this.globalStateProvider.get(SECTION_OPEN_KEY).state$),
     ]);
@@ -235,7 +233,7 @@ export class VaultPreviewBackground {
     if (filters != null && Object.values(JSON.parse(filters) ?? {}).some((v) => v != null)) {
       return false;
     }
-    return !vfo1 && copyButtons !== "quick" && (sections ?? INITIAL_OPEN).allItems;
+    return copyButtons !== "quick" && (sections ?? INITIAL_OPEN).allItems;
   }
 
   /** `VaultPopupItemsService._autofillCiphersByRank$` and `sortCiphersForAutofill`. */

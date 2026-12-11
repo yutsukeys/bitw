@@ -29,7 +29,6 @@ import { DomainSettingsService } from "@bitwarden/common/autofill/services/domai
 import { BillingAccountProfileStateService } from "@bitwarden/common/billing/abstractions";
 import { ProductTierType } from "@bitwarden/common/billing/enums";
 import { EventCollectionService } from "@bitwarden/common/dirt/event-logs";
-import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { EnvironmentService } from "@bitwarden/common/platform/abstractions/environment.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
@@ -69,13 +68,10 @@ import {
 } from "@bitwarden/components";
 import { ConsoleLogService, LogService } from "@bitwarden/logging";
 import { StateProvider } from "@bitwarden/state";
-import { featureFlagModes } from "@bitwarden/storybook";
 import {
   CoachmarkService,
   PasswordRepromptService,
   VaultCopyButtonsService,
-  VaultNavItemType,
-  VaultNavService,
 } from "@bitwarden/vault";
 
 import AutofillService from "../../../../autofill/services/autofill.service";
@@ -91,7 +87,6 @@ import { VaultPopupListTableFiltersService } from "../../services/vault-popup-li
 import { VaultPopupLoadingService } from "../../services/vault-popup-loading.service";
 import { VaultPopupScrollPositionService } from "../../services/vault-popup-scroll-position.service";
 import { VaultPopupSectionService } from "../../services/vault-popup-section.service";
-import { VaultPopupTourService } from "../../services/vault-popup-tour.service";
 import { PopupCipherViewLike } from "../../views/popup-cipher.view";
 
 import { VaultComponent } from "./vault.component";
@@ -260,19 +255,13 @@ const STORY_USER_ID = "00000000-0000-4000-8000-0000000000ff" as UserId;
 const STORY_ORG_ID = "00000000-0000-4000-8000-0000000000fe" as OrganizationId;
 
 /**
- * Options for the list table's toolbar filter chips (VFO1 on). Each chip only renders when its
- * stream has entries, so these decide which of Vault / Shared folders / My folders appear at all.
+ * Options for the header's filter chips. Each chip only renders when its stream has entries.
  * IDs are fixed rather than generated, since they feed chip labels that Chromatic snapshots.
  */
 const FILTER_ORGANIZATION_OPTIONS = [
   { value: { id: MY_VAULT_ID } as Organization, label: "My vault", icon: "bwi-user" as const },
   { value: { id: STORY_ORG_ID } as Organization, label: "Acme Co", icon: "bwi-business" as const },
 ];
-
-// The names the collection groups are labeled from, keyed by organization id.
-const FILTER_ORGANIZATION_NAMES = new Map(
-  FILTER_ORGANIZATION_OPTIONS.map((option) => [option.value.id, option.label]),
-);
 
 const FILTER_COLLECTION_OPTIONS = [
   {
@@ -285,8 +274,6 @@ const FILTER_COLLECTION_OPTIONS = [
   },
 ];
 
-// Nested, to exercise the chip's tree flattening: the child renders as its own option, labeled
-// with only its trailing segment ("EU", never "Work/EU").
 const FILTER_FOLDER_OPTIONS = [
   {
     value: { id: "00000000-0000-4000-8000-0000000000fc", name: "Work" } as FolderView,
@@ -323,7 +310,7 @@ type StoryArgs = {
   /** With `hasSearchText`, produces the `NoResults` state. */
   noFilteredResults?: boolean;
   hasSearchText?: boolean;
-  /** Takes precedence over `NoResults` and unmounts the table even when the flag is on. */
+  /** Takes precedence over `NoResults`. */
   showDeactivatedOrg?: boolean;
   /** Nudges to report as active. Everything not listed here reports `false`. */
   activeNudges?: NudgeType[];
@@ -497,51 +484,11 @@ const buildProviders = (args: StoryArgs) => {
       },
     },
     {
-      // The header's vault switcher reads the account's vaults; two entries render the switcher.
-      provide: VaultNavService,
-      useValue: {
-        viewModel$: () =>
-          of({
-            vaults: [
-              {
-                id: MY_VAULT_ID,
-                type: VaultNavItemType.Personal,
-                label: "My vault",
-                icon: "bwi-user",
-                // The real nav puts the avatar color here. Not `brand` — All items already is.
-                color: "coral",
-              },
-              {
-                id: STORY_ORG_ID,
-                type: VaultNavItemType.Organization,
-                label: "Acme Co",
-                icon: "bwi-business",
-              },
-            ],
-            organizationDataOwnership: false,
-          }),
-      },
-    },
-    {
+      // The page points the per-vault filter cache at the route's vault.
       provide: VaultPopupListTableFiltersService,
       useValue: {
-        restoreFilters$: () => of({}),
-        saveFilters: () => {},
-        cachedFilters: signal({}),
         setScope: () => {},
-        filterDialogOpen: signal(false),
-        suspended$: () => of(false),
-        selectedFilters$: of({
-          cipherType: null,
-          organization: [] as string[],
-          collection: [] as string[],
-          folder: [] as string[],
-        }),
-        cipherTypes$: of(FILTER_CIPHER_TYPE_OPTIONS),
-        organizations$: of(FILTER_ORGANIZATION_OPTIONS),
-        organizationNames$: of(FILTER_ORGANIZATION_NAMES),
-        collections$: of(FILTER_COLLECTION_OPTIONS),
-        folders$: of(FILTER_FOLDER_OPTIONS),
+        setCachedVaultScopeId: () => Promise.resolve(),
       },
     },
     { provide: VaultPopupLoadingService, useValue: { loading$: of(false) } },
@@ -712,10 +659,6 @@ const buildProviders = (args: StoryArgs) => {
     { provide: LogService, useFactory: () => new ConsoleLogService(true) },
     { provide: TotpService, useValue: {} },
     { provide: CoachmarkService, useValue: mockCoachmarkService },
-    {
-      provide: VaultPopupTourService,
-      useValue: { sharedFoldersRow: signal(null), filterDialogOpen: signal(false) },
-    },
     { provide: PasswordRepromptService, useValue: {} },
     { provide: ToastService, useValue: { showToast: () => {} } },
     { provide: DialogService, useValue: { open: () => ({ closed: of(undefined) }) } },
@@ -784,13 +727,8 @@ const buildProviders = (args: StoryArgs) => {
           collection: "Collection",
           folder: "Folder",
           type: "Type",
-          // The list table's filter chips (flag on). The vfo1-terminology chips resolve to the
-          // plural VFO1 keys, so omitting those makes `Vfo1I18nPipe` throw.
-          vaults: "Vaults",
-          sharedFolders: "Shared folders",
-          myFolders: "My folders",
           all: "All",
-          // The chips' menus, and the dialog the filter row collapses into below `md`.
+          // Chip menus.
           filter: "Filter",
           filtersSelected: "__$1__ selected",
           removeItem: "Remove __$1__",
@@ -804,7 +742,6 @@ const buildProviders = (args: StoryArgs) => {
           allItems: "All items",
           items: "Items",
           itemCount: "__$1__ items",
-          // Table presentation (flag on)
           resetSearch: "Reset search",
           clearSearchTooltip: "Clear by clicking here or pressing Esc.",
           name: "Name",
@@ -917,7 +854,6 @@ const buildProviders = (args: StoryArgs) => {
           emptyMyItems: "No items in My items",
           emptyMyItemsDescription:
             "My items is your private space for storing items that stay owned by $VAULT_NAME$ but aren't visible to other members.",
-          switchVault: "Switch vault",
         }),
     },
   ];
@@ -926,13 +862,6 @@ const buildProviders = (args: StoryArgs) => {
 export default {
   title: "Browser/Vault/VaultComponent",
   component: VaultComponent,
-  parameters: {
-    // Snapshots every story twice: `vfo1-foundation` off (legacy header + grouped containers) and
-    // on (`app-vault-popup-list-table`).
-    chromatic: {
-      modes: featureFlagModes(FeatureFlag.VFO1Foundation),
-    },
-  },
 } as Meta<VaultComponent>;
 
 // `StoryArgs` is the input to `buildProviders`, not Storybook args, so the Story type is keyed on
@@ -940,8 +869,8 @@ export default {
 type Story = StoryObj<VaultComponent>;
 
 /**
- * The popup renders at a fixed extension-popup size, and the table's `height="fill"` sizing needs
- * an unbroken flex chain to a bounded ancestor. `app-vault` needs `tw-flex-1 tw-min-h-0`
+ * The popup renders at a fixed extension-popup size, and `popup-page`'s scroll region needs an
+ * unbroken flex chain to a bounded ancestor. `app-vault` needs `tw-flex-1 tw-min-h-0`
  * explicitly: it's a routed component in the extension but an ordinary flex child here, so it would
  * otherwise size to content and collapse `popup-page`'s scroll region to nothing.
  */
@@ -962,13 +891,13 @@ export const Populated: Story = buildStory({});
 
 export const EmptyVault: Story = buildStory({ emptyVault: true });
 
-/** A search term is active and matched nothing. With the flag on the table stays mounted. */
+/** A search term is active and matched nothing. */
 export const NoSearchResults: Story = buildStory({
   hasSearchText: true,
   noFilteredResults: true,
 });
 
-/** Takes precedence over every other state and unmounts the table even when the flag is on. */
+/** Takes precedence over every other state. */
 export const DeactivatedOrg: Story = buildStory({ showDeactivatedOrg: true });
 
 export const WithHasItemsNudge: Story = buildStory({
