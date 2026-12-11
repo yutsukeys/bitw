@@ -2,27 +2,17 @@ import { computed, effect, inject, Injectable, signal, Signal } from "@angular/c
 import { toSignal } from "@angular/core/rxjs-interop";
 import { map } from "rxjs";
 
+import { StateProvider } from "@bitwarden/common/platform/state";
+
 import {
-  KeyDefinition,
-  StateProvider,
-  VAULT_SETTINGS_DISK,
-} from "@bitwarden/common/platform/state";
+  INITIAL_OPEN,
+  PopupSectionOpen,
+  SECTION_OPEN_KEY,
+} from "../../services/vault-popup-section.state";
 
 import { VaultPopupItemsService } from "./vault-popup-items.service";
 
-export type PopupSectionOpen = {
-  favorites: boolean;
-  allItems: boolean;
-};
-
-const SECTION_OPEN_KEY = new KeyDefinition<PopupSectionOpen>(VAULT_SETTINGS_DISK, "sectionOpen", {
-  deserializer: (obj) => obj,
-});
-
-const INITIAL_OPEN: PopupSectionOpen = {
-  favorites: true,
-  allItems: true,
-};
+export { PopupSectionOpen };
 
 @Injectable({
   providedIn: "root",

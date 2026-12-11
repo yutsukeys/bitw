@@ -21,6 +21,7 @@ export {
   VaultCopyButtonsService,
   CopyButtonDisplayMode,
 } from "./services/vault-copy-buttons.service";
+export { COPY_BUTTON } from "./services/vault-copy-buttons.state";
 export { OrgIconDirective, getOrgIconForTier } from "./components/org-icon.directive";
 export { CanDeleteCipherDirective } from "./components/can-delete-cipher.directive";
 export { GetOrgNameFromIdPipe } from "./pipes/get-organization-name.pipe";

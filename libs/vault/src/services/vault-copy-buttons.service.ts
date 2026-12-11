@@ -1,17 +1,11 @@
 import { inject, Injectable } from "@angular/core";
 import { map, Observable, shareReplay } from "rxjs";
 
-import {
-  GlobalStateProvider,
-  KeyDefinition,
-  VAULT_APPEARANCE,
-} from "@bitwarden/common/platform/state";
+import { GlobalStateProvider } from "@bitwarden/common/platform/state";
 
-export type CopyButtonDisplayMode = "combined" | "quick";
+import { COPY_BUTTON, CopyButtonDisplayMode } from "./vault-copy-buttons.state";
 
-const COPY_BUTTON = new KeyDefinition<CopyButtonDisplayMode>(VAULT_APPEARANCE, "copyButtons", {
-  deserializer: (s) => s,
-});
+export { CopyButtonDisplayMode };
 
 /**
  * Settings service for vault copy button settings

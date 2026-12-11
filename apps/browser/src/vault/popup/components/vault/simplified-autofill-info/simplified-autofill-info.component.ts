@@ -15,15 +15,9 @@ import { InfoFilledIcon } from "@bitwarden/assets/svg";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { PopoverModule, IconModule, ButtonModule, SvgModule } from "@bitwarden/components";
-import { StateProvider, UserKeyDefinition, VAULT_AUTOFILL_SIMPLIFIED_ICON } from "@bitwarden/state";
+import { StateProvider } from "@bitwarden/state";
 
-const VAULT_AUTOFILL_SIMPLIFIED_ICON_KEY = new UserKeyDefinition<{
-  hasSeen: boolean;
-  hasDismissed: boolean;
-}>(VAULT_AUTOFILL_SIMPLIFIED_ICON, "vaultAutofillSimplifiedIcon", {
-  deserializer: (value) => value,
-  clearOn: [],
-});
+import { VAULT_AUTOFILL_SIMPLIFIED_ICON_KEY } from "../../../../services/simplified-autofill-info.state";
 
 @Component({
   selector: "app-simplified-autofill-info",
