@@ -440,15 +440,16 @@ export class VaultComponent implements OnInit, OnDestroy {
   });
 
   async ngOnInit() {
-    this.activeUserId = await firstValueFrom(this.accountService.activeAccount$.pipe(getUserId));
+    // Read together, and before the call below marks the carousel dismissed, so this reflects
+    // whether the user had already been through onboarding when they opened the popup.
+    const [activeUserId, onboardingWelcomeDismissed] = await Promise.all([
+      firstValueFrom(this.accountService.activeAccount$.pipe(getUserId)),
+      firstValueFrom(this.introCarouselService.introCarouselState$),
+    ]);
+    this.activeUserId = activeUserId;
 
-    // Read before the call below marks it dismissed, so this reflects whether the user had already
-    // been through onboarding when they opened the popup.
-    const onboardingWelcomeDismissed = await firstValueFrom(
-      this.introCarouselService.introCarouselState$,
-    );
-
-    await this.introCarouselService.setIntroCarouselDismissed();
+    // Saved while the vault shows, not before it: nothing on this page reads it back.
+    const carouselDismissed = this.introCarouselService.setIntroCarouselDismissed();
 
     this.cipherService
       .failedToDecryptCiphers$(this.activeUserId)
@@ -516,6 +517,7 @@ export class VaultComponent implements OnInit, OnDestroy {
     await this.vaultItemsTransferService.enforceOrganizationDataOwnership(this.activeUserId);
 
     this.readySubject.next(true);
+    await carouselDismissed;
 
     // The next open gets the new experience prompt: it must not open over the import result.
     const showedImportResult = await this.importConfirmationPopupService.conditionallyOpen(
