@@ -1,4 +1,5 @@
-import { styleShell } from "../platform/popup/shell/popup-shell";
+import { isActionPopup, styleShell } from "../platform/popup/shell/popup-shell";
+import { showVaultPreview } from "../platform/popup/shell/vault-preview";
 
 import "./scss";
 
@@ -9,6 +10,11 @@ import "./scss";
  * ESLint override for pre-load files restricts what this file and the shell module may import.
  */
 styleShell();
+
+// The toolbar popup opening on its vault list draws the list at once, before the app has started.
+if (isActionPopup() && ["", "#", "#/", "#/tabs/vault"].includes(window.location.hash)) {
+  showVaultPreview();
+}
 
 window.addEventListener(
   "load",

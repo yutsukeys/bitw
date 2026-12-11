@@ -13,7 +13,7 @@ import {
  */
 
 /** Whether this document is the action popup, as opposed to the same page opened in a tab. */
-function isActionPopup(): boolean {
+export function isActionPopup(): boolean {
   if (globalThis.chrome?.extension?.getViews == null) {
     return isPopupLocation(window.location.href);
   }

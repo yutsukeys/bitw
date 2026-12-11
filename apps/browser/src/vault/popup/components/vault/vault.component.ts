@@ -86,6 +86,7 @@ import { LockButtonComponent } from "../../../../auth/popup/account-switching/lo
 import { PopOutComponent } from "../../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page.component";
+import { VAULT_RENDERED_EVENT } from "../../../../platform/popup/shell/vault-preview.events";
 import { ImportConfirmationPopupService } from "../../../../tools/popup/settings/import/import-confirmation-popup.service";
 import { ImportUpgradeNavigationService } from "../../../../tools/popup/settings/import/import-upgrade-navigation.service";
 import { IntroCarouselService } from "../../services/intro-carousel.service";
@@ -210,9 +211,14 @@ export class VaultComponent implements OnInit, OnDestroy {
       }
 
       this.vaultRenderedMarked = true;
-      afterNextRender(() => this.logService.mark(VAULT_RENDERED_MARK), {
-        injector: this.injector,
-      });
+      afterNextRender(
+        () => {
+          this.logService.mark(VAULT_RENDERED_MARK);
+          // The toolbar popup's vault preview hands over to this page now.
+          window.dispatchEvent(new Event(VAULT_RENDERED_EVENT));
+        },
+        { injector: this.injector },
+      );
     }),
   );
 

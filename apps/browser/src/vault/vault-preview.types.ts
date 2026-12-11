@@ -1,0 +1,62 @@
+// Types of the vault preview, shared by the background that computes it and the popup that draws it.
+// Kept free of imports: the popup reads this before it loads anything else.
+
+/** The strings the preview shows, translated by the background in the user's language. */
+export type PreviewStrings = Record<
+  | "vault"
+  | "add"
+  | "manageItems"
+  | "lockNow"
+  | "popOutNewWindow"
+  | "search"
+  | "type"
+  | "all"
+  | "generator"
+  | "settings"
+  | "openSimplifiedAutofillPopover"
+  | "autofillSuggestionsTip"
+  | "fill"
+  | "copy"
+  | "moreOptionsLabelNoPlaceholder"
+  | "launchWebsite",
+  string
+>;
+
+/** A row's icon, from `buildCipherIcon`; `image` only when it is a web address. */
+export type VaultPreviewIcon = {
+  imageEnabled: boolean;
+  image: string | null;
+  icon: string;
+};
+
+/** One row of the preview. Display values only: no secret ever leaves the background here. */
+export type VaultPreviewRow = {
+  id: string;
+  name: string;
+  subtitle: string;
+  /** The row button's title, as the vault list writes it ("Autofill - name - username"). */
+  title: string;
+  icon: VaultPreviewIcon;
+  /** Whether the row shows the "launch website" button. */
+  launch: boolean;
+  /** Whether the row's copy button has anything to copy; it is greyed out otherwise. */
+  copyable: boolean;
+  attachments: boolean;
+};
+
+export type VaultPreviewSection = {
+  title: string;
+  /** Rows grouped as the vault list groups them: logins etc. first, then "Cards", "Identities". */
+  groups: { label?: string; rows: VaultPreviewRow[] }[];
+};
+
+export type VaultPreview =
+  | { show: false }
+  | {
+      show: true;
+      strings: PreviewStrings;
+      types: { type: number; label: string }[];
+      suggestions: VaultPreviewSection & { count: number; tip: boolean; info: boolean };
+      otherSites?: VaultPreviewSection & { count: number };
+      allItems: VaultPreviewSection & { count: number };
+    };

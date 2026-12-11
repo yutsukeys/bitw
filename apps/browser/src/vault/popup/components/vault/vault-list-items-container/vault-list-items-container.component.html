@@ -94,7 +94,11 @@
 
     <bit-item-group>
       <cdk-virtual-scroll-viewport [itemSize]="itemHeight" bitScrollLayout>
-        <bit-item *cdkVirtualFor="let cipher of group.ciphers" class="tw-group/vault-item">
+        <bit-item
+          *cdkVirtualFor="let cipher of group.ciphers"
+          class="tw-group/vault-item"
+          [attr.data-cipher-id]="cipher.id"
+        >
           <button
             bit-item-content
             type="button"

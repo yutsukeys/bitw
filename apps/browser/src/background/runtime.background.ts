@@ -126,6 +126,7 @@ export default class RuntimeBackground {
         "getBitwardenAutofillAttributeSettings",
         VaultMessages.checkBwInstalled,
         GET_CIPHER_LIST_VIEWS,
+        "vaultPreview",
       ];
 
       if (messagesWithResponse.includes(msg.command)) {
@@ -181,6 +182,13 @@ export default class RuntimeBackground {
           return [];
         }
         return await this.autofillOrchestrator.collectPageDetails(targetTab);
+      }
+      case "vaultPreview": {
+        // The preview holds names and usernames from the vault, so only extension pages get it.
+        if (!BrowserApi.senderIsInternal(sender, this.logService)) {
+          return { show: false };
+        }
+        return await this.main.vaultPreviewBackground.handle(msg);
       }
       case GET_CIPHER_LIST_VIEWS: {
         // The list views are decrypted vault data, so only extension pages get them.

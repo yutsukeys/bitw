@@ -1129,3 +1129,46 @@ describe("RuntimeBackground runFillAssistHeuristicFallback", () => {
     ).resolves.not.toThrow();
   });
 });
+
+describe("RuntimeBackground vaultPreview", () => {
+  const popupSender = { origin: "chrome-extension://abc" } as chrome.runtime.MessageSender;
+  const contentScriptSender = {
+    frameId: 0,
+    tab: createChromeTabMock({ id: 1 }),
+    origin: "https://evil.example.com",
+  } as chrome.runtime.MessageSender;
+  let main: MockProxy<MainBackground>;
+  let runtimeBackground: RuntimeBackground;
+
+  beforeEach(() => {
+    (chrome.runtime as any).onInstalled = { addListener: jest.fn() };
+    jest.spyOn(BrowserApi, "getRuntimeURL").mockReturnValue("chrome-extension://abc/");
+    main = mock<MainBackground>();
+    (main as any).vaultPreviewBackground = {
+      handle: jest.fn().mockResolvedValue({ show: false }),
+    };
+    runtimeBackground = createRuntimeBackground({ main });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("answers an extension page", async () => {
+    const msg = { command: "vaultPreview", tab: { url: "https://example.com/" } };
+
+    await runtimeBackground.processMessageWithSender(msg, popupSender);
+
+    expect(main.vaultPreviewBackground.handle).toHaveBeenCalledWith(msg);
+  });
+
+  it("gives a content script nothing", async () => {
+    const result = await runtimeBackground.processMessageWithSender(
+      { command: "vaultPreview", tab: { url: "https://evil.example.com/" } },
+      contentScriptSender,
+    );
+
+    expect(main.vaultPreviewBackground.handle).not.toHaveBeenCalled();
+    expect(result).toEqual({ show: false });
+  });
+});

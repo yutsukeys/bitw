@@ -525,6 +525,10 @@ export default tseslint.config(
       "apps/browser/src/popup/main.ts",
       "bitwarden_license/bit-browser/src/popup/main.ts",
       "apps/browser/src/platform/popup/shell/popup-shell.ts",
+      "apps/browser/src/platform/popup/shell/vault-preview.ts",
+      "apps/browser/src/platform/popup/shell/vault-preview.templates.ts",
+      "apps/browser/src/platform/popup/shell/vault-preview.events.ts",
+      "apps/browser/src/vault/vault-preview.types.ts",
       "apps/browser/src/platform/browser/popup-view.ts",
     ],
     rules: {
@@ -534,7 +538,7 @@ export default tseslint.config(
           patterns: [
             {
               regex:
-                "^(?!(\\.\\./platform/popup/shell/popup-shell|@bitwarden/browser/platform/popup/shell/popup-shell|\\./scss|@bitwarden/browser/popup/scss|\\.\\./\\.\\./browser/popup-view)$)",
+                "^(?!(\\.\\./platform/popup/shell/popup-shell|\\.\\./platform/popup/shell/vault-preview|\\./vault-preview\\.(templates|events)|\\.\\./\\.\\./\\.\\./vault/vault-preview\\.types|@bitwarden/browser/platform/popup/shell/popup-shell|\\./scss|@bitwarden/browser/popup/scss|\\.\\./\\.\\./browser/popup-view)$)",
               message:
                 "Runs before the popup is shown. Import app code from popup/bootstrap.ts instead.",
             },

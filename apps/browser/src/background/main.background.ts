@@ -432,6 +432,7 @@ import {
 } from "../platform/system-notifications/browser-system-notification.service";
 import { fromChromeRuntimeMessaging } from "../platform/utils/from-chrome-runtime-messaging";
 import { ListViewsAnnouncerService } from "../vault/background/list-views-announcer.service";
+import { VaultPreviewBackground } from "../vault/background/vault-preview.background";
 import { AtRiskCipherBadgeUpdaterService } from "../vault/services/at-risk-cipher-badge-updater.service";
 
 import CommandsBackground from "./commands.background";
@@ -580,6 +581,7 @@ export default class MainBackground {
   managedSettingsService: ManagedSettingsService;
   private managedConfigReader?: BrowserManagedConfigReader;
   cipherAuthorizationService: CipherAuthorizationService;
+  vaultPreviewBackground: VaultPreviewBackground;
   endUserNotificationService: EndUserNotificationService;
   inlineMenuFieldQualificationService: InlineMenuFieldQualificationService;
   autofillTriageService: AutofillTriageService;
@@ -1836,6 +1838,21 @@ export default class MainBackground {
       this.organizationService,
       this.accountService,
       this.revealedCipherService,
+    );
+
+    this.vaultPreviewBackground = new VaultPreviewBackground(
+      this.accountService,
+      this.authService,
+      this.cipherService,
+      this.restrictedItemTypesService,
+      this.organizationService,
+      this.domainSettingsService,
+      this.vaultSettingsService,
+      this.environmentService,
+      this.configService,
+      this.i18nService,
+      this.globalStateProvider,
+      this.stateProvider,
     );
 
     this.phishingDataService = new PhishingDataService(

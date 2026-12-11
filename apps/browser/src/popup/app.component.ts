@@ -19,6 +19,7 @@ import {
   map,
   of,
   Subject,
+  take,
   takeUntil,
   tap,
   timeout,
@@ -59,6 +60,7 @@ import { BiometricsService, BiometricStateService, KeyService } from "@bitwarden
 import BrowserPopupUtils from "../platform/browser/browser-popup-utils";
 import { PopupCompactModeService } from "../platform/popup/layout/popup-compact-mode.service";
 import { PopupSizeService } from "../platform/popup/layout/popup-size.service";
+import { VAULT_PREVIEW_DROP_EVENT } from "../platform/popup/shell/vault-preview.events";
 import { initPopupClosedListener } from "../platform/services/popup-view-cache-background.service";
 
 import { routerTransition } from "./app-routing.animations";
@@ -125,6 +127,19 @@ export class AppComponent implements OnInit, OnDestroy {
     private authRequestAnsweringService: AuthRequestAnsweringService,
   ) {
     this.deviceTrustToastService.setupListeners$.pipe(takeUntilDestroyed()).subscribe();
+
+    // The toolbar popup's vault preview stays only while the app opens on the vault list.
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        take(1),
+        takeUntilDestroyed(),
+      )
+      .subscribe((event) => {
+        if (!event.urlAfterRedirects.startsWith("/tabs/vault")) {
+          window.dispatchEvent(new Event(VAULT_PREVIEW_DROP_EVENT));
+        }
+      });
 
     const langSubscription = this.documentLangSetter.start();
     this.destroyRef.onDestroy(() => langSubscription.unsubscribe());
