@@ -473,21 +473,18 @@ describe("OverlayBackground", () => {
   });
 
   describe("inline menu list port init message", () => {
-    it.each([true, false])(
-      "includes useLitComponents as %s when LitInlineMenuComponents is %s",
-      async (enabled) => {
-        overlayBackground.useLitInlineMenuComponents$ = of(enabled);
+    it("never asks for the upstream Lit list, whatever the server's flags say", async () => {
+      configService.getFeatureFlag$.mockReturnValue(of(true));
 
-        await initOverlayElementPorts({ initList: true, initButton: false });
+      await initOverlayElementPorts({ initList: true, initButton: false });
 
-        expect(listPortSpy.postMessage).toHaveBeenCalledWith(
-          expect.objectContaining({
-            command: "initAutofillInlineMenuList",
-            useLitComponents: enabled,
-          }),
-        );
-      },
-    );
+      expect(listPortSpy.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          command: "initAutofillInlineMenuList",
+          useLitComponents: false,
+        }),
+      );
+    });
   });
 
   describe("when enableFillAssist is turned off", () => {
