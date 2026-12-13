@@ -20,6 +20,20 @@ export interface VaultManageSnapshot {
 @Injectable({ providedIn: "root" })
 export class VaultManageStateService {
   private saved: VaultManageSnapshot | null = null;
+  private readonly shown = new Set<string>();
+
+  /**
+   * Records that the user opened the item in this tab, which includes passing its master password
+   * re-prompt. Memory only, so a reload or a new tab starts with nothing recorded.
+   */
+  markShown(id: string): void {
+    this.shown.add(id);
+  }
+
+  /** Whether the item was opened in this tab since the page loaded. */
+  wasShown(id: string): boolean {
+    return this.shown.has(id);
+  }
 
   save(snapshot: VaultManageSnapshot): void {
     this.saved = snapshot;

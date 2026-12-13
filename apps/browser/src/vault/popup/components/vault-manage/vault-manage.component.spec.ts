@@ -472,4 +472,83 @@ describe("VaultManageComponent", () => {
 
     expect(el().querySelector("[data-testid=stub-detail]")).toBeNull();
   });
+
+  describe("an item the URL asks for", () => {
+    const reprompt = () =>
+      TestBed.inject(PasswordRepromptService) as jest.Mocked<PasswordRepromptService>;
+    const detail = () => el().querySelector("[data-testid=stub-detail]")?.textContent;
+    /** Builds the page again at `url`, as Back from an edit form or a reload does. */
+    const reopenAt = async (url: string) => {
+      fixture.destroy();
+      await TestBed.inject(Router).navigateByUrl(url);
+      fixture = TestBed.createComponent(VaultManageComponent);
+      await settle();
+    };
+
+    beforeEach(() => {
+      active$.next([
+        cipher("a", "Alpha"),
+        cipher("p", "Protected", { reprompt: CipherRepromptType.Password }),
+      ]);
+    });
+
+    it("shows an unprotected item without asking", async () => {
+      await reopenAt("/?open=a");
+
+      expect(detail()).toBe("Alpha");
+      expect(reprompt().passwordRepromptCheck).not.toHaveBeenCalled();
+    });
+
+    it("asks for the master password before showing a protected item", async () => {
+      reprompt().passwordRepromptCheck.mockResolvedValue(false);
+
+      await reopenAt("/?open=p");
+
+      expect(reprompt().passwordRepromptCheck).toHaveBeenCalledTimes(1);
+      expect(detail()).toBeUndefined();
+      expect(location.replaceState).toHaveBeenLastCalledWith(expect.not.stringContaining("open="));
+    });
+
+    it("does not ask again for an item the user already opened in this tab", async () => {
+      reprompt().passwordRepromptCheck.mockResolvedValue(true);
+      await settle();
+      click(el().querySelectorAll("tbody tr.vm-row .vm-sub")[1]);
+      await settle();
+      expect(detail()).toBe("Protected");
+
+      await reopenAt("/?open=p");
+
+      expect(detail()).toBe("Protected");
+      expect(reprompt().passwordRepromptCheck).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks when another page requests the item, even one opened here before", async () => {
+      reprompt().passwordRepromptCheck.mockResolvedValue(true);
+      await settle();
+      click(el().querySelectorAll("tbody tr.vm-row .vm-sub")[1]);
+      await settle();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      await settle();
+      reprompt().passwordRepromptCheck.mockResolvedValue(false);
+
+      await TestBed.inject(Router).navigateByUrl("/?view=p");
+      await settle();
+
+      expect(reprompt().passwordRepromptCheck).toHaveBeenCalledTimes(2);
+      expect(detail()).toBeUndefined();
+    });
+
+    it("shows the item another page requests, leaving the trash", async () => {
+      await settle();
+      click(el().querySelector("#vault-manage_button_show-trash")!);
+      await settle();
+
+      await TestBed.inject(Router).navigateByUrl("/?view=a");
+      await settle();
+
+      expect(detail()).toBe("Alpha");
+      expect(location.replaceState).toHaveBeenLastCalledWith(expect.stringContaining("open=a"));
+      expect(location.replaceState).toHaveBeenLastCalledWith(expect.not.stringContaining("view="));
+    });
+  });
 });

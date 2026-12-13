@@ -53,10 +53,8 @@ import { AuthPopoutType, openUnlockPopout } from "../../auth/popup/utils/auth-po
 import { BrowserApi } from "../../platform/browser/browser-api";
 // FIXME (PM-22628): Popup imports are forbidden in background
 // eslint-disable-next-line no-restricted-imports
-import {
-  openAddEditVaultItemPopout,
-  openViewVaultItemPopout,
-} from "../../vault/popup/utils/vault-popout-window";
+import { openAddEditVaultItemPopout } from "../../vault/popup/utils/vault-popout-window";
+import { openManagerTab } from "../../vault/vault-manage-tab";
 import {
   OrganizationCategory,
   OrganizationCategories,
@@ -130,7 +128,7 @@ function saveCandidateFor(
 export default class NotificationBackground {
   private openUnlockPopout = openUnlockPopout;
   private openAddEditVaultItemPopout = openAddEditVaultItemPopout;
-  private openViewVaultItemPopout = openViewVaultItemPopout;
+  private openManagerTab = openManagerTab;
   private notificationQueue: NotificationQueueMessageItem[] = [];
   private allowedRetryCommands: Set<ExtensionCommandType> = new Set([
     ExtensionCommand.AutofillLogin,
@@ -1502,10 +1500,7 @@ export default class NotificationBackground {
     senderTab: chrome.tabs.Tab,
   ) {
     await Promise.all([
-      this.openViewVaultItemPopout(senderTab, {
-        cipherId: message?.cipherId || "",
-        action: "",
-      }),
+      this.openManagerTab(message?.cipherId || undefined),
       BrowserApi.tabSendMessageData(senderTab, "closeNotificationBar", {
         fadeOutNotification: !!message.fadeOutNotification,
       }),

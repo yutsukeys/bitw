@@ -222,29 +222,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 1, opensInANewWindow"
+          aria-label="view website login 1, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -322,29 +317,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 1, opensInANewWindow"
+          aria-label="view website login 1, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -385,29 +375,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 2, opensInANewWindow"
+          aria-label="view website login 2, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -434,29 +419,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           />
         </button>
         <button
-          aria-label="view , opensInANewWindow"
+          aria-label="view , opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -513,29 +493,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 4, opensInANewWindow"
+          aria-label="view website login 4, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -577,29 +552,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 5, opensInANewWindow"
+          aria-label="view website login 5, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -641,29 +611,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 6, opensInANewWindow"
+          aria-label="view website login 6, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -758,29 +723,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </div>
         </button>
         <button
-          aria-label="view website login 1, opensInANewWindow"
+          aria-label="view website login 1, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -834,29 +794,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 1, opensInANewWindow"
+          aria-label="view website login 1, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -897,29 +852,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 2, opensInANewWindow"
+          aria-label="view website login 2, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -946,29 +896,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           />
         </button>
         <button
-          aria-label="view , opensInANewWindow"
+          aria-label="view , opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1025,29 +970,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 4, opensInANewWindow"
+          aria-label="view website login 4, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1089,29 +1029,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 5, opensInANewWindow"
+          aria-label="view website login 5, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1153,29 +1088,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 6, opensInANewWindow"
+          aria-label="view website login 6, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1229,29 +1159,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 1, opensInANewWindow"
+          aria-label="view website login 1, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1292,29 +1217,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 2, opensInANewWindow"
+          aria-label="view website login 2, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1341,29 +1261,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           />
         </button>
         <button
-          aria-label="view , opensInANewWindow"
+          aria-label="view , opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1420,29 +1335,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 4, opensInANewWindow"
+          aria-label="view website login 4, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1484,29 +1394,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 5, opensInANewWindow"
+          aria-label="view website login 5, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1548,29 +1453,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 6, opensInANewWindow"
+          aria-label="view website login 6, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1642,29 +1542,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view https://example.com, opensInANewWindow"
+          aria-label="view https://example.com, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1721,29 +1616,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view https://example.com, opensInANewWindow"
+          aria-label="view https://example.com, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1806,29 +1696,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 3, opensInANewWindow"
+          aria-label="view website login 3, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1873,29 +1758,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 1, opensInANewWindow"
+          aria-label="view website login 1, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -1937,29 +1817,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 2, opensInANewWindow"
+          aria-label="view website login 2, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -2001,29 +1876,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </span>
         </button>
         <button
-          aria-label="view website login 3, opensInANewWindow"
+          aria-label="view website login 3, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -2163,29 +2033,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </div>
         </button>
         <button
-          aria-label="view website login 1, opensInANewWindow"
+          aria-label="view website login 1, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>
@@ -2275,29 +2140,24 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           </div>
         </button>
         <button
-          aria-label="view website login 2, opensInANewWindow"
+          aria-label="view website login 2, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
           <svg
             aria-hidden="true"
             fill="none"
-            height="24"
-            viewBox="0 0 24 24"
-            width="24"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M20 15.5a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5H9a.5.5 0 0 0-.5.5v7A.75.75 0 0 1 7 11V4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-7a.75.75 0 0 1 0-1.5h7Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M4 8.5a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-1.25a.75.75 0 0 1 1.5 0V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.25a.75.75 0 0 1 0 1.5H4Z"
-              fill="#1B2029"
-            />
-            <path
-              d="M12 6.75c0 .414.336.75.75.75h2.69l-8.22 8.22a.75.75 0 1 0 1.06 1.06l8.22-8.22v2.69a.75.75 0 0 0 1.5 0v-4.5a.75.75 0 0 0-.75-.75h-4.5a.75.75 0 0 0-.75.75Z"
-              fill="#1B2029"
+              d="M5 11 11 5M6.25 5H11v4.75"
+              stroke="#1B2029"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.3"
             />
           </svg>
         </button>

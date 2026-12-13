@@ -13,14 +13,14 @@ import {
   untracked,
   viewChild,
 } from "@angular/core";
-import { toSignal } from "@angular/core/rxjs-interop";
-import { ActivatedRoute, Router } from "@angular/router";
+import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop";
+import { ActivatedRoute, ParamMap, Router } from "@angular/router";
 import { map } from "rxjs";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { CipherId } from "@bitwarden/common/types/guid";
-import { CipherType } from "@bitwarden/common/vault/enums";
+import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { RestrictedItemTypesService } from "@bitwarden/common/vault/services/restricted-item-types.service";
 import { CIPHER_MENU_ITEMS } from "@bitwarden/common/vault/types/cipher-menu-items";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
@@ -33,7 +33,7 @@ import {
 import { DecryptionFailureDialogComponent, PasswordRepromptService } from "@bitwarden/vault";
 
 import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page.component";
-import { VAULT_MANAGE_ROUTE } from "../../services/vault-manage-navigation.service";
+import { VAULT_MANAGE_ROUTE, VAULT_MANAGE_VIEW_PARAM } from "../../../vault-manage-tab";
 import { ROUTES_AFTER_EDIT_DELETION } from "../../services/vault-popup-after-deletion-navigation.service";
 import { VaultPopupItemsService } from "../../services/vault-popup-items.service";
 
@@ -129,7 +129,14 @@ export class VaultManageComponent {
   );
   protected readonly trash = signal(this.params.get("trash") === "1");
   /** The item shown in the detail panel beside the list; kept in the URL so Back from Edit returns to it. */
-  protected readonly openId = signal<string | null>(this.params.get("open"));
+  protected readonly openId = signal<string | null>(null);
+  /**
+   * An item the URL asks for, not shown yet: the URL is not proof that the user may see the item,
+   * so it goes through {@link showRequested} once the list is loaded.
+   */
+  private readonly requested = signal<{ id: string; fromOutside: boolean } | null>(
+    this.requestIn(this.params),
+  );
   protected readonly sortKey = signal<ManageSortKey>(
     toManageSortKey(this.params.get("sort")) ?? ManageSortKey.Name,
   );
@@ -237,7 +244,7 @@ export class VaultManageComponent {
       trash: this.trash() ? "1" : null,
       sort: this.sortKey() === ManageSortKey.Name ? null : this.sortKey(),
       dir: this.sortDir() === ManageSortDir.Asc ? null : this.sortDir(),
-      open: this.openId(),
+      open: this.openId() ?? this.requested()?.id ?? null,
     };
     return this.router.serializeUrl(
       this.router.createUrlTree([`/${VAULT_MANAGE_ROUTE}`], { queryParams }),
@@ -273,6 +280,32 @@ export class VaultManageComponent {
       }
       const visible = this.selectableIds();
       untracked(() => this.selection.prune(visible));
+    });
+
+    // Another page (the autofill dropdown's view button) asks this tab to show an item.
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      if (params.has(VAULT_MANAGE_VIEW_PARAM)) {
+        this.requested.set(this.requestIn(params));
+      }
+    });
+
+    effect(() => {
+      const request = this.requested();
+      const trash = this.trash();
+      const loading = this.loading();
+      if (request == null) {
+        return;
+      }
+      if (request.fromOutside && trash) {
+        // The dropdown lists items that are in use, never the trash.
+        untracked(() => this.setTrash(false));
+        return;
+      }
+      if (!loading) {
+        untracked(() => {
+          void this.showRequested(request);
+        });
+      }
     });
 
     // Keep the view in the URL without a router navigation (which would rebuild the page).
@@ -427,7 +460,45 @@ export class VaultManageComponent {
     if (!(await this.passwordRepromptService.passwordRepromptCheck(cipher))) {
       return;
     }
-    this.openId.set(row.id);
+    this.show(row.id);
+  }
+
+  private show(id: string): void {
+    this.stateService.markShown(id);
+    this.openId.set(id);
+  }
+
+  private requestIn(params: ParamMap): { id: string; fromOutside: boolean } | null {
+    const view = params.get(VAULT_MANAGE_VIEW_PARAM);
+    if (view != null) {
+      return { id: view, fromOutside: true };
+    }
+    const open = params.get("open");
+    return open == null ? null : { id: open, fromOutside: false };
+  }
+
+  /**
+   * Shows the item the URL asked for. An item with master password re-prompt is only shown without
+   * asking when it was already open in this tab (Back from its edit form); a request from another
+   * page, a reload or a typed URL asks first.
+   */
+  private async showRequested(request: { id: string; fromOutside: boolean }): Promise<void> {
+    this.requested.set(null);
+
+    const row = this.sourceRows().find((r) => r.id === request.id);
+    if (row == null || CipherViewLikeUtils.decryptionFailure(row.cipher)) {
+      this.location.replaceState(this.viewUrl());
+      return;
+    }
+    const trusted =
+      this.openId() === row.id ||
+      row.cipher.reprompt === CipherRepromptType.None ||
+      (!request.fromOutside && this.stateService.wasShown(row.id));
+    if (trusted || (await this.passwordRepromptService.passwordRepromptCheck(row.cipher))) {
+      this.show(row.id);
+    }
+    // The request is answered either way: the same URL must not ask again on reload.
+    this.location.replaceState(this.viewUrl());
   }
 
   protected closeDetail(): void {

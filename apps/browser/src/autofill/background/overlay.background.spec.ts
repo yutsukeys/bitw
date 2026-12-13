@@ -5,10 +5,7 @@ import { map } from "rxjs/operators";
 import { PolicyService } from "@bitwarden/common/admin-console/abstractions/policy/policy.service.abstraction";
 import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
-import {
-  AutofillOverlayVisibility,
-  SHOW_AUTOFILL_BUTTON,
-} from "@bitwarden/common/autofill/constants";
+import { AutofillOverlayVisibility } from "@bitwarden/common/autofill/constants";
 import { AutofillSettingsServiceAbstraction as AutofillSettingsService } from "@bitwarden/common/autofill/services/autofill-settings.service";
 import {
   DefaultDomainSettingsService,
@@ -5153,12 +5150,12 @@ describe("OverlayBackground", () => {
     });
 
     describe("viewSelectedCipher message handler", () => {
-      let openViewVaultItemPopoutSpy: jest.SpyInstance;
+      let openManagerTabSpy: jest.SpyInstance;
 
       beforeEach(() => {
-        openViewVaultItemPopoutSpy = jest
-          .spyOn(overlayBackground as any, "openViewVaultItemPopout")
-          .mockImplementation();
+        openManagerTabSpy = jest
+          .spyOn(overlayBackground as any, "openManagerTab")
+          .mockResolvedValue();
       });
 
       it("returns early if the passed cipher ID does not match one of the inline menu ciphers", async () => {
@@ -5173,10 +5170,10 @@ describe("OverlayBackground", () => {
         });
         await flushPromises();
 
-        expect(openViewVaultItemPopoutSpy).not.toHaveBeenCalled();
+        expect(openManagerTabSpy).not.toHaveBeenCalled();
       });
 
-      it("will open the view vault item popout with the selected cipher", async () => {
+      it("opens the selected cipher in the vault manager's tab", async () => {
         const cipher = mock<CipherView>({ id: "inline-menu-cipher-1" });
         overlayBackground["inlineMenuCiphers"] = new Map([
           ["inline-menu-cipher-0", mock<CipherView>({ id: "inline-menu-cipher-0" })],
@@ -5190,10 +5187,7 @@ describe("OverlayBackground", () => {
         });
         await flushPromises();
 
-        expect(openViewVaultItemPopoutSpy).toHaveBeenCalledWith(sender.tab, {
-          cipherId: cipher.id,
-          action: SHOW_AUTOFILL_BUTTON,
-        });
+        expect(openManagerTabSpy).toHaveBeenCalledWith(cipher.id);
       });
     });
 

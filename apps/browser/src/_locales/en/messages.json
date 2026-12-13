@@ -4855,6 +4855,9 @@
   "opensInANewWindow": {
     "message": "Opens in a new window"
   },
+  "opensInANewTab": {
+    "message": "Opens in a new tab"
+  },
   "rememberThisDeviceToMakeFutureLoginsSeamless": {
     "message": "Remember this device to make future logins seamless"
   },

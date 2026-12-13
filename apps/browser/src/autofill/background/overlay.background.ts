@@ -25,7 +25,6 @@ import { getOptionalUserId, getUserId } from "@bitwarden/common/auth/services/ac
 import {
   AutofillOverlayVisibility,
   AutofillTargetingRuleTypes,
-  SHOW_AUTOFILL_BUTTON,
 } from "@bitwarden/common/autofill/constants";
 import { AutofillSettingsServiceAbstraction } from "@bitwarden/common/autofill/services/autofill-settings.service";
 import { DomainSettingsService } from "@bitwarden/common/autofill/services/domain-settings.service";
@@ -78,10 +77,8 @@ import { openUnlockPopout } from "../../auth/popup/utils/auth-popout-window";
 import { BrowserApi } from "../../platform/browser/browser-api";
 // FIXME (PM-22628): Popup imports are forbidden in background
 // eslint-disable-next-line no-restricted-imports
-import {
-  openAddEditVaultItemPopout,
-  openViewVaultItemPopout,
-} from "../../vault/popup/utils/vault-popout-window";
+import { openAddEditVaultItemPopout } from "../../vault/popup/utils/vault-popout-window";
+import { openManagerTab } from "../../vault/vault-manage-tab";
 import { AutofillOutcome } from "../enums/autofill-outcome.enum";
 import {
   AutofillOverlayElement,
@@ -177,7 +174,7 @@ const nonLoginInlineCipherType: CipherType[] = [
 export class OverlayBackground implements OverlayBackgroundInterface {
   // Assigned as members so jest.spyOn can intercept them in tests
   private readonly openUnlockPopout = openUnlockPopout;
-  private readonly openViewVaultItemPopout = openViewVaultItemPopout;
+  private readonly openManagerTab = openManagerTab;
   private readonly openAddEditVaultItemPopout = openAddEditVaultItemPopout;
   private readonly updateOverlayCiphers$ = new Subject<UpdateOverlayCiphersParams>();
   private readonly storeInlineMenuFido2Credentials$ = new ReplaySubject<number>(1);
@@ -3415,10 +3412,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
 
     this.closeInlineMenu(sender);
 
-    await this.openViewVaultItemPopout(sender.tab, {
-      cipherId: cipher.id,
-      action: SHOW_AUTOFILL_BUTTON,
-    });
+    // The manager asks for the master password itself when the item requires it.
+    await this.openManagerTab(cipher.id);
   }
 
   /**
@@ -3490,6 +3485,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         "newItem",
         "newLogin",
         "noItemsToShow",
+        "opensInANewTab",
         "opensInANewWindow",
         "passkeys",
         "passwordRegenerated",

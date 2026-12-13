@@ -1866,7 +1866,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     viewCipherElement.classList.add("view-cipher-button");
     viewCipherElement.setAttribute(
       "aria-label",
-      `${this.getTranslation("view")} ${cipher.name}, ${this.getTranslation("opensInANewWindow")}`,
+      `${this.getTranslation("view")} ${cipher.name}, ${this.getTranslation("opensInANewTab")}`,
     );
     viewCipherElement.append(buildSvgDomElement(viewCipherIcon));
     viewCipherElement.addEventListener(EVENTS.CLICK, this.handleViewCipherClickEvent(cipher));

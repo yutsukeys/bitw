@@ -161,6 +161,7 @@ export function createAutofillScriptMock(
 export const overlayPagesTranslations = {
   locale: "en",
   opensInANewWindow: "opensInANewWindow",
+  opensInANewTab: "opensInANewTab",
   toggleBitwardenVaultOverlay: "toggleBitwardenVaultOverlay",
   unlockYourAccountToViewAutofillSuggestions: "unlockYourAccountToViewAutofillSuggestions",
   unlockAccount: "unlockAccount",

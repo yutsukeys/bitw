@@ -324,7 +324,7 @@ button {
 
       svg path {
         @include themify($themes) {
-          fill: themed("primaryColor") !important;
+          stroke: themed("primaryColor");
         }
       }
     }
@@ -346,11 +346,13 @@ button {
       width: 1.6rem;
       height: 1.6rem;
 
+      // A line icon: coloured by its stroke, never filled.
       path {
-        transition: fill 0.12s ease-out;
+        fill: none !important;
+        transition: stroke 0.12s ease-out;
 
         @include themify($themes) {
-          fill: themed("mutedTextColor") !important;
+          stroke: themed("mutedTextColor");
         }
       }
     }
