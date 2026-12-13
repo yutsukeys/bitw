@@ -128,7 +128,7 @@ export class VaultListItemsContainerComponent {
    * Timeout used to add a small delay when selecting a cipher to allow for double click to launch
    * @private
    */
-  private viewCipherTimeout?: number;
+  private viewingCipher = false;
 
   readonly ciphers = input<PopupCipherViewLike[]>([]);
 
@@ -220,15 +220,14 @@ export class VaultListItemsContainerComponent {
   readonly currentUriIsBlocked = toSignal(this.vaultPopupAutofillService.currentTabIsOnBlocklist$);
 
   /**
-   * Resolved i18n key to use for suggested cipher items
+   * Resolved i18n key of a row's title. Clicking a row always opens the item; filling is the
+   * row's own "Fill" button.
    */
   readonly cipherItemTitleKey = computed(() => {
     return (cipher: CipherViewLike) => {
       const login = CipherViewLikeUtils.getLogin(cipher);
       const hasUsername = login?.username != null;
-      // Use autofill title when autofill is the primary action
-      const key = this.canAutofill() ? "autofillTitle" : "viewItemTitle";
-      return hasUsername ? `${key}WithField` : key;
+      return hasUsername ? "viewItemTitleWithField" : "viewItemTitle";
     };
   });
 
@@ -243,9 +242,9 @@ export class VaultListItemsContainerComponent {
   readonly canAutofill = computed(() => !this.currentUriIsBlocked() && this.isAutofillList());
 
   /**
-   * Whether to show the "Fill" text on hover.
+   * Whether rows show their "Fill" button: on suggestions, where the item fits the page.
    */
-  readonly showFillTextOnHover = computed(() => this.canAutofill());
+  readonly showFillButton = computed(() => this.canAutofill());
 
   /**
    * Whether to show the launch button.
@@ -256,11 +255,6 @@ export class VaultListItemsContainerComponent {
    * Whether to show the "Autofill" option in the more options menu.
    */
   readonly showAutofillInMenu = computed(() => !this.canAutofill());
-
-  /**
-   * Whether to show the "View" option in the more options menu (since click = autofill).
-   */
-  readonly showViewInMenu = computed(() => this.isAutofillList());
 
   /**
    * Remove the bottom margin from the bit-section in this component
@@ -313,8 +307,9 @@ export class VaultListItemsContainerComponent {
     private accountService: AccountService,
   ) {}
 
+  /** Clicking a row opens the item, in every list. */
   onCipherSelect(cipher: PopupCipherViewLike) {
-    return this.canAutofill() ? this.doAutofill(cipher) : this.onViewCipher(cipher);
+    return this.onViewCipher(cipher);
   }
 
   /**
@@ -324,12 +319,6 @@ export class VaultListItemsContainerComponent {
     const launchURI = CipherViewLikeUtils.getLaunchUri(cipher);
     if (!CipherViewLikeUtils.canLaunch(cipher) || !launchURI) {
       return;
-    }
-
-    // If there is a view action pending, clear it
-    if (this.viewCipherTimeout != null) {
-      window.clearTimeout(this.viewCipherTimeout);
-      this.viewCipherTimeout = undefined;
     }
 
     const activeUserId = await firstValueFrom(this.accountService.activeAccount$.pipe(getUserId));
@@ -348,6 +337,16 @@ export class VaultListItemsContainerComponent {
       return;
     }
 
+    // From the toolbar popup the background fills by id, so the popup closes without loading the
+    // item first.
+    const handedOver = await this.vaultPopupAutofillService.fillAndCloseAtOnce(
+      uuidAsString(cipher.id!),
+      cipher.reprompt,
+    );
+    if (handedOver !== undefined) {
+      return;
+    }
+
     // When only the `CipherListView` is available, fetch the full cipher details
     const activeUserId = await firstValueFrom(this.accountService.activeAccount$.pipe(getUserId));
     const cipherView = await firstValueFrom(
@@ -361,37 +360,31 @@ export class VaultListItemsContainerComponent {
     await this.vaultPopupAutofillService.doAutofill(cipherView);
   }
 
+  /** Opens the item at once: there is no double click to wait for, rows have a launch button. */
   async onViewCipher(cipher: PopupCipherViewLike) {
-    // We already have a view action in progress, don't start another
-    if (this.viewCipherTimeout != null) {
+    // A view is already opening (e.g. its master password prompt is up): don't start another.
+    if (this.viewingCipher) {
       return;
     }
+    this.viewingCipher = true;
+    try {
+      if (CipherViewLikeUtils.decryptionFailure(cipher)) {
+        DecryptionFailureDialogComponent.open(this.dialogService, {
+          cipherIds: [cipher.id as CipherId],
+        });
+        return;
+      }
 
-    // Wrap in a timeout to allow for double click to launch
-    this.viewCipherTimeout = window.setTimeout(
-      async () => {
-        try {
-          if (CipherViewLikeUtils.decryptionFailure(cipher)) {
-            DecryptionFailureDialogComponent.open(this.dialogService, {
-              cipherIds: [cipher.id as CipherId],
-            });
-            return;
-          }
-
-          const repromptPassed = await this.passwordRepromptService.passwordRepromptCheck(cipher);
-          if (!repromptPassed) {
-            return;
-          }
-          await this.router.navigate(["/view-cipher"], {
-            queryParams: { cipherId: cipher.id, type: cipher.type },
-          });
-        } finally {
-          // Ensure the timeout is always cleared
-          this.viewCipherTimeout = undefined;
-        }
-      },
-      CipherViewLikeUtils.canLaunch(cipher) ? 200 : 0,
-    );
+      const repromptPassed = await this.passwordRepromptService.passwordRepromptCheck(cipher);
+      if (!repromptPassed) {
+        return;
+      }
+      await this.router.navigate(["/view-cipher"], {
+        queryParams: { cipherId: cipher.id, type: cipher.type },
+      });
+    } finally {
+      this.viewingCipher = false;
+    }
   }
 
   /**

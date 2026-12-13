@@ -444,6 +444,38 @@
   }
 }
 
+/* ---------- vault rows: Fill is the row's own action; clicking the row opens the item ---------- */
+:root:root .fv-fill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 26px;
+  margin-right: 2px;
+  padding: 0 10px;
+  border: 1px solid var(--flat-line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--flat-acc);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease-out,
+    border-color 0.12s ease-out;
+}
+:root:root .fv-fill:hover,
+:root:root .fv-fill:focus-visible {
+  border-color: var(--flat-acc);
+  background: var(--flat-acc-soft);
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root .fv-fill {
+    transition: none;
+  }
+}
+
 /* ---------- item view: Autofill is a compact action on the name row, not a full-width bar ---------- */
 :root:root .fv-autofill {
   flex: none;

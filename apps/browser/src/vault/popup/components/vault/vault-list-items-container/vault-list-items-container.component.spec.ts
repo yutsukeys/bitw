@@ -9,6 +9,7 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherType } from "@bitwarden/common/vault/enums";
+import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { CompactModeService, DialogService } from "@bitwarden/components";
 import { PasswordRepromptService } from "@bitwarden/vault";
 
@@ -43,6 +44,7 @@ describe("VaultListItemsContainerComponent", () => {
   const vaultPopupAutofillService = {
     currentTabIsOnBlocklist$: currentTabIsOnBlocklist$.asObservable(),
     doAutofill: jest.fn(),
+    fillAndCloseAtOnce: jest.fn(),
   };
 
   const compactModeService = {
@@ -84,18 +86,18 @@ describe("VaultListItemsContainerComponent", () => {
       fixture.detectChanges();
     });
 
-    it("should show fill text on hover for autofill list items", () => {
+    it("should show the fill button for autofill list items", () => {
       fixture.componentRef.setInput("isAutofillList", true);
       fixture.detectChanges();
 
-      expect(component.showFillTextOnHover()).toBe(true);
+      expect(component.showFillButton()).toBe(true);
     });
 
-    it("should not show fill text on hover for non-autofill list items", () => {
+    it("should not show the fill button for non-autofill list items", () => {
       fixture.componentRef.setInput("isAutofillList", false);
       fixture.detectChanges();
 
-      expect(component.showFillTextOnHover()).toBe(false);
+      expect(component.showFillButton()).toBe(false);
     });
 
     it("should hide launch button for autofill list items", () => {
@@ -124,20 +126,6 @@ describe("VaultListItemsContainerComponent", () => {
       fixture.detectChanges();
 
       expect(component.showAutofillInMenu()).toBe(false);
-    });
-
-    it("should show view in menu for autofill list items", () => {
-      fixture.componentRef.setInput("isAutofillList", true);
-      fixture.detectChanges();
-
-      expect(component.showViewInMenu()).toBe(true);
-    });
-
-    it("should hide view in menu for non-autofill list items", () => {
-      fixture.componentRef.setInput("isAutofillList", false);
-      fixture.detectChanges();
-
-      expect(component.showViewInMenu()).toBe(false);
     });
 
     it("should autofill on select for autofill list items", () => {
@@ -169,15 +157,62 @@ describe("VaultListItemsContainerComponent", () => {
     });
   });
 
+  describe("the Fill button", () => {
+    it("hands a list item to the background by its id, without loading the item", async () => {
+      const listView = jest.spyOn(CipherViewLikeUtils, "isCipherListView").mockReturnValue(true);
+      vaultPopupAutofillService.fillAndCloseAtOnce.mockResolvedValue(true);
+
+      await component.doAutofill(mockCipher);
+      listView.mockRestore();
+
+      expect(vaultPopupAutofillService.fillAndCloseAtOnce).toHaveBeenCalledWith("cipher-1", 0);
+      expect(vaultPopupAutofillService.doAutofill).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("selecting a row", () => {
+    beforeEach(() => {
+      (
+        TestBed.inject(PasswordRepromptService) as jest.Mocked<PasswordRepromptService>
+      ).passwordRepromptCheck.mockResolvedValue(true);
+    });
+
+    it.each([true, false])(
+      "opens the item at once and does not fill (autofill list: %s)",
+      async (isAutofillList) => {
+        fixture.componentRef.setInput("isAutofillList", isAutofillList);
+        fixture.detectChanges();
+
+        await component.onCipherSelect(mockCipher);
+
+        expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(["/view-cipher"], {
+          queryParams: { cipherId: "cipher-1", type: CipherType.Login },
+        });
+        expect(vaultPopupAutofillService.doAutofill).not.toHaveBeenCalled();
+      },
+    );
+
+    it("does not open the item when the master password prompt is cancelled", async () => {
+      (
+        TestBed.inject(PasswordRepromptService) as jest.Mocked<PasswordRepromptService>
+      ).passwordRepromptCheck.mockResolvedValue(false);
+      fixture.detectChanges();
+
+      await component.onCipherSelect(mockCipher);
+
+      expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    });
+  });
+
   describe("cipherItemTitleKey", () => {
-    it("should return autofillTitle when canAutofill is true", () => {
+    it("should return viewItemTitle for autofill list items too: a click opens the item", () => {
       fixture.componentRef.setInput("isAutofillList", true);
       fixture.detectChanges();
 
       const titleKeyFn = component.cipherItemTitleKey();
       const result = titleKeyFn(mockCipher);
 
-      expect(result).toBe("autofillTitleWithField");
+      expect(result).toBe("viewItemTitleWithField");
     });
 
     it("should return viewItemTitle when canAutofill is false", () => {
