@@ -48,13 +48,15 @@ import type {
 /** Full-popup routes that open on the vault list. */
 const VAULT_LIST_ROUTES = new Set(["", "/", "/tabs/vault", "/tabs/current"]);
 
+/** Rows of "All items" the preview gets: more than fit the popup, far fewer than a large vault. */
+const PREVIEW_ALL_ITEMS_ROWS = 40;
+
 /** The keys of the strings the preview shows, as the vault tab translates them. */
 const PREVIEW_STRING_KEYS = [
   "vault",
   "add",
   "manageItems",
   "lockNow",
-  "popOutNewWindow",
   "search",
   "type",
   "all",
@@ -147,25 +149,27 @@ export class VaultPreviewBackground {
     if (ranked.blocked) {
       return { show: false };
     }
-    const row = (c: CipherViewLike, mode: "autofill" | "view", host?: string): VaultPreviewRow => {
+    const row = (c: CipherViewLike, fill: boolean, host?: string): VaultPreviewRow => {
       const name = c.name ?? "";
       const login = CipherViewLikeUtils.getLogin(c);
-      const titleKey = mode === "autofill" ? "autofillTitle" : "viewItemTitle";
       const username = login?.username;
       const base = CipherViewLikeUtils.subtitle(c, this.i18nService) ?? "";
       return {
         id: String(c.id),
         name,
         subtitle: host ? (base ? `${base} · ${host}` : host) : base,
-        title: username != null ? t(`${titleKey}WithField`, name, username) : t(titleKey, name),
+        // A click opens the item in every list; suggestions add their own "Fill" button.
+        title:
+          username != null ? t("viewItemTitleWithField", name, username) : t("viewItemTitle", name),
+        fillTitle: fill ? t("autofillTitle", name) : undefined,
         icon: previewIcon(buildCipherIcon(iconsUrl, c, showFavicons)),
-        launch: mode === "view" && CipherViewLikeUtils.canLaunch(c),
+        launch: !fill && CipherViewLikeUtils.canLaunch(c),
         copyable: this.copyable(c),
         attachments: CipherViewLikeUtils.hasAttachments(c),
       };
     };
 
-    const suggestionRows = ranked.suggestions.map((c) => ({ c, r: row(c, "autofill") }));
+    const suggestionRows = ranked.suggestions.map((c) => ({ c, r: row(c, true) }));
     const strings = Object.fromEntries(PREVIEW_STRING_KEYS.map((k) => [k, t(k)])) as Record<
       (typeof PREVIEW_STRING_KEYS)[number],
       string
@@ -196,15 +200,19 @@ export class VaultPreviewBackground {
           ? {
               title: t(ranked.headingKey, ranked.domain ?? ""),
               count: ranked.otherSites.length,
-              groups: [
-                { rows: ranked.otherSites.map((c) => row(c, "autofill", ranked.hosts.get(c))) },
-              ],
+              groups: [{ rows: ranked.otherSites.map((c) => row(c, true, ranked.hosts.get(c))) }],
             }
           : undefined,
       allItems: {
         title: t("allItems"),
         count: all.length,
-        groups: [{ rows: all.map((c) => row(c, "view")) }],
+        // The list is virtual: the page draws only the rows near the top, so only those are sent.
+        groups: [
+          {
+            rows: all.slice(0, PREVIEW_ALL_ITEMS_ROWS).map((c) => row(c, false)),
+            total: all.length,
+          },
+        ],
       },
     };
   }

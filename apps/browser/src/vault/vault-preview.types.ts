@@ -7,7 +7,6 @@ export type PreviewStrings = Record<
   | "add"
   | "manageItems"
   | "lockNow"
-  | "popOutNewWindow"
   | "search"
   | "type"
   | "all"
@@ -34,8 +33,10 @@ export type VaultPreviewRow = {
   id: string;
   name: string;
   subtitle: string;
-  /** The row button's title, as the vault list writes it ("Autofill - name - username"). */
+  /** The row button's title, as the vault list writes it ("View item - name - username"). */
   title: string;
+  /** The title of the row's "Fill" button; only suggestion rows have the button. */
+  fillTitle?: string;
   icon: VaultPreviewIcon;
   /** Whether the row shows the "launch website" button. */
   launch: boolean;
@@ -47,7 +48,12 @@ export type VaultPreviewRow = {
 export type VaultPreviewSection = {
   title: string;
   /** Rows grouped as the vault list groups them: logins etc. first, then "Cards", "Identities". */
-  groups: { label?: string; rows: VaultPreviewRow[] }[];
+  groups: {
+    label?: string;
+    rows: VaultPreviewRow[];
+    /** How many rows the group has when only the first ones are sent; sizes the scroll area. */
+    total?: number;
+  }[];
 };
 
 export type VaultPreview =

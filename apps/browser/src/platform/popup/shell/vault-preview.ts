@@ -43,6 +43,10 @@ import {
 const ROW_HEIGHT = 45;
 const ANSWER_TIMEOUT_MS = 150;
 const GIVE_UP_MS = 8000;
+/** The longest the hand-over waits for the app's list to settle (rows, fade-in, icons). */
+const HAND_OVER_WAIT_MS = 500;
+/** How long the app's page must stay unchanged to count as fully drawn. */
+const QUIET_MS = 50;
 const ROOT_ID = "vault-preview";
 
 type Shown = Extract<VaultPreview, { show: true }>;
@@ -67,13 +71,13 @@ function iconHtml(row: VaultPreviewRow): string {
   return ICON_OPEN + img + fallback + "</div>";
 }
 
-function rowHtml(t: PreviewStrings, row: VaultPreviewRow, autofill: boolean): string {
+function rowHtml(t: PreviewStrings, row: VaultPreviewRow): string {
   const copy = copyTemplate(t).replace(
     'aria-label="',
     row.copyable ? 'aria-label="' : 'disabled="" aria-disabled="true" aria-label="',
   );
   const end =
-    (autofill ? fillTemplate(t) : "") +
+    (row.fillTitle != null ? fillTemplate(t, escape(row.fillTitle)) : "") +
     (row.launch ? launchTemplate(t) : "") +
     copy +
     moreTemplate(t);
@@ -94,14 +98,14 @@ function rowHtml(t: PreviewStrings, row: VaultPreviewRow, autofill: boolean): st
   );
 }
 
-function groupsHtml(t: PreviewStrings, section: VaultPreviewSection, autofill: boolean): string {
+function groupsHtml(t: PreviewStrings, section: VaultPreviewSection): string {
   return section.groups
     .map(
       (group) =>
         (group.label ? subheaderTemplate(escape(group.label)) : "") +
         groupOpen +
-        group.rows.map((row) => rowHtml(t, row, autofill)).join("") +
-        groupClose(group.rows.length * ROW_HEIGHT),
+        group.rows.map((row) => rowHtml(t, row)).join("") +
+        groupClose((group.total ?? group.rows.length) * ROW_HEIGHT),
     )
     .join("");
 }
@@ -121,17 +125,17 @@ function pageHtml(p: Shown): string {
           s.info ? infoTemplate(t) : "",
           s.tip ? tipTemplate(t) : "",
         ) +
-        groupsHtml(t, s, true) +
+        groupsHtml(t, s) +
         autofillClose
       : "";
   const other = p.otherSites
     ? otherSitesOpen(escape(p.otherSites.title), p.otherSites.count) +
-      groupsHtml(t, p.otherSites, true) +
+      groupsHtml(t, p.otherSites) +
       plainClose
     : "";
   const all =
     allItemsOpen(escape(p.allItems.title), p.allItems.count) +
-    groupsHtml(t, p.allItems, false) +
+    groupsHtml(t, p.allItems) +
     allItemsClose;
   return headTemplate(t, typesTemplate(t, tabs)) + suggestions + other + all + tailTemplate(t);
 }
@@ -204,9 +208,6 @@ function selectorFor(target: Element, root: Element): string | null {
     if (el.tagName === "BUTTON" && el.getAttribute("title")) {
       return `button[title="${CSS.escape(el.getAttribute("title") ?? "")}"]`;
     }
-    if (el.tagName === "APP-POP-OUT") {
-      return "app-pop-out button";
-    }
     if (el.matches("app-vault-list-items-container#allItems > bit-section > section > button")) {
       return "app-vault-list-items-container#allItems > bit-section > section > button";
     }
@@ -221,8 +222,15 @@ export function showVaultPreview(): void {
   let root: HTMLElement | null = null;
   let dropped = false;
 
+  /**
+   * While the preview covers it, the app's page is inert: its own autofocus would otherwise take
+   * the focus from the preview's search field and put out the focus ring the user is looking at.
+   */
+  const setCovered = (covered: boolean) =>
+    document.querySelector("app-root")?.toggleAttribute("inert", covered);
   const remove = () => {
     dropped = true;
+    setCovered(false);
     root?.remove();
     root = null;
   };
@@ -237,6 +245,8 @@ export function showVaultPreview(): void {
     const preview = root;
     const replay = pending;
     try {
+      // The app's search field can only take the focus once the page is no longer inert.
+      setCovered(false);
       carryOver(preview);
     } finally {
       // Whatever happens above, the app's page must not stay covered.
@@ -263,21 +273,74 @@ export function showVaultPreview(): void {
     if (appScroll && previewScroll) {
       appScroll.scrollTop = previewScroll.scrollTop;
     }
-    const typed = preview.querySelector<HTMLInputElement>('input[type="search"]')?.value ?? "";
+    const previewSearch = preview.querySelector<HTMLInputElement>('input[type="search"]');
+    const typed = previewSearch?.value ?? "";
+    const focused = previewSearch != null && document.activeElement === previewSearch;
     const appSearch = document.querySelector<HTMLInputElement>('app-root input[type="search"]');
     if (appSearch && typed) {
       appSearch.value = typed;
       appSearch.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (appSearch && (typed || focused)) {
+      // The focus ring must not go out and fade back in: the field takes focus before the preview
+      // is removed, with its transition off for the frames of the swap.
+      const animated: HTMLElement[] = [];
+      for (
+        let el: HTMLElement | null = appSearch;
+        el && animated.length < 4;
+        el = el.parentElement
+      ) {
+        el.style.transition = "none";
+        animated.push(el);
+      }
       appSearch.focus();
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() =>
+          animated.forEach((el) => el.style.removeProperty("transition")),
+        ),
+      );
     }
   };
-  // The event comes after the page's first render; its rows can take one more frame.
+  /**
+   * Whether the app's list looks like the preview yet. The event comes after the page's first
+   * render, but its rows take one more frame, the list fades in, and each website icon shows a
+   * placeholder until its image has loaded: handing over before that is a visible flicker.
+   */
+  const appLooksReady = () => {
+    if (!document.querySelector("app-root bit-item")) {
+      return false;
+    }
+    const list = document.querySelector("app-root vault-fade-in-out");
+    if (list && getComputedStyle(list).opacity !== "1") {
+      return false;
+    }
+    // An icon draws nothing until its data arrives, then a placeholder until its image loads.
+    for (const icon of document.querySelectorAll("app-root app-vault-icon")) {
+      if (!icon.querySelector("img, i") || icon.querySelector("img.tw-invisible")) {
+        return false;
+      }
+    }
+    return true;
+  };
   window.addEventListener(
     VAULT_RENDERED_EVENT,
     () => {
-      const readyBy = performance.now() + 300;
+      const appRoot = document.querySelector("app-root");
+      const readyBy = performance.now() + HAND_OVER_WAIT_MS;
+      // Late pieces (the suggestions' info icon, a callout) arrive in their own frames: the page
+      // is taken as drawn once nothing in it has changed for a few frames.
+      let changedAt = performance.now();
+      const changes = new MutationObserver(() => (changedAt = performance.now()));
+      if (appRoot) {
+        changes.observe(appRoot, { subtree: true, childList: true, attributes: true });
+      }
       const check = () => {
-        if (document.querySelector("app-root bit-item") || performance.now() > readyBy) {
+        const now = performance.now();
+        // A user who has already clicked or typed is waiting for the app, not looking at icons.
+        const acted =
+          pending != null || !!root?.querySelector<HTMLInputElement>('input[type="search"]')?.value;
+        if (acted || (appLooksReady() && now - changedAt >= QUIET_MS) || now > readyBy) {
+          changes.disconnect();
           handOver();
         } else {
           requestAnimationFrame(check);
@@ -331,6 +394,7 @@ export function showVaultPreview(): void {
       );
       document.body.appendChild(el);
       root = el;
+      setCovered(true);
       performance.mark?.("vault-preview-shown");
       el.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
     } catch {

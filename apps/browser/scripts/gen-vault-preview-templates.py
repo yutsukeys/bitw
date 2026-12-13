@@ -38,7 +38,6 @@ head = sub1(head, "> Vault </h1>", "> ${t.vault} </h1>")
 head = sub1(head, 'aria-label="Add"', 'aria-label="${t.add}"')
 head = sub1(head, 'aria-label="Manage items"', 'aria-label="${t.manageItems}"')
 head = sub1(head, 'aria-label="Lock now"', 'aria-label="${t.lockNow}"')
-head = sub1(head, 'title="Pop out to a new window" aria-label="Pop out to a new window"', 'title="${t.popOutNewWindow}" aria-label="${t.popOutNewWindow}"')
 head = sub1(head, '<span class="tw-sr-only">Search</span>', '<span class="tw-sr-only">${t.search}</span>')
 head = sub1(head, 'placeholder="Search"', 'placeholder="${t.search}"')
 types = cut(head, '<div role="group" class="fv-types"', "</div>", include_end=True)
@@ -65,6 +64,19 @@ sec_all = cut(s, '<app-vault-list-items-container id="allItems"', "</app-vault-l
 
 group = cut(sec_auto, "<bit-item-group", "</bit-item-group>", include_end=True)
 group_open = group[: group.index('style="transform: translateY(0px);">') + len('style="transform: translateY(0px);">')]
+# The virtual scroll's own CSS (absolute content wrapper inside a relative viewport sized by the
+# spacer) is injected only when the app creates its first viewport. The preview is on screen before
+# that, so it carries those rules inline: its layout is then the same before and after they load.
+group_open = sub1(
+    group_open,
+    'class="cdk-virtual-scroll-viewport cdk-virtual-scroll-orientation-vertical"',
+    'class="cdk-virtual-scroll-viewport cdk-virtual-scroll-orientation-vertical" style="display: block; position: relative;"',
+)
+group_open = sub1(
+    group_open,
+    'style="transform: translateY(0px);">',
+    'style="position: absolute; top: 0; left: 0; width: 100%; min-width: 100%; transform: translateY(0px);">',
+)
 group_close = '</div><div class="cdk-virtual-scroll-spacer" style="height: ${height}px;"></div></cdk-virtual-scroll-viewport></bit-item-group>'
 subheader = cut(sec_auto, "<h3 ", "</h3>", include_end=True)
 subheader = re.sub(r"> [^<]+ </h3>", "> ${label} </h3>", subheader)
@@ -108,10 +120,15 @@ end_open = '<div data-bit-item-end-slot="" class="tw-flex tw-items-center [&amp;
 k = row.index(end_open) + len(end_open)
 row_end_content = row[k : row.rindex("</div></bit-item>")]
 row = row[:k] + "${end}" + "</div></bit-item>"
-row = row.replace('role="listitem">', 'role="listitem" data-cipher-id="${id}">', 1)
+# The app tags each row with its item id; the capture holds a real one.
+row, tagged = re.subn(r' data-cipher-id="[^"]*"', ' data-cipher-id="${id}"', row, count=1)
+if tagged != 1:
+    raise SystemExit("rows are expected to carry data-cipher-id")
 
 fill_btn = cut(row_end_content, "<bit-item-action", "</bit-item-action>", include_end=True)
 fill_btn = sub1(fill_btn, " Fill </button>", " ${t.fill} </button>")
+fill_title = re.search(r'title="([^"]*)" aria-label="\1"', fill_btn).group(1)
+fill_btn = sub1(fill_btn, f'title="{fill_title}" aria-label="{fill_title}"', 'title="${title}" aria-label="${title}"')
 copy_btn = cut(row_end_content, "<app-item-copy-actions>", "</app-item-copy-actions>", include_end=True)
 copy_btn = sub1(copy_btn, 'aria-label="Copy"', 'aria-label="${t.copy}"')
 more_btn = cut(row_end_content, "<app-item-more-options>", "</app-item-more-options>", include_end=True)
@@ -183,7 +200,7 @@ export const rowTemplate = (
   end: string,
 ) => {lit(row)};
 
-export const fillTemplate = (t: T) => {lit(fill_btn)};
+export const fillTemplate = (t: T, title: string) => {lit(fill_btn)};
 
 export const launchTemplate = (t: T) => {lit(launch_btn)};
 

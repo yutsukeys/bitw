@@ -259,7 +259,7 @@ describe("VaultPreviewBackground", () => {
     expect(preview.allItems.count).toBe(5);
   });
 
-  it("titles rows by their action and shows launch only in all items", async () => {
+  it("titles every row as opening the item; suggestions add a fill title, all items a launch button", async () => {
     views = [login("1", "One", "user", "https://example.com"), login("2", "Two", null)];
 
     const preview = await service.preview({ url: "https://example.com/" });
@@ -268,14 +268,30 @@ describe("VaultPreviewBackground", () => {
     }
 
     expect(preview.suggestions.groups[0].rows[0]).toMatchObject({
-      title: "autofillTitleWithField|One|user",
+      title: "viewItemTitleWithField|One|user",
+      fillTitle: "autofillTitle|One",
       launch: false,
       copyable: true,
     });
     const all = preview.allItems.groups[0].rows;
     expect(all[0]).toMatchObject({ title: "viewItemTitleWithField|One|user", launch: true });
+    expect(all[0].fillTitle).toBeUndefined();
     // Nothing to copy greys the copy button out.
     expect(all[1]).toMatchObject({ title: "viewItemTitle|Two", launch: false, copyable: false });
+  });
+
+  it("sends only the first rows of a long vault, with the full count", async () => {
+    views = Array.from({ length: 130 }, (_, i) => login(`id-${i}`, `Item ${i}`, "u"));
+
+    const preview = await service.preview();
+    if (!preview.show) {
+      throw new Error("expected a preview");
+    }
+
+    expect(preview.allItems.count).toBe(130);
+    expect(preview.allItems.groups[0].total).toBe(130);
+    expect(preview.allItems.groups[0].rows).toHaveLength(40);
+    expect(preview.allItems.groups[0].rows[0].id).toBe("id-0");
   });
 
   it("shows the tip when no login is suggested and the info icon until it is dismissed", async () => {

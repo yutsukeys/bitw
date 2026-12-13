@@ -28,7 +28,8 @@ function preview(rows: VaultPreviewRow[]): VaultPreview {
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-const frames = () => new Promise((resolve) => setTimeout(resolve, 50));
+/** Long enough for the hand-over, which waits until the app's page has stopped changing. */
+const frames = () => new Promise((resolve) => setTimeout(resolve, 200));
 
 describe("showVaultPreview", () => {
   let answer: VaultPreview;
@@ -88,6 +89,40 @@ describe("showVaultPreview", () => {
     );
   });
 
+  it("sizes a long list by its full count and gives suggestions their Fill button", async () => {
+    answer = {
+      show: true,
+      strings,
+      types: [],
+      suggestions: {
+        title: "Autofill suggestions",
+        count: 1,
+        tip: false,
+        info: false,
+        groups: [{ rows: [row("s", "Suggested", { fillTitle: "Autofill - Suggested" })] }],
+      },
+      allItems: {
+        title: "All items",
+        count: 300,
+        groups: [{ rows: [row("1", "One")], total: 300 }],
+      },
+    };
+
+    showVaultPreview();
+    await flush();
+
+    const root = document.getElementById("vault-preview")!;
+    const spacers = [...root.querySelectorAll<HTMLElement>(".cdk-virtual-scroll-spacer")];
+    expect(spacers.map((s) => s.style.height)).toEqual(["45px", "13500px"]);
+    const fill = root.querySelectorAll(".fv-fill");
+    expect(fill).toHaveLength(1);
+    expect(fill[0].getAttribute("title")).toBe("Autofill - Suggested");
+    // The scroll layout does not wait for the app's stylesheet.
+    expect(
+      root.querySelector<HTMLElement>(".cdk-virtual-scroll-content-wrapper")!.style.position,
+    ).toBe("absolute");
+  });
+
   it("draws nothing when the background says no", async () => {
     answer = { show: false };
 
@@ -104,6 +139,50 @@ describe("showVaultPreview", () => {
     window.dispatchEvent(new Event(VAULT_PREVIEW_DROP_EVENT));
 
     expect(document.getElementById("vault-preview")).toBeNull();
+  });
+
+  it("keeps covering the app's page until its icons are drawn", async () => {
+    showVaultPreview();
+    await flush();
+    document.querySelector("app-root")!.innerHTML =
+      '<bit-item data-cipher-id="1"><app-vault-icon><div></div></app-vault-icon></bit-item>';
+
+    window.dispatchEvent(new Event(VAULT_RENDERED_EVENT));
+    await frames();
+
+    expect(document.getElementById("vault-preview")).not.toBeNull();
+
+    document.querySelector("app-root app-vault-icon div")!.innerHTML = '<i class="bwi"></i>';
+    await frames();
+
+    expect(document.getElementById("vault-preview")).toBeNull();
+  });
+
+  it("passes the search field's focus on, so the focus ring never goes out", async () => {
+    showVaultPreview();
+    await flush();
+    document
+      .getElementById("vault-preview")!
+      .querySelector<HTMLInputElement>('input[type="search"]')!
+      .focus();
+    document.querySelector("app-root")!.innerHTML =
+      '<input type="search"><bit-item data-cipher-id="1"></bit-item>';
+
+    window.dispatchEvent(new Event(VAULT_RENDERED_EVENT));
+    await frames();
+
+    expect(document.activeElement).toBe(document.querySelector('app-root input[type="search"]'));
+  });
+
+  it("keeps the app's page from taking the focus while the preview covers it", async () => {
+    showVaultPreview();
+    await flush();
+
+    expect(document.querySelector("app-root")!.hasAttribute("inert")).toBe(true);
+
+    window.dispatchEvent(new Event(VAULT_PREVIEW_DROP_EVENT));
+
+    expect(document.querySelector("app-root")!.hasAttribute("inert")).toBe(false);
   });
 
   it("hands a click and the typed search over to the app's page", async () => {
