@@ -14,8 +14,12 @@ import { PasswordRepromptService } from "@bitwarden/vault";
 
 import { PopupCipherViewLike } from "../../views/popup-cipher.view";
 
-/** The server accepts at most this many ids per bulk request. */
-export const BULK_CHUNK_SIZE = 500;
+/**
+ * Ids per bulk request. The server accepts up to 500, but one request reports nothing until it
+ * ends, so a few hundred items looked stalled at "0 of N". Smaller requests let the count (and the
+ * list) move as the action goes.
+ */
+export const BULK_CHUNK_SIZE = 25;
 
 export interface BulkProgress {
   done: number;
