@@ -4,7 +4,6 @@ import { ChangeDetectionStrategy, Component } from "@angular/core";
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { CalloutModule, StatusLockupComponent } from "@bitwarden/components";
 
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 import { VaultPopupItemsService } from "../services/vault-popup-items.service";
@@ -18,7 +17,6 @@ import { TrashListItemsContainerComponent } from "./trash-list-items-container/t
     JslibModule,
     PopupPageComponent,
     PopupHeaderComponent,
-    PopOutComponent,
     TrashListItemsContainerComponent,
     CalloutModule,
     StatusLockupComponent,

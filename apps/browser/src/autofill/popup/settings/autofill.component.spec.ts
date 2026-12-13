@@ -23,7 +23,6 @@ import { RestrictedItemTypesService } from "@bitwarden/common/vault/services/res
 import { DialogService } from "@bitwarden/components";
 
 import { AutofillBrowserSettingsService } from "../../../autofill/services/autofill-browser-settings.service";
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 
@@ -47,13 +46,6 @@ class MockPopupHeaderComponent {
   readonly pageTitle = input<string>();
   readonly showBackButton = input<unknown>();
 }
-
-@Component({
-  selector: "app-pop-out",
-  template: ``,
-  changeDetection: ChangeDetectionStrategy.OnPush,
-})
-class MockPopOutComponent {}
 
 @Component({
   selector: "autofill-fill-assist-popover",
@@ -162,18 +154,12 @@ describe("AutofillComponent", () => {
     })
       .overrideComponent(AutofillComponent, {
         remove: {
-          imports: [
-            PopupPageComponent,
-            PopupHeaderComponent,
-            PopOutComponent,
-            FillAssistPopoverComponent,
-          ],
+          imports: [PopupPageComponent, PopupHeaderComponent, FillAssistPopoverComponent],
         },
         add: {
           imports: [
             MockPopupPageComponent,
             MockPopupHeaderComponent,
-            MockPopOutComponent,
             MockFillAssistPopoverComponent,
           ],
         },

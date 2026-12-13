@@ -4,7 +4,6 @@ import { ChangePasswordComponent } from "@bitwarden/angular/auth/password-manage
 import { InputPasswordFlow } from "@bitwarden/auth/angular";
 import { I18nPipe } from "@bitwarden/ui-common";
 
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 
@@ -14,13 +13,7 @@ import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.co
   standalone: true,
   selector: "change-password-page",
   templateUrl: "change-password-page.component.html",
-  imports: [
-    ChangePasswordComponent,
-    I18nPipe,
-    PopOutComponent,
-    PopupHeaderComponent,
-    PopupPageComponent,
-  ],
+  imports: [ChangePasswordComponent, I18nPipe, PopupHeaderComponent, PopupPageComponent],
 })
 export class ChangePasswordPageComponent {
   // We cannot use ChangePasswordWithOptionalUserKeyRotation as the UserKeyRotation service + several service deps it has

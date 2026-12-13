@@ -62,7 +62,6 @@ import {
 import { sendExtensionMessage } from "../../../../../autofill/utils/index";
 import { BrowserApi } from "../../../../../platform/browser/browser-api";
 import BrowserPopupUtils from "../../../../../platform/browser/browser-popup-utils";
-import { PopOutComponent } from "../../../../../platform/popup/components/pop-out.component";
 import { PopupFooterComponent } from "../../../../../platform/popup/layout/popup-footer.component";
 import { PopupHeaderComponent } from "../../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../../platform/popup/layout/popup-page.component";
@@ -111,7 +110,6 @@ type LoadAction =
     IconButtonModule,
     CipherViewComponent,
     AsyncActionsModule,
-    PopOutComponent,
     CalloutModule,
     ChipActionComponent,
   ],

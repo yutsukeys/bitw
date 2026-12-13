@@ -13,7 +13,6 @@ import { RevealedCipherService } from "@bitwarden/common/vault/abstractions/reve
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { PasswordHistoryViewComponent } from "@bitwarden/vault";
 
-import { PopOutComponent } from "../../../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../../platform/popup/layout/popup-page.component";
 import { PopupRouterCacheService } from "../../../../../platform/popup/view-cache/popup-router-cache.service";
@@ -23,13 +22,7 @@ import { PopupRouterCacheService } from "../../../../../platform/popup/view-cach
 @Component({
   selector: "vault-password-history",
   templateUrl: "vault-password-history.component.html",
-  imports: [
-    JslibModule,
-    PopupPageComponent,
-    PopOutComponent,
-    PopupHeaderComponent,
-    PasswordHistoryViewComponent,
-  ],
+  imports: [JslibModule, PopupPageComponent, PopupHeaderComponent, PasswordHistoryViewComponent],
 })
 export class PasswordHistoryComponent implements OnInit {
   protected cipher: CipherView;

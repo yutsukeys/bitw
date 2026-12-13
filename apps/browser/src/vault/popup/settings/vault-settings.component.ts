@@ -23,7 +23,6 @@ import {
 } from "@bitwarden/components";
 
 import { FORCE_TARGETING_RULES_UPDATE_COMMAND } from "../../../autofill/services/targeting-rules-data.service";
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 import { ImportUpgradeNavigationService } from "../../../tools/popup/settings/import/import-upgrade-navigation.service";
@@ -39,7 +38,6 @@ import { VaultManageNavigationService } from "../services/vault-manage-navigatio
     RouterModule,
     PopupPageComponent,
     PopupHeaderComponent,
-    PopOutComponent,
     ItemModule,
     BerryComponent,
     SpinnerComponent,

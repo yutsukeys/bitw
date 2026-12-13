@@ -41,18 +41,9 @@ import { LockService } from "@bitwarden/unlock";
 import { NativeMessagingPermissionDialogComponent } from "../../../key-management/shared-unlock/popup/native-messaging-permission-dialog.component";
 import { BrowserApi } from "../../../platform/browser/browser-api";
 import BrowserPopupUtils from "../../../platform/browser/browser-popup-utils";
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupRouterCacheService } from "../../../platform/popup/view-cache/popup-router-cache.service";
 
 import { AccountSecurityComponent } from "./account-security.component";
-
-// FIXME(https://bitwarden.atlassian.net/browse/CL-764): Migrate to OnPush
-// eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
-@Component({
-  selector: "app-pop-out",
-  template: ` <ng-content></ng-content>`,
-})
-class MockPopOutComponent {}
 
 @Component({
   selector: "bit-session-timeout-settings",
@@ -146,11 +137,11 @@ describe("AccountSecurityComponent", () => {
     })
       .overrideComponent(AccountSecurityComponent, {
         remove: {
-          imports: [PopOutComponent, SessionTimeoutSettingsComponent],
+          imports: [SessionTimeoutSettingsComponent],
           providers: [DialogService],
         },
         add: {
-          imports: [MockPopOutComponent, MockSessionTimeoutSettingsComponent],
+          imports: [MockSessionTimeoutSettingsComponent],
           providers: [{ provide: DialogService, useValue: dialogService }],
         },
       })

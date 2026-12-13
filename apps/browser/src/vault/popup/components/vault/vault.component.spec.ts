@@ -20,7 +20,6 @@ import {
 } from "@bitwarden/auto-confirm/angular";
 import { LockButtonComponent } from "@bitwarden/browser/auth/popup/account-switching/lock-button.component";
 import AutofillService from "@bitwarden/browser/autofill/services/autofill.service";
-import { PopOutComponent } from "@bitwarden/browser/platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "@bitwarden/browser/platform/popup/layout/popup-header.component";
 import { PopupRouterCacheService } from "@bitwarden/browser/platform/popup/view-cache/popup-router-cache.service";
 import { InternalOrganizationServiceAbstraction } from "@bitwarden/common/admin-console/abstractions/organization/organization.service.abstraction";
@@ -106,14 +105,6 @@ class NewItemDropdownStubComponent {
   readonly initialValues = input();
   readonly canCreateCipher = input();
 }
-
-@Component({
-  selector: "app-pop-out",
-  standalone: true,
-  template: "",
-  changeDetection: ChangeDetectionStrategy.OnPush,
-})
-class PopOutStubComponent {}
 
 @Component({
   selector: "blocked-injection-banner",
@@ -373,7 +364,6 @@ describe("VaultComponent", () => {
           VaultHeaderComponent,
           LockButtonComponent,
           NewItemDropdownComponent,
-          PopOutComponent,
           BlockedInjectionBanner,
           FillAssistActiveBannerComponent,
           AutofillVaultListItemsComponent,
@@ -390,7 +380,6 @@ describe("VaultComponent", () => {
           VaultHeaderStubComponent,
           LockButtonStubComponent,
           NewItemDropdownStubComponent,
-          PopOutStubComponent,
           BlockedInjectionBannerStubComponent,
           FillAssistActiveBannerStubComponent,
           AutofillVaultListItemsStubComponent,

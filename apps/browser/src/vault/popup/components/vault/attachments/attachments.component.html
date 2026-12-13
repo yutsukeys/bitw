@@ -1,7 +1,5 @@
 <popup-page>
-  <popup-header slot="header" [pageTitle]="'attachments' | i18n" showBackButton>
-    <app-pop-out slot="end" />
-  </popup-header>
+  <popup-header slot="header" [pageTitle]="'attachments' | i18n" showBackButton></popup-header>
 
   @if (cipherId) {
     <app-cipher-attachments

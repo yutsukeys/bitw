@@ -132,24 +132,6 @@ class VaultComponent {
 })
 class MockAddButtonComponent {}
 
-/** Mirrors the real `app-pop-out` styling and label; the click is inert in Storybook. */
-@Component({
-  selector: "mock-popout-button",
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <button
-      bitIconButton="bwi-popout"
-      size="small"
-      type="button"
-      buttonType="primaryGhost"
-      label="{{ 'popOutNewWindow' | i18n }}"
-      [title]="'popOutNewWindow' | i18n"
-    ></button>
-  `,
-  imports: [I18nPipe, IconButtonModule],
-})
-class MockPopoutButtonComponent {}
-
 @Component({
   selector: "mock-current-account",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -192,7 +174,6 @@ class MockBannerComponent {}
       <popup-header slot="header" pageTitle="Test">
         <ng-container slot="end">
           <mock-add-button></mock-add-button>
-          <mock-popout-button></mock-popout-button>
           <mock-current-account></mock-current-account>
         </ng-container>
       </popup-header>
@@ -204,7 +185,6 @@ class MockBannerComponent {}
     PopupPageComponent,
     PopupHeaderComponent,
     MockAddButtonComponent,
-    MockPopoutButtonComponent,
     MockCurrentAccountComponent,
     MockSearchComponent,
     VaultComponent,
@@ -244,7 +224,6 @@ class MockVaultPagePoppedComponent {}
       <popup-header slot="header" pageTitle="Test">
         <ng-container slot="end">
           <mock-add-button></mock-add-button>
-          <mock-popout-button></mock-popout-button>
           <mock-current-account></mock-current-account>
         </ng-container>
       </popup-header>
@@ -255,7 +234,6 @@ class MockVaultPagePoppedComponent {}
     PopupPageComponent,
     PopupHeaderComponent,
     MockAddButtonComponent,
-    MockPopoutButtonComponent,
     MockCurrentAccountComponent,
   ],
 })
@@ -269,7 +247,6 @@ class MockGeneratorPageComponent {}
       <popup-header slot="header" pageTitle="Test">
         <ng-container slot="end">
           <mock-add-button></mock-add-button>
-          <mock-popout-button></mock-popout-button>
           <mock-current-account></mock-current-account>
         </ng-container>
       </popup-header>
@@ -280,7 +257,6 @@ class MockGeneratorPageComponent {}
     PopupPageComponent,
     PopupHeaderComponent,
     MockAddButtonComponent,
-    MockPopoutButtonComponent,
     MockCurrentAccountComponent,
   ],
 })
@@ -294,7 +270,6 @@ class MockSendPageComponent {}
       <popup-header slot="header" pageTitle="Test">
         <ng-container slot="end">
           <mock-add-button></mock-add-button>
-          <mock-popout-button></mock-popout-button>
           <mock-current-account></mock-current-account>
         </ng-container>
       </popup-header>
@@ -305,7 +280,6 @@ class MockSendPageComponent {}
     PopupPageComponent,
     PopupHeaderComponent,
     MockAddButtonComponent,
-    MockPopoutButtonComponent,
     MockCurrentAccountComponent,
   ],
 })
@@ -316,11 +290,7 @@ class MockSettingsPageComponent {}
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <popup-page>
-      <popup-header slot="header" pageTitle="Test" showBackButton>
-        <ng-container slot="end">
-          <mock-popout-button></mock-popout-button>
-        </ng-container>
-      </popup-header>
+      <popup-header slot="header" pageTitle="Test" showBackButton> </popup-header>
       <vault-placeholder></vault-placeholder>
       <popup-footer slot="footer">
         <button type="button" bitButton buttonType="primary">Save</button>
@@ -340,7 +310,6 @@ class MockSettingsPageComponent {}
     PopupHeaderComponent,
     PopupFooterComponent,
     ButtonModule,
-    MockPopoutButtonComponent,
     VaultComponent,
     IconButtonModule,
   ],
@@ -354,7 +323,6 @@ class MockVaultSubpageComponent {}
     <popup-page [loading]="loading()">
       <popup-header slot="header" pageTitle="Test">
         <ng-container slot="end">
-          <mock-popout-button></mock-popout-button>
           <mock-current-account></mock-current-account>
         </ng-container>
       </popup-header>
@@ -375,7 +343,6 @@ class MockVaultSubpageComponent {}
     PopupPageComponent,
     PopupHeaderComponent,
     ButtonModule,
-    MockPopoutButtonComponent,
     MockCurrentAccountComponent,
     MockSearchComponent,
     VaultComponent,
@@ -390,11 +357,7 @@ class MockVaultPageFloatingActionComponent {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <popup-page>
-      <popup-header slot="header" pageTitle="Test" showBackButton>
-        <ng-container slot="end">
-          <mock-popout-button></mock-popout-button>
-        </ng-container>
-      </popup-header>
+      <popup-header slot="header" pageTitle="Test" showBackButton> </popup-header>
       <vault-placeholder></vault-placeholder>
       <button
         slot="floating-action"
@@ -416,7 +379,6 @@ class MockVaultPageFloatingActionComponent {
     PopupHeaderComponent,
     PopupFooterComponent,
     ButtonModule,
-    MockPopoutButtonComponent,
     VaultComponent,
   ],
 })
@@ -746,7 +708,6 @@ const popupLayoutI18nProvider = {
       loading: "Loading",
       search: "Search",
       appLogoLabel: "Bitwarden",
-      popOutNewWindow: "Pop out to a new window",
       vault: "Vault",
       generator: "Generator",
       send: "Send",

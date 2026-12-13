@@ -128,7 +128,6 @@ Usage example:
 Common interactive elements to insert into the `end` slot are:
 
 - `app-current-account`: shows current account and switcher
-- `app-pop-out`: shows popout button when the extension is not already popped out
 
 An "Add" button also goes in `end`. Either can be accomplished with the Button component and any
 custom functionality for that particular page.
@@ -232,7 +231,7 @@ Examples of using just the `popup-page` component, without and with a footer.
 
 ## Popped out
 
-When the browser extension is popped out, the "popout" button should not be passed to the header.
+Layout when the extension runs in a popped-out window (for example a file picker or 2FA flow).
 
 <Canvas of={stories.PoppedOut} />
 

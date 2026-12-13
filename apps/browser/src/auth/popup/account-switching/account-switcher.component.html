@@ -1,9 +1,5 @@
 <popup-page [loading]="loading">
-  <popup-header slot="header" [pageTitle]="'accountActions' | i18n" showBackButton>
-    <ng-container slot="end">
-      <app-pop-out></app-pop-out>
-    </ng-container>
-  </popup-header>
+  <popup-header slot="header" [pageTitle]="'accountActions' | i18n" showBackButton></popup-header>
 
   @if (availableAccounts$ | async; as availableAccounts) {
     <bit-section>

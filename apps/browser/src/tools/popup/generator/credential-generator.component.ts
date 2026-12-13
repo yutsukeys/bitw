@@ -6,7 +6,6 @@ import { IconButtonModule } from "@bitwarden/components";
 import { GeneratorModule } from "@bitwarden/generator-components";
 
 import { LockButtonComponent } from "../../../auth/popup/account-switching/lock-button.component";
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 
@@ -20,7 +19,6 @@ import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.co
     IconButtonModule,
     JslibModule,
     LockButtonComponent,
-    PopOutComponent,
     PopupHeaderComponent,
     PopupPageComponent,
     RouterModule,

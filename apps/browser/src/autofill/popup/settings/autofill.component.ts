@@ -66,7 +66,6 @@ import { AdvancedUriOptionDialogComponent } from "@bitwarden/vault";
 import { AutofillBrowserSettingsService } from "../../../autofill/services/autofill-browser-settings.service";
 import { BrowserApi } from "../../../platform/browser/browser-api";
 import { devFlagEnabled } from "../../../platform/flags";
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 
@@ -94,7 +93,6 @@ import {
     ItemModule,
     JslibModule,
     LinkModule,
-    PopOutComponent,
     PopupHeaderComponent,
     PopupPageComponent,
     RadioButtonModule,

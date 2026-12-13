@@ -9,7 +9,6 @@ import { TroubleshootingDialogComponent } from "@bitwarden/logging-angular";
 import { I18nPipe } from "@bitwarden/ui-common";
 
 import { BrowserApi } from "../../../../platform/browser/browser-api";
-import { PopOutComponent } from "../../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page.component";
 import { AboutDialogComponent } from "../about-dialog/about-dialog.component";
@@ -23,7 +22,6 @@ import { AboutDialogComponent } from "../about-dialog/about-dialog.component";
     RouterModule,
     PopupPageComponent,
     PopupHeaderComponent,
-    PopOutComponent,
     ItemModule,
     I18nPipe,
   ],

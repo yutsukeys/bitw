@@ -7,7 +7,6 @@ import { of } from "rxjs";
 import { NudgesService, NudgeType } from "@bitwarden/angular/vault";
 import { AutoConfirmState, AutomaticUserConfirmationService } from "@bitwarden/auto-confirm";
 import { AutoConfirmWarningDialogComponent } from "@bitwarden/auto-confirm/angular";
-import { PopOutComponent } from "@bitwarden/browser/platform/popup/components/pop-out.component";
 import { InternalOrganizationServiceAbstraction } from "@bitwarden/common/admin-console/abstractions/organization/organization.service.abstraction";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { EventCollectionService } from "@bitwarden/common/dirt/event-logs";
@@ -38,15 +37,6 @@ class MockPopupHeaderComponent {
 })
 class MockPopupPageComponent {
   readonly loading = input<boolean>();
-}
-
-@Component({
-  selector: "app-pop-out",
-  template: ``,
-  changeDetection: ChangeDetectionStrategy.OnPush,
-})
-class MockPopOutComponent {
-  readonly show = input<boolean>(true);
 }
 
 describe("AdminSettingsComponent", () => {
@@ -97,10 +87,10 @@ describe("AdminSettingsComponent", () => {
     })
       .overrideComponent(AdminSettingsComponent, {
         remove: {
-          imports: [PopupHeaderComponent, PopupPageComponent, PopOutComponent],
+          imports: [PopupHeaderComponent, PopupPageComponent],
         },
         add: {
-          imports: [MockPopupHeaderComponent, MockPopupPageComponent, MockPopOutComponent],
+          imports: [MockPopupHeaderComponent, MockPopupPageComponent],
         },
       })
       .compileComponents();

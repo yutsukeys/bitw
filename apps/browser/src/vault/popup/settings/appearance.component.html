@@ -1,11 +1,7 @@
 <popup-page [loading]="formLoading">
   @let isPremium = isPremiumUser();
 
-  <popup-header slot="header" [pageTitle]="'appearance' | i18n" showBackButton>
-    <ng-container slot="end">
-      <app-pop-out></app-pop-out>
-    </ng-container>
-  </popup-header>
+  <popup-header slot="header" [pageTitle]="'appearance' | i18n" showBackButton></popup-header>
 
   <form [formGroup]="appearanceForm">
     <bit-card>

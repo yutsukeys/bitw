@@ -1,9 +1,5 @@
 <popup-page>
-  <popup-header slot="header" [pageTitle]="'trash' | i18n" showBackButton>
-    <ng-container slot="end">
-      <app-pop-out></app-pop-out>
-    </ng-container>
-  </popup-header>
+  <popup-header slot="header" [pageTitle]="'trash' | i18n" showBackButton></popup-header>
   @if (deletedCiphers$ | async; as deletedItems) {
     @if (deletedItems.length) {
       <bit-callout type="warning" title="{{ 'warning' | i18n | titlecase }}">

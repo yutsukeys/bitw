@@ -16,7 +16,6 @@ import { SyncService } from "@bitwarden/common/vault/abstractions/sync/sync.serv
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { ToastService } from "@bitwarden/components";
 
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 import { ImportUpgradeNavigationService } from "../../../tools/popup/settings/import/import-upgrade-navigation.service";
@@ -39,15 +38,6 @@ class MockPopupHeaderComponent {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 class MockPopupPageComponent {}
-
-@Component({
-  selector: "app-pop-out",
-  template: ``,
-  changeDetection: ChangeDetectionStrategy.OnPush,
-})
-class MockPopOutComponent {
-  readonly show = input(true);
-}
 
 describe("VaultSettingsComponent", () => {
   let component: VaultSettingsComponent;
@@ -120,10 +110,10 @@ describe("VaultSettingsComponent", () => {
     })
       .overrideComponent(VaultSettingsComponent, {
         remove: {
-          imports: [PopupHeaderComponent, PopupPageComponent, PopOutComponent],
+          imports: [PopupHeaderComponent, PopupPageComponent],
         },
         add: {
-          imports: [MockPopupHeaderComponent, MockPopupPageComponent, MockPopOutComponent],
+          imports: [MockPopupHeaderComponent, MockPopupPageComponent],
         },
       })
       .compileComponents();

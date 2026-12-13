@@ -16,7 +16,6 @@ import {
   AutoConfirmWarningDialogComponent,
   AutomaticUserConfirmationService,
 } from "@bitwarden/auto-confirm/angular";
-import { PopOutComponent } from "@bitwarden/browser/platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "@bitwarden/browser/platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "@bitwarden/browser/platform/popup/layout/popup-page.component";
 import { InternalOrganizationServiceAbstraction } from "@bitwarden/common/admin-console/abstractions/organization/organization.service.abstraction";
@@ -41,7 +40,6 @@ import { UserId } from "@bitwarden/user-core";
     CommonModule,
     PopupPageComponent,
     PopupHeaderComponent,
-    PopOutComponent,
     FormFieldModule,
     ReactiveFormsModule,
     SwitchComponent,

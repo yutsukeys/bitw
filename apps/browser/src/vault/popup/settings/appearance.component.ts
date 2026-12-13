@@ -32,7 +32,6 @@ import {
 } from "@bitwarden/vault";
 
 import { PopupWidthOption } from "../../../platform/browser/browser-popup-utils";
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupCompactModeService } from "../../../platform/popup/layout/popup-compact-mode.service";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
@@ -47,7 +46,6 @@ import { PopupSizeService } from "../../../platform/popup/layout/popup-size.serv
     JslibModule,
     PopupPageComponent,
     PopupHeaderComponent,
-    PopOutComponent,
     CardComponent,
     FormFieldModule,
     SelectModule,

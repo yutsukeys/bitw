@@ -65,7 +65,6 @@ import {
 } from "../../../key-management/shared-unlock/popup/native-messaging-permission-dialog.component";
 import { BrowserApi } from "../../../platform/browser/browser-api";
 import BrowserPopupUtils from "../../../platform/browser/browser-popup-utils";
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 import { SetPinComponent } from "../components/set-pin.component";
@@ -87,7 +86,6 @@ import { AuthExtensionRoute } from "../constants/auth-extension-route.constant";
     ItemModule,
     JslibModule,
     LinkModule,
-    PopOutComponent,
     PopupHeaderComponent,
     PopupPageComponent,
     RouterModule,

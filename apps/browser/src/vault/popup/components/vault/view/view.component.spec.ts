@@ -906,7 +906,7 @@ describe("ViewComponent", () => {
       expect(result).toBe(true);
     }));
 
-    it("offers neither Autofill nor the pop-out button in a full-page tab", fakeAsync(() => {
+    it("does not offer Autofill in a full-page tab", fakeAsync(() => {
       const originalUrl = window.location.href;
       window.history.replaceState(null, "", "/popup/index.html?uilocation=tab#/view-cipher");
       try {
@@ -923,17 +923,9 @@ describe("ViewComponent", () => {
         flush();
 
         expect(component.showAutofillButton()).toBe(false);
-        expect(fixture.nativeElement.querySelector("app-pop-out")).toBeNull();
       } finally {
         window.history.replaceState(null, "", originalUrl);
       }
-    }));
-
-    it("shows the pop-out button outside a full-page tab", fakeAsync(() => {
-      fixture.detectChanges();
-      flush();
-
-      expect(fixture.nativeElement.querySelector("app-pop-out")).not.toBeNull();
     }));
 
     it("returns false when autofill is not allowed", fakeAsync(() => {

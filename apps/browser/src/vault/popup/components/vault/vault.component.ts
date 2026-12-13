@@ -73,7 +73,6 @@ import {
 } from "@bitwarden/vault";
 
 import { LockButtonComponent } from "../../../../auth/popup/account-switching/lock-button.component";
-import { PopOutComponent } from "../../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page.component";
 import { VAULT_RENDERED_EVENT } from "../../../../platform/popup/shell/vault-preview.events";
@@ -118,7 +117,6 @@ type VaultState = UnionOfValues<typeof VaultState>;
     FillAssistActiveBannerComponent,
     PopupPageComponent,
     PopupHeaderComponent,
-    PopOutComponent,
     LockButtonComponent,
     IconButtonModule,
     StatusLockupComponent,

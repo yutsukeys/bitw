@@ -23,7 +23,6 @@ import {
 } from "@bitwarden/components";
 import { AssignCollectionsComponent, CollectionAssignmentParams } from "@bitwarden/vault";
 
-import { PopOutComponent } from "../../../../../platform/popup/components/pop-out.component";
 import { PopupFooterComponent } from "../../../../../platform/popup/layout/popup-footer.component";
 import { PopupHeaderComponent } from "../../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../../platform/popup/layout/popup-page.component";
@@ -46,7 +45,6 @@ import { PopupPageComponent } from "../../../../../platform/popup/layout/popup-p
     PopupPageComponent,
     PopupHeaderComponent,
     PopupFooterComponent,
-    PopOutComponent,
   ],
 })
 // FIXME(https://bitwarden.atlassian.net/browse/PM-28231): Use Component suffix

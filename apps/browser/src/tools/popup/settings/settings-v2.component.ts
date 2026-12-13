@@ -19,7 +19,6 @@ import {
 } from "@bitwarden/components";
 
 import { LockButtonComponent } from "../../../auth/popup/account-switching/lock-button.component";
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 
@@ -36,7 +35,6 @@ import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.co
     RouterModule,
     PopupPageComponent,
     PopupHeaderComponent,
-    PopOutComponent,
     IconModule,
     ItemModule,
     LockButtonComponent,

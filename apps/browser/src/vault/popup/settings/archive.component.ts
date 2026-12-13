@@ -44,7 +44,6 @@ import {
   PasswordRepromptService,
 } from "@bitwarden/vault";
 
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 import { ROUTES_AFTER_EDIT_DELETION } from "../services/vault-popup-after-deletion-navigation.service";
@@ -59,7 +58,6 @@ import { ROUTES_AFTER_EDIT_DELETION } from "../services/vault-popup-after-deleti
     JslibModule,
     PopupPageComponent,
     PopupHeaderComponent,
-    PopOutComponent,
     StatusLockupComponent,
     SvgComponent,
     ItemModule,

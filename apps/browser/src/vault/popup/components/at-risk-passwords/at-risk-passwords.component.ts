@@ -53,7 +53,6 @@ import {
   VaultCarouselModule,
 } from "@bitwarden/vault";
 
-import { PopOutComponent } from "../../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page.component";
 import {
@@ -67,7 +66,6 @@ import { AtRiskPasswordPageService } from "./at-risk-password-page.service";
   imports: [
     PopupPageComponent,
     PopupHeaderComponent,
-    PopOutComponent,
     ItemModule,
     CommonModule,
     JslibModule,

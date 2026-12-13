@@ -6,7 +6,6 @@ import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { AsyncActionsModule, ButtonModule, DialogModule } from "@bitwarden/components";
 import { ExportComponent } from "@bitwarden/vault-export-ui";
 
-import { PopOutComponent } from "../../../../platform/popup/components/pop-out.component";
 import { PopupBackBrowserDirective } from "../../../../platform/popup/layout/popup-back.directive";
 import { PopupFooterComponent } from "../../../../platform/popup/layout/popup-footer.component";
 import { PopupHeaderComponent } from "../../../../platform/popup/layout/popup-header.component";
@@ -26,7 +25,6 @@ import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page
     PopupPageComponent,
     PopupFooterComponent,
     PopupHeaderComponent,
-    PopOutComponent,
     PopupBackBrowserDirective,
   ],
 })

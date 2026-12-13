@@ -20,7 +20,6 @@ import {
 } from "@bitwarden/components";
 import { AddEditFolderDialogComponent } from "@bitwarden/vault";
 
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 
@@ -31,7 +30,6 @@ import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.co
   imports: [
     CommonModule,
     JslibModule,
-    PopOutComponent,
     PopupPageComponent,
     PopupHeaderComponent,
     ItemModule,

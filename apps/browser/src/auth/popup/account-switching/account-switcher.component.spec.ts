@@ -20,8 +20,6 @@ import { GlobalStateProvider } from "@bitwarden/state";
 import { FakeGlobalStateProvider } from "@bitwarden/state-test-utils";
 import { LockService } from "@bitwarden/unlock";
 
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
-
 import { AccountSwitcherComponent } from "./account-switcher.component";
 import { AccountComponent } from "./account.component";
 import { AccountSwitcherService, AvailableAccount } from "./services/account-switcher.service";
@@ -72,9 +70,9 @@ describe("AccountSwitcherComponent", () => {
         { provide: I18nService, useValue: { t: (key: string) => key } },
       ],
     })
-      // Render the account rows and pop-out button as plain elements; their own specs cover them.
+      // Render the account rows as plain elements; their own specs cover them.
       .overrideComponent(AccountSwitcherComponent, {
-        remove: { imports: [AccountComponent, PopOutComponent] },
+        remove: { imports: [AccountComponent] },
         add: { schemas: [CUSTOM_ELEMENTS_SCHEMA] },
       })
       .compileComponents();

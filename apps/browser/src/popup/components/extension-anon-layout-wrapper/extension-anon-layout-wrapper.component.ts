@@ -21,7 +21,6 @@ import {
 import { I18nPipe } from "@bitwarden/ui-common";
 
 import { flagEnabled } from "../../../platform/flags";
-import { PopOutComponent } from "../../../platform/popup/components/pop-out.component";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 
@@ -79,7 +78,6 @@ const INITIAL_STATE: ExtensionAnonLayoutWrapperState = {
     AnonLayoutComponent,
     I18nPipe,
     SvgModule,
-    PopOutComponent,
     PopupPageComponent,
     PopupHeaderComponent,
     RouterModule,

@@ -14,7 +14,6 @@ import { RevealedCipherService } from "@bitwarden/common/vault/abstractions/reve
 import { ButtonModule } from "@bitwarden/components";
 import { CipherAttachmentsComponent } from "@bitwarden/vault";
 
-import { PopOutComponent } from "../../../../../platform/popup/components/pop-out.component";
 import { PopupFooterComponent } from "../../../../../platform/popup/layout/popup-footer.component";
 import { PopupHeaderComponent } from "../../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../../platform/popup/layout/popup-page.component";
@@ -33,7 +32,6 @@ import { PopupRouterCacheService } from "../../../../../platform/popup/view-cach
     PopupPageComponent,
     PopupHeaderComponent,
     PopupFooterComponent,
-    PopOutComponent,
   ],
 })
 export class AttachmentsComponent {
