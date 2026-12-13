@@ -16,8 +16,10 @@ import {
   isExternalMessage,
 } from "@bitwarden/common/platform/messaging";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
+import { UserId } from "@bitwarden/common/types/guid";
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { VaultMessages } from "@bitwarden/common/vault/enums/vault-messages.enum";
+import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { BiometricsCommands } from "@bitwarden/key-management";
 import { LockService, LockSource } from "@bitwarden/unlock";
 
@@ -41,7 +43,13 @@ import { isDefaultPasswordManagerPromptFeatureEnabled } from "../autofill/defaul
 import { DefaultPasswordManagerPromptStateAccessor } from "../autofill/default-password-manager-prompt-state.accessor";
 import { completePendingDefaultPasswordManagerApply } from "../autofill/default-password-manager-session.util";
 import { AutofillMessageCommand } from "../autofill/enums/autofill-message.enums";
-import { AUTOFILL_DENIED, AutofillOrchestrator } from "../autofill/orchestration";
+import { AutofillOutcome } from "../autofill/enums/autofill-outcome.enum";
+import {
+  AUTOFILL_DENIED,
+  AutofillOrchestrator,
+  didFillOccur,
+  shouldAutoCopyTotp,
+} from "../autofill/orchestration";
 import { AutofillLifecycleService } from "../autofill/services/abstractions/autofill-lifecycle.service";
 import { AutofillService } from "../autofill/services/abstractions/autofill.service";
 import { CipherUse } from "../autofill/services/abstractions/fill-cipher-policy";
@@ -161,6 +169,34 @@ export default class RuntimeBackground {
     BrowserApi.messageListener("runtime.background", backgroundMessageListener);
   }
 
+  /**
+   * Fills the tab for a popup that has already closed, then copies the verification code and
+   * records the use, as the popup does when it stays open for the fill.
+   *
+   * Only called from the `fillCipherForPopup` handler, behind its checks.
+   */
+  private async fillForClosedPopup(
+    tab: chrome.tabs.Tab,
+    cipher: CipherView,
+    userId: UserId,
+  ): Promise<void> {
+    try {
+      // eslint-disable-next-line no-restricted-syntax
+      const result = await this.autofillOrchestrator.unsafeAutofillTabWithCipher(tab, cipher);
+      if (!didFillOccur(result)) {
+        return;
+      }
+      if (shouldAutoCopyTotp(result)) {
+        this.platformUtilsService.copyToClipboard(result.totp);
+      }
+      if (result.outcome === AutofillOutcome.Filled) {
+        await this.main.cipherService.updateLastUsedDate(cipher.id, userId);
+      }
+    } catch (e: unknown) {
+      this.logService.error(e);
+    }
+  }
+
   // Messages that need the chrome sender and send back a response need to be registered in this method.
   async processMessageWithSender(msg: any, sender: chrome.runtime.MessageSender) {
     switch (msg.command) {
@@ -229,6 +265,12 @@ export default class RuntimeBackground {
         // The only sender of `fillCipherForPopup` is an extension page, as confirmed by the
         // `BrowserApi.senderIsInternal(sender)` guard above, so this is never reachable from a
         // content-script-placed message.
+        if (msg.finishInBackground === true) {
+          // The popup closes on this answer instead of waiting for the page to be filled, so what
+          // it would do after the fill is done here.
+          void this.fillForClosedPopup(targetTab, cipher, activeUserId);
+          return { accepted: true };
+        }
         // eslint-disable-next-line no-restricted-syntax
         return await this.autofillOrchestrator.unsafeAutofillTabWithCipher(targetTab, cipher);
       }

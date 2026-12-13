@@ -15,6 +15,7 @@ import {
   startWith,
   Subject,
   switchMap,
+  tap,
 } from "rxjs";
 
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
@@ -31,6 +32,7 @@ import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.servi
 import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
+import { CipherViewLike } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { ToastService } from "@bitwarden/components";
 import { PasswordRepromptService } from "@bitwarden/vault";
 
@@ -48,6 +50,8 @@ import { closeViewVaultItemPopout, VaultPopoutType } from "../utils/vault-popout
 })
 export class VaultPopupAutofillService {
   private _refreshCurrentTab$ = new Subject<void>();
+  /** Whether the page has anything to fill; `undefined` until the page has answered. */
+  private pageHasFields: boolean | undefined;
   private senderTabId$: Observable<number | undefined> = this.route.queryParams.pipe(
     map((params) => (params?.senderTabId ? parseInt(params.senderTabId, 10) : undefined)),
   );
@@ -169,6 +173,7 @@ export class VaultPopupAutofillService {
         }),
       );
     }),
+    tap((details) => (this.pageHasFields = details.some((d) => d.details?.fields?.length > 0))),
     debounceTime(50),
     shareReplay({ refCount: false, bufferSize: 1 }),
   );
@@ -401,6 +406,17 @@ export class VaultPopupAutofillService {
   ): Promise<boolean> {
     const tab = await firstValueFrom(this.currentAutofillTab$);
 
+    if (closePopup) {
+      const filled = await this.fillAndCloseAtOnce(
+        cipher.id,
+        cipher.reprompt,
+        skipPasswordReprompt,
+      );
+      if (filled !== undefined) {
+        return filled;
+      }
+    }
+
     const filled = await this._internalDoAutofill(cipher, tab, skipPasswordReprompt);
 
     if (filled && closePopup) {
@@ -408,6 +424,68 @@ export class VaultPopupAutofillService {
     }
 
     return filled;
+  }
+
+  private inToolbarPopup(): boolean {
+    return (
+      BrowserPopupUtils.inPopup(window) &&
+      !BrowserPopupUtils.inSingleActionPopout(window, VaultPopoutType.viewVaultItem)
+    );
+  }
+
+  /**
+   * Fills from the toolbar popup without keeping it open for the fill: the background confirms it
+   * took the request, the popup closes, and the background fills the page, copies the verification
+   * code and records the use.
+   *
+   * The popup cannot report a fill that fails after it has closed, so this is only used when the
+   * page is known to have fields; a page with none goes the slow way and gets the error message.
+   *
+   * It needs the item's id and re-prompt setting only, so a list can call it without loading the
+   * whole item first.
+   *
+   * @returns Whether the fill was handed over; `undefined` when this way does not apply here and
+   * the caller should use {@link doAutofill}.
+   */
+  async fillAndCloseAtOnce(
+    cipherId: string,
+    reprompt: CipherViewLike["reprompt"],
+    skipPasswordReprompt = false,
+  ): Promise<boolean | undefined> {
+    const tab = await firstValueFrom(this.currentAutofillTab$);
+    if (tab?.id == null || this.pageHasFields === false || !this.inToolbarPopup()) {
+      return undefined;
+    }
+
+    if (
+      !skipPasswordReprompt &&
+      reprompt !== CipherRepromptType.None &&
+      !(await this.passwordRepromptService.showPasswordPrompt())
+    ) {
+      return false;
+    }
+
+    try {
+      // The cipher is sent by id so decrypted vault data stays off the message channel.
+      const response = await BrowserApi.sendMessageWithResponse<{
+        result?: { accepted?: boolean };
+      }>("fillCipherForPopup", {
+        tabId: tab.id,
+        tabUrl: tab.url,
+        cipherId,
+        finishInBackground: true,
+      });
+      if (response?.result?.accepted !== true) {
+        this._reportAutofillFailure();
+        return false;
+      }
+    } catch (e: unknown) {
+      this._reportAutofillFailure(e);
+      return false;
+    }
+
+    BrowserApi.closePopup(window);
+    return true;
   }
 
   /**

@@ -15,6 +15,7 @@ import { LogService } from "@bitwarden/common/platform/abstractions/log.service"
 import { MessagingService } from "@bitwarden/common/platform/abstractions/messaging.service";
 import { Message, IntraprocessMessageSender } from "@bitwarden/common/platform/messaging";
 import { UserId } from "@bitwarden/common/types/guid";
+import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { VaultMessages } from "@bitwarden/common/vault/enums/vault-messages.enum";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
@@ -32,13 +33,14 @@ import { FillAssistEvent } from "../autofill/background/fill-assist-event";
 import { FillAssistEventReceiver } from "../autofill/background/fill-assist-event-receiver";
 import { AutofillMessageCommand } from "../autofill/enums/autofill-message.enums";
 import { AutofillOutcome } from "../autofill/enums/autofill-outcome.enum";
-import { AutofillOrchestrator } from "../autofill/orchestration";
+import { AutofillOrchestrator, FillResult } from "../autofill/orchestration";
 import { AutofillLifecycleService } from "../autofill/services/abstractions/autofill-lifecycle.service";
 import { AutofillService, PageDetail } from "../autofill/services/abstractions/autofill.service";
 import { CipherUse, FillCipherPolicy } from "../autofill/services/abstractions/fill-cipher-policy";
 import { createChromeTabMock } from "../autofill/spec/autofill-mocks";
 import {
   crossContextBoundary,
+  flushPromises,
   stampSender,
   tagAsExternalMessage,
 } from "../autofill/spec/testing-utils";
@@ -244,6 +246,64 @@ describe("RuntimeBackground collection dispatch", () => {
 
       expect(autofillOrchestrator.unsafeAutofillTabWithCipher).toHaveBeenCalledWith(tab, cipher);
       expect(result).toEqual({ outcome: AutofillOutcome.Filled, totp: "totp-123" });
+    });
+
+    describe("for a popup that closes without waiting", () => {
+      const message = {
+        command: "fillCipherForPopup",
+        tabId: 1,
+        tabUrl: tab.url,
+        cipherId: "cipher-1",
+        finishInBackground: true,
+      };
+      const copyToClipboard = () =>
+        (runtimeBackground as any).platformUtilsService.copyToClipboard as jest.Mock;
+      let cipherService: MockProxy<CipherService>;
+
+      beforeEach(() => {
+        cipherService = mock<CipherService>();
+        (main as any).cipherService = cipherService;
+      });
+
+      it("answers at once, then fills, copies the code and records the use", async () => {
+        let finishFill: (result: FillResult) => void = () => {};
+        autofillOrchestrator.unsafeAutofillTabWithCipher.mockReturnValue(
+          new Promise<FillResult>((resolve) => (finishFill = resolve)),
+        );
+
+        const result = await runtimeBackground.processMessageWithSender(message, popupSender);
+
+        expect(result).toEqual({ accepted: true });
+        expect(copyToClipboard()).not.toHaveBeenCalled();
+
+        finishFill({ outcome: AutofillOutcome.Filled, totp: "totp-123", canAutoCopyTotp: true });
+        await flushPromises();
+
+        expect(autofillOrchestrator.unsafeAutofillTabWithCipher).toHaveBeenCalledWith(tab, cipher);
+        expect(copyToClipboard()).toHaveBeenCalledWith("totp-123");
+        expect(cipherService.updateLastUsedDate).toHaveBeenCalledWith("cipher-1", "user-1");
+      });
+
+      it("records no use when nothing was filled", async () => {
+        autofillOrchestrator.unsafeAutofillTabWithCipher.mockResolvedValue({
+          outcome: AutofillOutcome.Absent,
+        });
+
+        await runtimeBackground.processMessageWithSender(message, popupSender);
+        await flushPromises();
+
+        expect(cipherService.updateLastUsedDate).not.toHaveBeenCalled();
+      });
+
+      it("security: is refused like any other fill from a content script", async () => {
+        const result = await runtimeBackground.processMessageWithSender(
+          message,
+          contentScriptSender,
+        );
+
+        expect(result).toEqual({ outcome: AutofillOutcome.Denied });
+        expect(autofillOrchestrator.unsafeAutofillTabWithCipher).not.toHaveBeenCalled();
+      });
     });
 
     it("looks up the cipher as a user fill", async () => {

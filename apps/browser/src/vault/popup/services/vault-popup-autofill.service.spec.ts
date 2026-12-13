@@ -519,6 +519,79 @@ describe("VaultPopupAutofillService", () => {
       });
     });
 
+    describe("doAutofill() from the toolbar popup on a page with fields", () => {
+      let answer: unknown;
+
+      beforeEach(async () => {
+        answer = { result: { accepted: true } };
+        jest.spyOn(BrowserApi, "closePopup").mockImplementation();
+        jest.spyOn(BrowserPopupUtils, "inPopup").mockReturnValue(true);
+        jest.spyOn(BrowserPopupUtils, "inSingleActionPopout").mockReturnValue(false);
+        jest
+          .spyOn(BrowserApi, "sendMessageWithResponse")
+          .mockImplementation(async (command: string) =>
+            command === "fillCipherForPopup" ? answer : { result: [{ details: { fields: [{}] } }] },
+          );
+        // The page answers the popup's question about its fields before the user can click Fill.
+        await firstValueFrom((service as any)._currentPageDetails$);
+        (service as any).currentAutofillTab$ = of({ id: 7, url: "https://example.com/login" });
+        (service as any).pageHasFields = true;
+      });
+
+      it("closes as soon as the background takes the fill, leaving the rest to it", async () => {
+        mockCipher.id = "test-cipher-id";
+        const result = await service.doAutofill(mockCipher);
+
+        expect(result).toBe(true);
+        expect(BrowserApi.sendMessageWithResponse).toHaveBeenCalledWith("fillCipherForPopup", {
+          tabId: 7,
+          tabUrl: "https://example.com/login",
+          cipherId: "test-cipher-id",
+          finishInBackground: true,
+        });
+        expect(BrowserApi.closePopup).toHaveBeenCalled();
+        // The background copies the code and records the use.
+        expect(mockPlatformUtilsService.copyToClipboard).not.toHaveBeenCalled();
+        expect(mockCipherService.updateLastUsedDate).not.toHaveBeenCalled();
+      });
+
+      it("stays open with an error when the background refuses the fill", async () => {
+        answer = { result: { outcome: AutofillOutcome.Denied } };
+
+        const result = await service.doAutofill(mockCipher);
+
+        expect(result).toBe(false);
+        expect(BrowserApi.closePopup).not.toHaveBeenCalled();
+        expect(mockToastService.showToast).toHaveBeenCalledWith(
+          expect.objectContaining({ variant: "error" }),
+        );
+      });
+
+      it("asks for the master password first and sends nothing when it is not given", async () => {
+        mockCipher.reprompt = CipherRepromptType.Password;
+        mockPasswordRepromptService.showPasswordPrompt.mockResolvedValue(false);
+
+        const result = await service.doAutofill(mockCipher);
+
+        expect(result).toBe(false);
+        expect(BrowserApi.sendMessageWithResponse).not.toHaveBeenCalledWith(
+          "fillCipherForPopup",
+          expect.anything(),
+        );
+        expect(BrowserApi.closePopup).not.toHaveBeenCalled();
+      });
+
+      it("waits for the fill when the popup is to stay open", async () => {
+        await service.doAutofill(mockCipher, false);
+
+        expect(BrowserApi.sendMessageWithResponse).toHaveBeenCalledWith(
+          "fillCipherForPopup",
+          expect.not.objectContaining({ finishInBackground: true }),
+        );
+        expect(BrowserApi.closePopup).not.toHaveBeenCalled();
+      });
+    });
+
     describe("doAutofillAndSave()", () => {
       beforeEach(() => {
         // Mocks for service._closePopup()
