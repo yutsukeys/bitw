@@ -13,7 +13,12 @@ type Fido2ActiveRequestEvent = typeof Fido2ActiveRequestEvents;
 export type RequestResult =
   | { type: Fido2ActiveRequestEvent["Refresh"] }
   | { type: Fido2ActiveRequestEvent["Abort"] }
-  | { type: Fido2ActiveRequestEvent["Continue"]; credentialId: string };
+  | {
+      type: Fido2ActiveRequestEvent["Continue"];
+      credentialId: string;
+      /** The user gave the master password for this passkey's item where they chose it. */
+      masterPasswordVerified?: boolean;
+    };
 
 export interface ActiveRequest {
   credentials: Fido2CredentialView[];

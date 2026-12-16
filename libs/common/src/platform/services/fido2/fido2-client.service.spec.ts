@@ -709,7 +709,7 @@ describe("FidoAuthenticatorService", () => {
       });
 
       it("signs in with the passkey the user chose, as their consent, without the window's choice", async () => {
-        pick.mockResolvedValue(credentialId);
+        pick.mockResolvedValue({ credentialId });
 
         await client.assertCredential(
           createParams({ userVerification: "required" }),
@@ -728,6 +728,18 @@ describe("FidoAuthenticatorService", () => {
               { id: Fido2Utils.stringToArray(credentialIdEncoded), type: "public-key" },
             ],
           }),
+          windowReference,
+          expect.anything(),
+        );
+      });
+
+      it("passes on that the user already gave the item's master password", async () => {
+        pick.mockResolvedValue({ credentialId, masterPasswordVerified: true });
+
+        await client.assertCredential(createParams(), windowReference);
+
+        expect(authenticator.getAssertion).toHaveBeenCalledWith(
+          expect.objectContaining({ assumeUserPresence: true, masterPasswordVerified: true }),
           windowReference,
           expect.anything(),
         );

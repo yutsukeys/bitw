@@ -855,6 +855,33 @@ describe("FidoAuthenticatorService", () => {
           );
         });
 
+        it("needs no window when the master password was already given where the user chose", async () => {
+          ciphers[0].reprompt = CipherRepromptType.Password;
+          params.masterPasswordVerified = true;
+          params.requireUserVerification = false;
+
+          const result = await authenticator.getAssertion(params, windowReference);
+
+          expect(userInterfaceSession.pickCredential).not.toHaveBeenCalled();
+          expect(result.authenticatorData[32] & 0b101).toBe(0b101);
+        });
+
+        it("does not take the master password as given without the user's own choice", async () => {
+          ciphers[0].reprompt = CipherRepromptType.Password;
+          params.masterPasswordVerified = true;
+          params.assumeUserPresence = false;
+          userInterfaceSession.pickCredential.mockResolvedValue({
+            cipherId: ciphers[0].id,
+            userVerified: true,
+          });
+
+          await authenticator.getAssertion(params, windowReference);
+
+          expect(userInterfaceSession.pickCredential).toHaveBeenCalledWith(
+            expect.objectContaining({ masterPasswordRepromptRequired: true }),
+          );
+        });
+
         it("fails when the master password was not given", async () => {
           ciphers[0].reprompt = CipherRepromptType.Password;
           userInterfaceSession.pickCredential.mockResolvedValue({

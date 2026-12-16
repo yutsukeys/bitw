@@ -150,6 +150,13 @@ export interface Fido2AuthenticatorGetAssertionParams {
 
   // Bypass the UI and assume that the user has already interacted with the authenticator
   assumeUserPresence?: boolean;
+
+  /**
+   * The user already gave the master password for the chosen passkey's item, where they chose
+   * it. Only meaningful with `assumeUserPresence`: the item's master password re-prompt is then
+   * met and needs no window.
+   */
+  masterPasswordVerified?: boolean;
 }
 
 export interface Fido2AuthenticatorGetAssertionResult {

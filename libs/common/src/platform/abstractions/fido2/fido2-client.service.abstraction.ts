@@ -11,19 +11,25 @@ export const FIDO2_IN_PAGE_PICK_DECLINED = "declined";
  * window of the user interface service. A client that has such a surface sets it on
  * {@link Fido2ClientService.inPagePicker}.
  */
+/** The passkey the user chose on the page. The choice counts as their consent to use it. */
+export interface Fido2InPagePick {
+  credentialId: string;
+  /** The user also gave the master password that the passkey's item requires. */
+  masterPasswordVerified?: boolean;
+}
+
 export interface Fido2InPagePicker<ParentWindowReference> {
   /**
    * @param window The page that asked for the sign-in.
    * @param credentials The vault's passkeys that can answer the request.
-   * @returns The `credentialId` the user chose, which counts as their consent to use it;
-   * {@link FIDO2_IN_PAGE_PICK_DECLINED} when they saw the list and chose nothing; `undefined`
-   * when the page cannot show the list and the window should be used.
+   * @returns The user's choice; {@link FIDO2_IN_PAGE_PICK_DECLINED} when they saw the list and
+   * chose nothing; `undefined` when the page cannot show the list and the window should be used.
    */
   pick(
     window: ParentWindowReference,
     credentials: Fido2CredentialView[],
     abortController: AbortController,
-  ): Promise<string | undefined>;
+  ): Promise<Fido2InPagePick | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined>;
 }
 
 /**

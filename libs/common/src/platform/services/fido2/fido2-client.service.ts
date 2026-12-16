@@ -23,6 +23,7 @@ import {
 } from "../../abstractions/fido2/fido2-authenticator.service.abstraction";
 import {
   FIDO2_IN_PAGE_PICK_DECLINED,
+  Fido2InPagePick,
   Fido2InPagePicker,
   AssertCredentialParams,
   AssertCredentialResult,
@@ -352,6 +353,7 @@ export class Fido2ClientService<
     }
 
     let assumeUserPresence = false;
+    let masterPasswordVerified = false;
     const picked = await this.pickInPage(params, window, abortController);
     if (picked === FIDO2_IN_PAGE_PICK_DECLINED) {
       // The user saw their passkeys and chose none: a cancelled sign-in, the same as closing
@@ -364,14 +366,18 @@ export class Fido2ClientService<
       );
     }
     if (picked !== undefined) {
-      params.allowedCredentials = [{ id: Fido2Utils.arrayToString(guidToRawFormat(picked)) }];
+      params.allowedCredentials = [
+        { id: Fido2Utils.arrayToString(guidToRawFormat(picked.credentialId)) },
+      ];
       assumeUserPresence = true;
+      masterPasswordVerified = picked.masterPasswordVerified === true;
     }
 
     const getAssertionParams = mapToGetAssertionParams({
       params,
       clientDataHash,
       assumeUserPresence,
+      masterPasswordVerified,
     });
 
     if (abortController.signal.aborted) {
@@ -436,7 +442,7 @@ export class Fido2ClientService<
     params: AssertCredentialParams,
     window: ParentWindowReference,
     abortController: AbortController,
-  ): Promise<string | undefined> {
+  ): Promise<Fido2InPagePick | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined> {
     if (this.inPagePicker == null || !params.sameOriginWithAncestors) {
       return undefined;
     }
@@ -513,6 +519,7 @@ export class Fido2ClientService<
         params,
         clientDataHash,
         assumeUserPresence,
+        masterPasswordVerified: requestResult.masterPasswordVerified === true,
       });
 
       try {
@@ -630,10 +637,12 @@ function mapToGetAssertionParams({
   params,
   clientDataHash,
   assumeUserPresence,
+  masterPasswordVerified,
 }: {
   params: AssertCredentialParams;
   clientDataHash: ArrayBuffer;
   assumeUserPresence?: boolean;
+  masterPasswordVerified?: boolean;
 }): Fido2AuthenticatorGetAssertionParams {
   const allowCredentialDescriptorList: PublicKeyCredentialDescriptor[] =
     params.allowedCredentials.map((c) => ({
@@ -654,5 +663,6 @@ function mapToGetAssertionParams({
     extensions: {},
     fallbackSupported: params.fallbackSupported,
     assumeUserPresence,
+    masterPasswordVerified,
   };
 }
