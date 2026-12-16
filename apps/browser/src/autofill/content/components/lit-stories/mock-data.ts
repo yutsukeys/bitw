@@ -132,8 +132,6 @@ export const mockI18n = {
   logInWithPasskeyAriaLabel: "Log in with passkey",
   username: "Username",
   cardNumberEndsWith: "card number ends with",
-  passkeys: "Passkeys",
-  passwords: "Passwords",
   loginSaveSuccess: "Login saved",
   notificationLoginSaveConfirmation: "saved to Bitwarden.",
   loginUpdateSuccess: "Login updated",
@@ -371,6 +369,4 @@ export const mockCipherListI18n = {
   cardNumberEndsWithText: mockI18n.cardNumberEndsWith,
   fillVerificationCodeText: mockI18n.fillVerificationCode,
   totpCodeAria: mockI18n.totpCodeAria,
-  passkeysText: mockI18n.passkeys,
-  passwordsText: mockI18n.passwords,
 };

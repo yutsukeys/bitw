@@ -19,21 +19,17 @@ export function CipherDetails({ cipher, theme }: CipherDetailsProps) {
   `;
 
   if (passkey) {
-    const showRpName = cipher.name !== passkey.rpName;
-    const secondary = cipher.login?.username || passkey.userName;
-    const firstLine = showRpName ? passkey.rpName : secondary;
-    const secondLine = showRpName ? secondary : undefined;
+    const rpName = cipher.name !== passkey.rpName ? passkey.rpName : "";
+    const username = cipher.login?.username || passkey.userName;
+    const firstLine = rpName || username;
+    const secondLine = rpName && username;
 
     return html`
       <div>
         ${name}
-        ${
-          firstLine
-            ? html`<span title=${firstLine} class=${passkeySubtitleStyles(theme)}>
-                ${Passkey({ theme, color: themes[theme].text.muted })} ${firstLine}
-              </span>`
-            : nothing
-        }
+        <span title=${firstLine} class=${passkeySubtitleStyles(theme)}>
+          ${Passkey({ theme, color: themes[theme].text.muted })} ${firstLine}
+        </span>
         ${
           secondLine
             ? html`<span title=${secondLine} class=${passkeySubtitleStyles(theme)}

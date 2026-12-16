@@ -5,7 +5,7 @@ import { nothing, render, TemplateResult } from "lit";
 import { FocusableElement } from "tabbable";
 
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
-import { EVENTS, UPDATE_PASSKEYS_HEADINGS_ON_SCROLL } from "@bitwarden/common/autofill/constants";
+import { EVENTS } from "@bitwarden/common/autofill/constants";
 import { Theme, ThemeTypes } from "@bitwarden/common/platform/enums";
 import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 
@@ -24,7 +24,7 @@ import {
   InlineMenuPasswordGenerator,
 } from "../../../../content/components/inline-menu";
 import { InlineMenuFillType, InlineMenuFillTypes } from "../../../../enums/autofill-overlay.enum";
-import { buildSvgDomElement, specialCharacterToKeyMap, throttle } from "../../../../utils";
+import { buildSvgDomElement, specialCharacterToKeyMap } from "../../../../utils";
 import { EventSecurity } from "../../../../utils/event-security";
 import { resolveTheme } from "../../../../utils/resolve-theme";
 import {
@@ -83,7 +83,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   /** Non-null asserted. Set in initAutofillInlineMenuList from message. */
   private inlineMenuFillType!: InlineMenuFillType;
   private showInlineMenuAccountCreation = false;
-  private showPasskeysLabels = false;
   private inlineMenuFilterIsActive = false;
   /** The background offers whole-vault search for the focused field. */
   private searchEnabled = false;
@@ -123,14 +122,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   private newItemButtonElement?: HTMLButtonElement;
   /** Set while the list is filtered; arrow-key navigation moves here at the list edges. */
   private showAllItemsButtonElement?: HTMLButtonElement;
-  /** Conditionally set in buildPasskeysHeadingElements, may be undefined when no passkeys. */
-  private passkeysHeadingElement?: HTMLLIElement;
-  /** Conditionally set in buildPasskeysHeadingElements, may be undefined when no login heading. */
-  private loginHeadingElement?: HTMLLIElement;
-  /** Conditionally set in buildInlineMenuListActionsItem when showPasskeysLabels and passkey cipher. */
-  private lastPasskeysListItem?: HTMLLIElement;
-  private passkeysHeadingHeight = 0;
-  private lastPasskeysListItemHeight = 0;
   private ciphersListHeight = 0;
   /** The height the top frame can fit the list into when the field lacks room (0: no cap). */
   private listMaxHeight = 0;
@@ -142,7 +133,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   private litHost?: HTMLDivElement;
   private litCipherListScrollElement?: HTMLElement;
   private readonly showCiphersPerPage = 6;
-  private readonly headingBorderClass = "inline-menu-list-heading--bordered";
   private readonly inlineMenuListWindowMessageHandlers: AutofillInlineMenuListWindowMessageHandlers =
     {
       initAutofillInlineMenuList: ({ message }) => this.initAutofillInlineMenuList(message),
@@ -200,7 +190,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       portKey,
       inlineMenuFillType = CipherType.Login,
       showInlineMenuAccountCreation = false,
-      showPasskeysLabels = false,
       inlineMenuFilterIsActive = false,
       otherSitesHeading,
       searchEnabled = false,
@@ -221,7 +210,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     this.authStatus = authStatus;
     this.inlineMenuFillType = inlineMenuFillType;
-    this.showPasskeysLabels = showPasskeysLabels;
     this.useLitComponents = useLitComponents;
     if (useLitComponents) {
       this.theme = resolveTheme(theme);
@@ -1367,7 +1355,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       InlineMenuCipherList({
         ciphers: this.ciphers.slice(0, this.currentCipherIndex),
         theme: this.theme,
-        showPasskeysLabels: this.showPasskeysLabels,
         viewButtonText: this.getTranslation("view"),
         opensInANewWindowText: this.getTranslation("opensInANewWindow"),
         fillCredentialsForText: this.getTranslation("fillCredentialsFor"),
@@ -1376,8 +1363,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
         cardNumberEndsWithText: this.getTranslation("cardNumberEndsWith"),
         fillVerificationCodeText: this.getTranslation("fillVerificationCode"),
         totpCodeAria: this.getTranslation("totpCodeAria"),
-        passkeysText: this.getTranslation("passkeys"),
-        passwordsText: this.getTranslation("passwords"),
         handleFillCipher: (cipher) =>
           this.triggerFillCipherClickEvent(cipher, !!cipher.login?.passkey),
         handleViewCipher: (cipher) =>
@@ -1749,7 +1734,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       this.currentCipherIndex++;
     }
 
-    if (!this.showPasskeysLabels && this.allCiphersLoaded()) {
+    if (this.allCiphersLoaded()) {
       this.ciphersList.removeEventListener(EVENTS.SCROLL, this.updateCiphersListOnScroll);
     }
 
@@ -1765,24 +1750,10 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     return this.currentCipherIndex >= this.ciphers.length;
   }
 
-  /**
-   * Sets up the scroll listeners for the ciphers list. These are used to trigger an update of
-   * the list of ciphers when the user scrolls to the bottom of the list. Also sets up the
-   * scroll listeners that reposition the passkeys and login headings when the user scrolls.
-   */
   private setupCipherListScrollListeners() {
-    const options: AddEventListenerOptions = { passive: true };
-    this.ciphersList.addEventListener(EVENTS.SCROLL, this.updateCiphersListOnScroll, options);
-    if (this.showPasskeysLabels) {
-      this.ciphersList.addEventListener(
-        EVENTS.SCROLL,
-        this.useEventHandlersMemo(
-          throttle(this.handleThrottledOnScrollEvent, 50),
-          UPDATE_PASSKEYS_HEADINGS_ON_SCROLL,
-        ),
-        options,
-      );
-    }
+    this.ciphersList.addEventListener(EVENTS.SCROLL, this.updateCiphersListOnScroll, {
+      passive: true,
+    });
   }
 
   /**
@@ -1812,9 +1783,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    */
   private handleDebouncedScrollEvent = () => {
     this.cipherListScrollIsDebounced = false;
-    const cipherListScrollTop = this.ciphersList.scrollTop;
-
-    this.updatePasskeysHeadingsOnScroll(cipherListScrollTop);
 
     if (this.allCiphersLoaded()) {
       return;
@@ -1841,108 +1809,11 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   }
 
   /**
-   * Throttled handler for updating the passkeys and login headings when the user scrolls the ciphers list.
-   *
-   * @param event - The scroll event.
-   */
-  private handleThrottledOnScrollEvent = (event: Event) => {
-    event.stopPropagation();
-
-    this.updatePasskeysHeadingsOnScroll(this.ciphersList.scrollTop);
-  };
-
-  /**
-   * Updates the passkeys and login headings when the user scrolls the ciphers list.
-   *
-   * @param cipherListScrollTop - The current scroll top position of the ciphers list.
-   */
-  private updatePasskeysHeadingsOnScroll = (cipherListScrollTop: number) => {
-    if (!this.showPasskeysLabels) {
-      return;
-    }
-
-    if (this.passkeysHeadingElement) {
-      this.togglePasskeysHeadingAnchored(cipherListScrollTop);
-      this.togglePasskeysHeadingBorder(cipherListScrollTop);
-    }
-
-    if (this.loginHeadingElement) {
-      this.toggleLoginHeadingBorder(cipherListScrollTop);
-    }
-  };
-
-  /**
-   * Anchors the passkeys heading to the top of the last passkey item when the user scrolls.
-   *
-   * @param cipherListScrollTop - The current scroll top position of the ciphers list.
-   */
-  private togglePasskeysHeadingAnchored(cipherListScrollTop: number) {
-    if (!this.passkeysHeadingElement || !this.lastPasskeysListItem) {
-      return;
-    }
-    if (!this.passkeysHeadingHeight) {
-      this.passkeysHeadingHeight = this.passkeysHeadingElement.offsetHeight;
-    }
-
-    const passkeysHeadingOffset = this.lastPasskeysListItem.offsetTop - this.passkeysHeadingHeight;
-    if (cipherListScrollTop >= passkeysHeadingOffset) {
-      this.passkeysHeadingElement.style.position = "relative";
-      this.passkeysHeadingElement.style.top = `${passkeysHeadingOffset}px`;
-
-      return;
-    }
-
-    this.passkeysHeadingElement.setAttribute("style", "");
-  }
-
-  /**
-   * Toggles a border on the passkeys heading on scroll, adding it when the user has
-   * scrolled at all and removing it once the user scrolls back to the top.
-   *
-   * @param cipherListScrollTop - The current scroll top position of the ciphers list.
-   */
-  private togglePasskeysHeadingBorder(cipherListScrollTop: number) {
-    if (!this.passkeysHeadingElement) {
-      return;
-    }
-    if (cipherListScrollTop < 1) {
-      this.passkeysHeadingElement.classList.remove(this.headingBorderClass);
-      return;
-    }
-
-    this.passkeysHeadingElement.classList.add(this.headingBorderClass);
-  }
-
-  /**
-   * Toggles a border on  the login heading on scroll, adding it when the user has
-   * scrolled past the last passkey item and removing it once the user scrolls back up.
-   *
-   * @param cipherListScrollTop - The current scroll top position of the ciphers list.
-   */
-  private toggleLoginHeadingBorder(cipherListScrollTop: number) {
-    if (!this.loginHeadingElement || !this.lastPasskeysListItem) {
-      return;
-    }
-    if (!this.lastPasskeysListItemHeight) {
-      this.lastPasskeysListItemHeight = this.lastPasskeysListItem.offsetHeight;
-    }
-
-    const lastPasskeyOffset = this.lastPasskeysListItem.offsetTop + this.lastPasskeysListItemHeight;
-    if (cipherListScrollTop < lastPasskeyOffset) {
-      this.loginHeadingElement.classList.remove(this.headingBorderClass);
-      return;
-    }
-
-    this.loginHeadingElement.classList.add(this.headingBorderClass);
-  }
-
-  /**
    * Builds the list item for a given cipher.
    *
    * @param cipher - The cipher to build the list item for.
    */
   private buildInlineMenuListActionsItem(cipher: InlineMenuCipherData) {
-    this.buildPasskeysHeadingElements(cipher);
     this.buildOtherSitesHeadingElement(cipher);
 
     const fillCipherElement = this.buildFillCipherElement(cipher);
@@ -1957,41 +1828,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     inlineMenuListActionsItem.classList.add("inline-menu-list-actions-item");
     inlineMenuListActionsItem.appendChild(cipherContainerElement);
 
-    if (this.showPasskeysLabels && cipher.login?.passkey) {
-      this.lastPasskeysListItem = inlineMenuListActionsItem;
-    }
-
     return inlineMenuListActionsItem;
-  }
-
-  /**
-   * Builds the passkeys and login headings for the list of cipher items.
-   *
-   * @param cipher - The cipher that will follow the heading.
-   */
-  private buildPasskeysHeadingElements(cipher: InlineMenuCipherData) {
-    if (!this.showPasskeysLabels || (this.passkeysHeadingElement && this.loginHeadingElement)) {
-      return;
-    }
-
-    const passkeyData = cipher.login?.passkey;
-    if (!this.passkeysHeadingElement && passkeyData) {
-      this.passkeysHeadingElement = globalThis.document.createElement("li");
-      this.passkeysHeadingElement.classList.add("inline-menu-list-heading");
-      this.passkeysHeadingElement.textContent = this.getTranslation("passkeys");
-      this.ciphersList.appendChild(this.passkeysHeadingElement);
-
-      return;
-    }
-
-    if (!this.passkeysHeadingElement || this.loginHeadingElement || passkeyData) {
-      return;
-    }
-
-    this.loginHeadingElement = globalThis.document.createElement("li");
-    this.loginHeadingElement.classList.add("inline-menu-list-heading");
-    this.loginHeadingElement.textContent = this.getTranslation("passwords");
-    this.ciphersList.appendChild(this.loginHeadingElement);
   }
 
   /**
@@ -2617,37 +2454,19 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return cipherDetailsElement;
     }
 
-    let rpNameSubtitle: HTMLSpanElement | undefined;
-    if (cipher.name !== passkey.rpName) {
-      const element = this.buildCipherSubtitleElement(passkey.rpName);
-      if (element) {
-        rpNameSubtitle = element;
-        rpNameSubtitle.prepend(buildSvgDomElement(passkeyIcon));
-        rpNameSubtitle.classList.add("cipher-subtitle--passkey");
-        cipherDetailsElement.appendChild(rpNameSubtitle);
-      }
-    }
+    const rpName = cipher.name !== passkey.rpName ? passkey.rpName : "";
+    const username = login.username || passkey.userName;
 
-    if (login.username) {
-      const usernameSubtitle = this.buildCipherSubtitleElement(login.username);
-      if (usernameSubtitle) {
-        if (!rpNameSubtitle) {
-          usernameSubtitle.prepend(buildSvgDomElement(passkeyIcon));
-          usernameSubtitle.classList.add("cipher-subtitle--passkey");
-        }
-        cipherDetailsElement.appendChild(usernameSubtitle);
-      }
+    // The icon must stay visible even when the site name repeats and there is no username.
+    const subtitle = globalThis.document.createElement("span");
+    subtitle.classList.add("cipher-subtitle", "cipher-subtitle--passkey");
+    subtitle.title = rpName || username || this.getTranslation("typePasskey");
+    subtitle.append(buildSvgDomElement(passkeyIcon), subtitle.title);
+    cipherDetailsElement.appendChild(subtitle);
 
-      return cipherDetailsElement;
-    }
-
-    const passkeySubtitle = this.buildCipherSubtitleElement(passkey.userName);
-    if (passkeySubtitle) {
-      if (!rpNameSubtitle) {
-        passkeySubtitle.prepend(buildSvgDomElement(passkeyIcon));
-        passkeySubtitle.classList.add("cipher-subtitle--passkey");
-      }
-      cipherDetailsElement.appendChild(passkeySubtitle);
+    const usernameSubtitle = rpName && this.buildCipherSubtitleElement(username);
+    if (usernameSubtitle) {
+      cipherDetailsElement.appendChild(usernameSubtitle);
     }
 
     return cipherDetailsElement;
@@ -2922,7 +2741,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   private enterSearchMode(initialText?: string) {
     if (!this.searchMode) {
       this.searchMode = true;
-      this.showPasskeysLabels = false;
       this.otherSitesHeadingElement = undefined;
       const searchRow = this.searchRowElement ?? this.buildSearchRow();
       // The empty state's message and footer stay until the suggestions replace them, so the
@@ -3219,8 +3037,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     this.ciphers = Array.isArray(ciphers) ? ciphers : [];
     this.currentCipherIndex = 0;
     this.searchHasMore = !!hasMore;
-    this.passkeysHeadingElement = undefined;
-    this.loginHeadingElement = undefined;
     this.otherSitesHeadingElement = undefined;
     // Only the suggestions (empty query) keep the "Other example.com sites" grouping.
     this.otherSitesHeading = this.searchInputElement?.value.trim()
@@ -3660,7 +3476,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    */
   private focusNextListItem(currentListItem: HTMLElement) {
     let nextListItem = currentListItem.nextSibling as HTMLElement;
-    if (this.listItemIsHeadingElement(nextListItem)) {
+    if (nextListItem && nextListItem === this.otherSitesHeadingElement) {
       nextListItem = nextListItem.nextSibling as HTMLElement;
     }
 
@@ -3677,7 +3493,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     }
 
     let firstListItem = currentListItem.parentElement?.firstChild as HTMLElement;
-    if (this.listItemIsHeadingElement(firstListItem)) {
+    if (firstListItem && firstListItem === this.otherSitesHeadingElement) {
       firstListItem = firstListItem.nextSibling as HTMLElement;
     }
 
@@ -3693,7 +3509,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    */
   private focusPreviousListItem(currentListItem: HTMLElement) {
     let previousListItem = currentListItem.previousSibling as HTMLElement;
-    if (this.listItemIsHeadingElement(previousListItem)) {
+    if (previousListItem && previousListItem === this.otherSitesHeadingElement) {
       previousListItem = previousListItem.previousSibling as HTMLElement;
     }
 
@@ -3755,18 +3571,5 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    */
   private isFilledByIdentityCipher = () => {
     return this.inlineMenuFillType === CipherType.Identity;
-  };
-
-  /**
-   * Identifies if the passed list item is a heading element.
-   *
-   * @param listItem - The list item to check.
-   */
-  private listItemIsHeadingElement = (listItem: HTMLElement) => {
-    return (
-      listItem === this.passkeysHeadingElement ||
-      listItem === this.loginHeadingElement ||
-      (!!listItem && listItem === this.otherSitesHeadingElement)
-    );
   };
 }

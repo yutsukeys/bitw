@@ -7,6 +7,7 @@ import {
   mockCipherListI18n,
   mockI18n,
   mockLoginCiphers,
+  mockPasskeyCiphers,
   mockPasskeysAndPasswords,
   mockTotpCiphers,
 } from "../../lit-stories/mock-data";
@@ -49,37 +50,17 @@ describe("InlineMenuCipherList", () => {
     });
   });
 
-  describe("passkey headings", () => {
-    it("renders passkey and password headings when both cipher types are present", () => {
-      const values = litValues(
-        InlineMenuCipherList({
-          ...baseProps,
-          ciphers: mockPasskeysAndPasswords,
-        }),
-      );
+  it.each([
+    ["passwords", mockLoginCiphers],
+    ["passkeys", mockPasskeyCiphers],
+    ["passkeys and passwords", mockPasskeysAndPasswords],
+  ] as const)("renders only the supplied rows for %s", (_, ciphers) => {
+    const values = litValues(InlineMenuCipherList({ ...baseProps, ciphers }));
 
-      const items = values[1] as unknown[];
-      const headingTexts = items
-        .filter((item): item is unknown[] => Array.isArray(item))
-        .map((item) => item[1]);
-
-      expect(headingTexts).toEqual([mockI18n.passkeys, mockI18n.passwords]);
-      expect(
-        (InlineMenuCipherItem as jest.Mock).mock.calls.map(([props]) => props.cipher.id),
-      ).toEqual(["1", "2", "3"]);
-    });
-
-    it("does not render headings when only password ciphers are present", () => {
-      const values = litValues(
-        InlineMenuCipherList({
-          ...baseProps,
-          ciphers: mockLoginCiphers,
-        }),
-      );
-
-      expect(values[1] as unknown[]).toHaveLength(mockLoginCiphers.length);
-      expect(InlineMenuCipherItem).toHaveBeenCalledTimes(mockLoginCiphers.length);
-    });
+    expect(values[1]).toEqual(ciphers.map(() => "cipher-item"));
+    expect(jest.mocked(InlineMenuCipherItem).mock.calls.map(([props]) => props.cipher)).toEqual(
+      ciphers,
+    );
   });
 
   describe("handlers", () => {

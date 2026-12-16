@@ -41,7 +41,6 @@ export type InitAutofillInlineMenuListMessage = AutofillInlineMenuListMessage & 
   ciphers?: InlineMenuCipherData[];
   inlineMenuFillType?: InlineMenuFillType;
   showInlineMenuAccountCreation?: boolean;
-  showPasskeysLabels?: boolean;
   inlineMenuFilterIsActive?: boolean;
   otherSitesHeading?: string;
   searchEnabled?: boolean;

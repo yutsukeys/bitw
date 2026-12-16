@@ -13,10 +13,12 @@ import {
 import { CipherDetails } from "../cipher-details";
 
 jest.mock("lit", () => jest.requireActual("../../lit-stories/lit-jest-mocks").litMock);
+jest.mock("../../icons", () => ({ Passkey: jest.fn(() => "passkey-icon") }));
 
 describe("CipherDetails", () => {
   const SUBTITLE_SLOT = 1;
-  const PASSKEY_SECOND_LINE_SLOT = 2;
+  const PASSKEY_FIRST_LINE_SLOT = 4;
+  const PASSKEY_SECOND_LINE_SLOT = 5;
 
   it("renders login username as the subtitle", () => {
     const values = litValues(
@@ -57,6 +59,18 @@ describe("CipherDetails", () => {
   });
 
   describe("passkey", () => {
+    it("keeps the passkey icon when there is no subtitle text", () => {
+      const cipher = mockPasskeyCiphers[1];
+      const values = litValues(
+        CipherDetails({
+          theme: ThemeTypes.Light,
+          cipher: { ...cipher, login: { passkey: { rpName: cipher.name, userName: "" } } },
+        }),
+      );
+
+      expect(values).toContain("passkey-icon");
+    });
+
     it("shows rpName when it differs from the cipher name", () => {
       const cipher = mockPasskeyCiphers[0];
       const values = litValues(
@@ -66,7 +80,7 @@ describe("CipherDetails", () => {
         }),
       );
 
-      expect(values[SUBTITLE_SLOT]).toContain(cipher.login!.passkey!.rpName);
+      expect(values[PASSKEY_FIRST_LINE_SLOT]).toBe(cipher.login!.passkey!.rpName);
       expect(values[PASSKEY_SECOND_LINE_SLOT]).toContain(cipher.login!.passkey!.userName);
     });
 
@@ -79,7 +93,7 @@ describe("CipherDetails", () => {
         }),
       );
 
-      expect(values[SUBTITLE_SLOT]).toContain(cipher.login!.passkey!.userName);
+      expect(values[PASSKEY_FIRST_LINE_SLOT]).toBe(cipher.login!.passkey!.userName);
       expect(values[PASSKEY_SECOND_LINE_SLOT]).toBe(nothing);
     });
   });

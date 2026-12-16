@@ -347,7 +347,6 @@ describe("AutofillInlineMenuList", () => {
             ciphers,
             portKey,
             useLitComponents: true,
-            showPasskeysLabels: true,
           }),
         );
         await flushPromises();
@@ -355,7 +354,6 @@ describe("AutofillInlineMenuList", () => {
         expect(InlineMenuCipherList).toHaveBeenCalledWith(
           expect.objectContaining({
             ciphers,
-            showPasskeysLabels: true,
             handleFillCipher: expect.any(Function),
             handleViewCipher: expect.any(Function),
             onTotpPeriodElapsed: expect.any(Function),
@@ -2132,6 +2130,9 @@ describe("AutofillInlineMenuList", () => {
       });
 
       it("creates the view for a list of login ciphers", () => {
+        const list = autofillInlineMenuList["ciphersList"];
+        expect(list.querySelector(".inline-menu-list-heading")).toBeNull();
+        expect(list.querySelector(".cipher-subtitle--passkey")).toBeNull();
         expect(autofillInlineMenuList["inlineMenuListContainer"]).toMatchSnapshot();
       });
 
@@ -2335,7 +2336,6 @@ describe("AutofillInlineMenuList", () => {
                     },
                   }),
                 ],
-                showPasskeysLabels: true,
                 portKey,
               }),
             );
@@ -2634,7 +2634,11 @@ describe("AutofillInlineMenuList", () => {
         let loginCipher2: InlineMenuCipherData;
         let loginCipher3: InlineMenuCipherData;
         let loginCipher4: InlineMenuCipherData;
-        const borderClass = "inline-menu-list-heading--bordered";
+        const translations = {
+          ...overlayPagesTranslations,
+          logInWithPasskeyAriaLabel: "Log in with passkey",
+          typePasskey: "Passkey",
+        };
 
         beforeEach(() => {
           passkeyCipher1 = createAutofillOverlayCipherDataMock(1, {
@@ -2701,7 +2705,7 @@ describe("AutofillInlineMenuList", () => {
                 loginCipher3,
                 loginCipher4,
               ],
-              showPasskeysLabels: true,
+              translations,
               portKey,
             }),
           );
@@ -2711,90 +2715,84 @@ describe("AutofillInlineMenuList", () => {
           expect(autofillInlineMenuList["inlineMenuListContainer"]).toMatchSnapshot();
         });
 
-        describe("passkeys headings on scroll", () => {
-          it("adds a border class to the passkeys and login headings when the user scrolls the cipher list container", () => {
-            autofillInlineMenuList["ciphersList"].scrollTop = 300;
+        it("marks only the passkey rows in a mixed list without section headings", () => {
+          const list = autofillInlineMenuList["ciphersList"];
+          expect(list.querySelector(".inline-menu-list-heading")).toBeNull();
+          const rows = Array.from(list.querySelectorAll(".fill-cipher-button"));
+          expect(
+            rows.map((row) => row.querySelectorAll(".cipher-subtitle--passkey svg").length),
+          ).toEqual([1, 1, 1, 0, 0, 0]);
+          expect(rows[0].getAttribute("aria-label")).toBe(
+            "Log in with passkey https://example.com",
+          );
+        });
 
-            autofillInlineMenuList["ciphersList"].dispatchEvent(new Event("scroll"));
+        it.each([
+          [0, true],
+          [3, false],
+        ] as const)(
+          "uses the selected sign-in method for row %i of the same login",
+          (index, usePasskey) => {
+            const buttons =
+              autofillInlineMenuList["ciphersList"].querySelectorAll(".fill-cipher-button");
+            buttons[index].dispatchEvent(new Event("click"));
 
-            expect(
-              autofillInlineMenuList["passkeysHeadingElement"].classList.contains(borderClass),
-            ).toBe(true);
-            expect(autofillInlineMenuList["passkeysHeadingElement"].style.position).toBe(
-              "relative",
+            expect(globalThis.parent.postMessage).toHaveBeenCalledWith(
+              expect.objectContaining({
+                command: "fillAutofillInlineMenuCipher",
+                inlineMenuCipherId: "1",
+                usePasskey,
+              }),
+              expectedOrigin,
             );
-            expect(
-              autofillInlineMenuList["loginHeadingElement"].classList.contains(borderClass),
-            ).toBe(true);
+          },
+        );
+
+        it("identifies a passkey without a username in a passkey-only list", async () => {
+          const cipher = createAutofillOverlayCipherDataMock(1, {
+            name: "example.com",
+            login: { passkey: { rpName: "example.com", userName: "" } },
           });
+          postWindowMessage(
+            createInitAutofillInlineMenuListMessageMock({
+              ciphers: [cipher],
+              translations,
+              portKey,
+            }),
+          );
+          await flushPromises();
 
-          it("removes the border class from the passkeys and login headings when the user scrolls the cipher list container to the top", () => {
-            jest.useFakeTimers();
-            autofillInlineMenuList["ciphersList"].scrollTop = 300;
-
-            autofillInlineMenuList["ciphersList"].dispatchEvent(new Event("scroll"));
-            jest.advanceTimersByTime(75);
-
-            autofillInlineMenuList["ciphersList"].scrollTop = -1;
-            autofillInlineMenuList["ciphersList"].dispatchEvent(new Event("scroll"));
-
-            expect(
-              autofillInlineMenuList["passkeysHeadingElement"].classList.contains(borderClass),
-            ).toBe(false);
-            expect(autofillInlineMenuList["passkeysHeadingElement"].style.position).toBe("");
-            expect(
-              autofillInlineMenuList["loginHeadingElement"].classList.contains(borderClass),
-            ).toBe(false);
-          });
-
-          it("loads each page of ciphers until the list of updated ciphers is exhausted", () => {
-            jest.useFakeTimers();
-            autofillInlineMenuList["ciphersList"].scrollTop = 10;
-            jest.spyOn(autofillInlineMenuList as any, "loadPageOfCiphers");
-
-            autofillInlineMenuList["ciphersList"].dispatchEvent(new Event("scroll"));
-            jest.advanceTimersByTime(1000);
-            autofillInlineMenuList["ciphersList"].dispatchEvent(new Event("scroll"));
-            jest.runAllTimers();
-
-            expect(autofillInlineMenuList["loadPageOfCiphers"]).toHaveBeenCalledTimes(1);
-          });
+          const list = autofillInlineMenuList["ciphersList"];
+          expect(list.children).toHaveLength(1);
+          expect(list.querySelector(".cipher-subtitle--passkey svg")).not.toBeNull();
+          expect(list.querySelector(".cipher-subtitle--passkey").textContent).toBe("Passkey");
         });
 
-        it("skips the logins heading when the user presses ArrowDown to focus the next list item", () => {
-          const cipherContainerElements =
-            autofillInlineMenuList["inlineMenuListContainer"].querySelectorAll("li");
-          const viewCipherButton = cipherContainerElements[3].querySelector(".view-cipher-button");
-          const fillCipherButton = cipherContainerElements[5].querySelector(".fill-cipher-button");
-          jest.spyOn(fillCipherButton as HTMLElement, "focus");
+        it("loads the remaining rows on scroll without adding headings", () => {
+          jest.useFakeTimers();
+          const list = autofillInlineMenuList["ciphersList"];
+          expect(list.children).toHaveLength(6);
+          list.scrollTop = 10;
+          list.dispatchEvent(new Event("scroll"));
+          jest.runAllTimers();
 
-          viewCipherButton.dispatchEvent(new KeyboardEvent("keyup", { code: "ArrowDown" }));
-
-          expect((fillCipherButton as HTMLElement).focus).toHaveBeenCalled();
+          expect(list.children).toHaveLength(7);
+          expect(list.querySelectorAll(".fill-cipher-button")).toHaveLength(7);
         });
 
-        it("skips the passkeys heading when the user presses ArrowDown to focus the first list item", () => {
-          const cipherContainerElements =
-            autofillInlineMenuList["inlineMenuListContainer"].querySelectorAll("li");
-          const viewCipherButton = cipherContainerElements[7].querySelector(".view-cipher-button");
-          const fillCipherButton = cipherContainerElements[1].querySelector(".fill-cipher-button");
-          jest.spyOn(fillCipherButton as HTMLElement, "focus");
+        it.each([
+          ["ArrowDown", 2, 3],
+          ["ArrowUp", 3, 2],
+          ["ArrowDown", 5, 0],
+        ] as const)("moves focus with %s from row %i to row %i", (code, from, to) => {
+          const rows = autofillInlineMenuList["ciphersList"].querySelectorAll("li");
+          const viewButton = rows[from].querySelector(".view-cipher-button");
+          const fillButton = rows[to].querySelector<HTMLButtonElement>(".fill-cipher-button");
+          jest.spyOn(fillButton, "focus");
 
-          viewCipherButton.dispatchEvent(new KeyboardEvent("keyup", { code: "ArrowDown" }));
+          viewButton.dispatchEvent(new KeyboardEvent("keyup", { code }));
 
-          expect((fillCipherButton as HTMLElement).focus).toHaveBeenCalled();
-        });
-
-        it("skips the logins heading when the user presses ArrowUp to focus the previous list item", () => {
-          const cipherContainerElements =
-            autofillInlineMenuList["inlineMenuListContainer"].querySelectorAll("li");
-          const viewCipherButton = cipherContainerElements[5].querySelector(".view-cipher-button");
-          const fillCipherButton = cipherContainerElements[3].querySelector(".fill-cipher-button");
-          jest.spyOn(fillCipherButton as HTMLElement, "focus");
-
-          viewCipherButton.dispatchEvent(new KeyboardEvent("keyup", { code: "ArrowUp" }));
-
-          expect((fillCipherButton as HTMLElement).focus).toHaveBeenCalled();
+          expect(fillButton.focus).toHaveBeenCalled();
         });
       });
     });

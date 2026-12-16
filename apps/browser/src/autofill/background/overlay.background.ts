@@ -277,7 +277,6 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   }
   private isInlineMenuButtonVisible: boolean = false;
   private isInlineMenuListVisible: boolean = false;
-  private showPasskeysLabelsWithinInlineMenu: boolean = false;
   /** How closely each inline menu cipher belongs to the page it was ranked for. */
   private inlineMenuCipherRanks = new WeakMap<CipherView, CipherUrlRankDetail>();
   /** "Other example.com sites", the heading above the rank-4 rows of the inline menu list. */
@@ -709,7 +708,6 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       command: "updateAutofillInlineMenuListCiphers",
       ciphers,
       showInlineMenuAccountCreation: this.shouldShowInlineMenuAccountCreation(),
-      showPasskeysLabels: this.showPasskeysLabelsWithinInlineMenu,
       otherSitesHeading: this.inlineMenuOtherSitesHeading,
       inlineMenuFilterIsActive: this.inlineMenuFilterIsActive,
       focusedFieldHasValue: await this.checkFocusedFieldHasValue(tab),
@@ -844,7 +842,6 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       unfilteredInlineMenuCiphersArray,
     );
     let inlineMenuCipherData: InlineMenuCipherData[];
-    this.showPasskeysLabelsWithinInlineMenu = false;
 
     if (this.shouldShowInlineMenuAccountCreation()) {
       inlineMenuCipherData = await this.buildInlineMenuAccountCreationCiphers(
@@ -1465,13 +1462,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       }
     }
 
-    if (passkeyCipherData.length) {
-      this.showPasskeysLabelsWithinInlineMenu =
-        passkeyCipherData.length > 0 && inlineMenuCipherData.length > 0;
-      return passkeyCipherData.concat(inlineMenuCipherData);
-    }
-
-    return inlineMenuCipherData;
+    return passkeyCipherData.concat(inlineMenuCipherData);
   }
 
   /**
@@ -4374,9 +4365,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         "confirm",
         "fill",
         "opensInANewWindow",
-        "passkeys",
+        "typePasskey",
         "passwordRegenerated",
-        "passwords",
         "regeneratePassword",
         // the generator options under the generated password
         "options",
@@ -5262,7 +5252,6 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         ? AutofillOverlayPort.ListMessageConnector
         : AutofillOverlayPort.ButtonMessageConnector,
       inlineMenuFillType: this.focusedFieldData?.inlineMenuFillType,
-      showPasskeysLabels: this.showPasskeysLabelsWithinInlineMenu,
       otherSitesHeading: isInlineMenuListPort ? this.inlineMenuOtherSitesHeading : undefined,
       searchEnabled: isInlineMenuListPort ? this.isInlineMenuSearchEnabled() : undefined,
       searchEmptyMessage: isInlineMenuListPort

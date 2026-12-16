@@ -1237,7 +1237,6 @@ describe("OverlayBackground", () => {
       expect(listPortSpy.postMessage).toHaveBeenCalledWith({
         command: "updateAutofillInlineMenuListCiphers",
         showInlineMenuAccountCreation: false,
-        showPasskeysLabels: false,
         inlineMenuFilterIsActive: false,
         focusedFieldHasValue: false,
         searchEnabled: expect.any(Boolean),
@@ -1658,7 +1657,6 @@ describe("OverlayBackground", () => {
       expect(listPortSpy.postMessage).toHaveBeenCalledWith({
         command: "updateAutofillInlineMenuListCiphers",
         showInlineMenuAccountCreation: false,
-        showPasskeysLabels: false,
         inlineMenuFilterIsActive: false,
         focusedFieldHasValue: false,
         searchEnabled: expect.any(Boolean),
@@ -1698,7 +1696,6 @@ describe("OverlayBackground", () => {
         expect(listPortSpy.postMessage).toHaveBeenCalledWith({
           command: "updateAutofillInlineMenuListCiphers",
           showInlineMenuAccountCreation: true,
-          showPasskeysLabels: false,
           inlineMenuFilterIsActive: false,
           focusedFieldHasValue: false,
           searchEnabled: expect.any(Boolean),
@@ -1741,7 +1738,6 @@ describe("OverlayBackground", () => {
         expect(listPortSpy.postMessage).toHaveBeenCalledWith({
           command: "updateAutofillInlineMenuListCiphers",
           showInlineMenuAccountCreation: true,
-          showPasskeysLabels: false,
           inlineMenuFilterIsActive: false,
           focusedFieldHasValue: false,
           searchEnabled: expect.any(Boolean),
@@ -1815,7 +1811,6 @@ describe("OverlayBackground", () => {
         expect(listPortSpy.postMessage).toHaveBeenCalledWith({
           command: "updateAutofillInlineMenuListCiphers",
           showInlineMenuAccountCreation: true,
-          showPasskeysLabels: false,
           inlineMenuFilterIsActive: false,
           focusedFieldHasValue: false,
           searchEnabled: expect.any(Boolean),
@@ -1857,7 +1852,6 @@ describe("OverlayBackground", () => {
         expect(listPortSpy.postMessage).toHaveBeenCalledWith({
           command: "updateAutofillInlineMenuListCiphers",
           showInlineMenuAccountCreation: true,
-          showPasskeysLabels: false,
           inlineMenuFilterIsActive: false,
           focusedFieldHasValue: false,
           searchEnabled: expect.any(Boolean),
@@ -1949,7 +1943,6 @@ describe("OverlayBackground", () => {
           },
         ],
         showInlineMenuAccountCreation: false,
-        showPasskeysLabels: true,
         inlineMenuFilterIsActive: false,
         focusedFieldHasValue: false,
         searchEnabled: expect.any(Boolean),
@@ -2018,7 +2011,6 @@ describe("OverlayBackground", () => {
           },
         ],
         showInlineMenuAccountCreation: false,
-        showPasskeysLabels: false,
         inlineMenuFilterIsActive: false,
         focusedFieldHasValue: false,
         searchEnabled: expect.any(Boolean),
@@ -2087,7 +2079,6 @@ describe("OverlayBackground", () => {
           },
         ],
         showInlineMenuAccountCreation: false,
-        showPasskeysLabels: false,
         inlineMenuFilterIsActive: false,
         focusedFieldHasValue: false,
         searchEnabled: expect.any(Boolean),
@@ -2781,7 +2772,6 @@ describe("OverlayBackground", () => {
           command: "updateAutofillInlineMenuListCiphers",
           ciphers: [],
           showInlineMenuAccountCreation: true,
-          showPasskeysLabels: false,
           inlineMenuFilterIsActive: false,
           focusedFieldHasValue: false,
           searchEnabled: expect.any(Boolean),
@@ -6076,7 +6066,7 @@ describe("OverlayBackground", () => {
       beforeEach(() => {
         openManagerTabSpy = jest
           .spyOn(overlayBackground as any, "openManagerTab")
-          .mockResolvedValue();
+          .mockResolvedValue(undefined);
       });
 
       it("returns early if the passed cipher ID does not match one of the inline menu ciphers", async () => {
