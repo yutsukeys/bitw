@@ -1,27 +1,27 @@
 import { inject, Injectable, signal } from "@angular/core";
 import { firstValueFrom, Observable } from "rxjs";
 
+import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
+import { ListResponse } from "@bitwarden/common/models/response/list.response";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherRepromptType } from "@bitwarden/common/vault/enums";
+import { CipherResponse } from "@bitwarden/common/vault/models/response/cipher.response";
 import { CipherAuthorizationService } from "@bitwarden/common/vault/services/cipher-authorization.service";
 import { DialogService, ToastService } from "@bitwarden/components";
 import { PasswordRepromptService } from "@bitwarden/vault";
 
 import { PopupCipherViewLike } from "../../views/popup-cipher.view";
 
-/**
- * Ids per bulk request. The server accepts up to 500, but one request reports nothing until it
- * ends, so a few hundred items looked stalled at "0 of N". Smaller requests let the count (and the
- * list) move as the action goes.
- */
-export const BULK_CHUNK_SIZE = 25;
+// Each request can trigger a full sync on this device, so use the server's maximum batch size.
+export const BULK_CHUNK_SIZE = 500;
 
 export interface BulkProgress {
+  /** Items confirmed by the server. The spinner stays visible through the local write. */
   done: number;
   total: number;
 }
@@ -44,6 +44,7 @@ const idOf = (cipher: PopupCipherViewLike) => String(cipher.id);
  */
 @Injectable()
 export class VaultManageBulkService {
+  private readonly apiService = inject(ApiService);
   private readonly cipherService = inject(CipherService);
   private readonly authorization = inject(CipherAuthorizationService);
   private readonly accountService = inject(AccountService);
@@ -79,14 +80,16 @@ export class VaultManageBulkService {
     if (!confirmed) {
       return false;
     }
-    return this.run(allowed.length, async (userId, step) => {
-      for (const ids of chunk(allowed.map(idOf), BULK_CHUNK_SIZE)) {
-        await this.cipherService.softDeleteManyWithServer(ids, userId);
-        step(ids.length);
-      }
-      this.success(allowed.length === 1 ? "deletedItem" : "deletedItems");
-      this.warnSkipped(skipped);
-    });
+    return this.run(
+      allowed,
+      skipped,
+      allowed.length === 1 ? "deletedItem" : "deletedItems",
+      async (ids, userId, advance) => {
+        await this.apiService.send("PUT", "/ciphers/delete", { ids }, userId, false);
+        advance(ids.length);
+        await this.cipherService.softDelete(ids, userId);
+      },
+    );
   }
 
   async deletePermanently(ciphers: PopupCipherViewLike[]): Promise<boolean> {
@@ -128,14 +131,16 @@ export class VaultManageBulkService {
     if (!confirmed) {
       return false;
     }
-    return this.run(allowed.length, async (userId, step) => {
-      for (const ids of chunk(allowed.map(idOf), BULK_CHUNK_SIZE)) {
-        await this.cipherService.deleteManyWithServer(ids, userId);
-        step(ids.length);
-      }
-      this.success(one ? "permanentlyDeletedItem" : "permanentlyDeletedItems");
-      this.warnSkipped(skipped);
-    });
+    return this.run(
+      allowed,
+      skipped,
+      one ? "permanentlyDeletedItem" : "permanentlyDeletedItems",
+      async (ids, userId, advance) => {
+        await this.apiService.send("DELETE", "/ciphers", { ids }, userId, false);
+        advance(ids.length);
+        await this.cipherService.delete(ids, userId);
+      },
+    );
   }
 
   async restore(ciphers: PopupCipherViewLike[]): Promise<boolean> {
@@ -146,14 +151,32 @@ export class VaultManageBulkService {
       this.warnSkipped(skipped);
       return false;
     }
-    return this.run(allowed.length, async (userId, step) => {
-      for (const ids of chunk(allowed.map(idOf), BULK_CHUNK_SIZE)) {
-        await this.cipherService.restoreManyWithServer(ids, userId);
-        step(ids.length);
-      }
-      this.success(allowed.length === 1 ? "restoredItem" : "restoredItems");
-      this.warnSkipped(skipped);
-    });
+    return this.run(
+      allowed,
+      skipped,
+      allowed.length === 1 ? "restoredItem" : "restoredItems",
+      async (ids, userId, advance) => {
+        const response = await this.apiService.send(
+          "PUT",
+          "/ciphers/restore",
+          { ids },
+          userId,
+          true,
+        );
+        // The response can omit items. Keep their local copies in the trash for retry.
+        const pending = new Set(ids);
+        const restored = new ListResponse(response, CipherResponse).data
+          .filter((c) => c.revisionDate && pending.delete(c.id))
+          .map(({ id, revisionDate }) => ({ id, revisionDate }));
+        if (restored.length > 0) {
+          advance(restored.length);
+          await this.cipherService.restore(restored, userId);
+        }
+        if (pending.size > 0) {
+          throw new Error("The server did not confirm every restore.");
+        }
+      },
+    );
   }
 
   /** Asks for the master password once when any of the items requires it. */
@@ -187,18 +210,30 @@ export class VaultManageBulkService {
     }
   }
 
+  // The SDK's bulk methods rewrite the encrypted vault for every item. Pair each request with
+  // one local array update and finish that write before the next batch reads the vault.
   private async run(
-    total: number,
-    work: (userId: UserId, step: (n: number) => void) => Promise<void>,
+    allowed: PopupCipherViewLike[],
+    skipped: number,
+    successKey: string,
+    applyBatch: (ids: string[], userId: UserId, advance: (count: number) => void) => Promise<void>,
   ): Promise<boolean> {
+    const total = allowed.length;
     this.progress.set({ done: 0, total });
     try {
       const userId = await firstValueFrom(this.accountService.activeAccount$.pipe(getUserId));
-      await work(userId, (n) =>
-        this.progress.update((p) => (p ? { ...p, done: Math.min(p.total, p.done + n) } : p)),
-      );
+      let done = 0;
+      for (const ids of chunk(allowed.map(idOf), BULK_CHUNK_SIZE)) {
+        await applyBatch(ids, userId, (count) => {
+          done += count;
+          this.progress.set({ done, total });
+        });
+      }
+      this.success(successKey);
+      this.warnSkipped(skipped);
       return true;
     } catch (e) {
+      // A server or storage error: it names the request, never an item's contents.
       this.logService.error(e);
       this.toastService.showToast({
         variant: "error",

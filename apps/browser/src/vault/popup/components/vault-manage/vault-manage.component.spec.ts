@@ -1,6 +1,6 @@
 import { ScrollingModule } from "@angular/cdk/scrolling";
 import { CommonModule, Location } from "@angular/common";
-import { ChangeDetectionStrategy, Component, input, output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, input, output, signal } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { provideRouter, Router } from "@angular/router";
 import { mock } from "jest-mock-extended";
@@ -18,6 +18,7 @@ import {
   MenuModule,
   ScrollLayoutDirective,
   SkeletonComponent,
+  SpinnerComponent,
 } from "@bitwarden/components";
 import { I18nPipe } from "@bitwarden/ui-common";
 import { PasswordRepromptService } from "@bitwarden/vault";
@@ -26,7 +27,7 @@ import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page
 import { VaultPopupItemsService } from "../../services/vault-popup-items.service";
 import { PopupCipherViewLike } from "../../views/popup-cipher.view";
 
-import { VaultManageBulkService } from "./vault-manage-bulk.service";
+import { BulkProgress, VaultManageBulkService } from "./vault-manage-bulk.service";
 import { VaultManageStateService } from "./vault-manage-state.service";
 import { VaultManageComponent } from "./vault-manage.component";
 
@@ -58,7 +59,8 @@ describe("VaultManageComponent", () => {
   let fixture: ComponentFixture<VaultManageComponent>;
   const active$ = new BehaviorSubject<PopupCipherViewLike[]>([]);
   const deleted$ = new BehaviorSubject<PopupCipherViewLike[]>([]);
-  const bulk = mock<VaultManageBulkService>();
+  const progress = signal<BulkProgress | null>(null);
+  const bulk = mock<VaultManageBulkService>({ progress });
   const location = mock<Location>();
 
   const cipher = (id: string, name: string, opts: Partial<CipherView> = {}) => {
@@ -97,6 +99,7 @@ describe("VaultManageComponent", () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    progress.set(null);
     active$.next([
       cipher("c", "Charlie", { folderId: "f1" }),
       cipher("a", "Alpha"),
@@ -135,6 +138,7 @@ describe("VaultManageComponent", () => {
             ScrollingModule,
             ScrollLayoutDirective,
             SkeletonComponent,
+            SpinnerComponent,
             StubVaultIconComponent,
             StubDetailComponent,
           ],
@@ -352,6 +356,31 @@ describe("VaultManageComponent", () => {
     fixture.detectChanges();
 
     expect(el().querySelectorAll("tr.vm-sel")).toHaveLength(1);
+  });
+
+  it("shows activity and confirmed progress for Empty trash without a selection", async () => {
+    click(el().querySelector("#vault-manage_button_show-trash")!);
+    await settle();
+    progress.set({ done: 0, total: 111 });
+    fixture.detectChanges();
+
+    expect(selectedCount()).toBe(0);
+    expect(el().querySelector(".vm-bar bit-spinner")).not.toBeNull();
+    expect(el().querySelector(".vm-selcount")?.textContent).toContain("itemCount:111");
+    expect(
+      el().querySelector<HTMLButtonElement>("#vault-manage_button_empty-trash")!.disabled,
+    ).toBe(true);
+
+    progress.set({ done: 111, total: 111 });
+    deleted$.next([]);
+    await settle();
+    expect(el().querySelector(".vm-selcount")?.textContent).toContain("updatingItemsProgress:111");
+    expect(rowNames()).toEqual([]);
+
+    progress.set(null);
+    fixture.detectChanges();
+    expect(el().querySelector(".vm-bar bit-spinner")).toBeNull();
+    expect(el().querySelector(".vm-selcount")).toBeNull();
   });
 
   it("switches to the trash: title, deleted dates, retention note and Empty trash", async () => {

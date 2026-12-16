@@ -38,8 +38,21 @@
     }
 
     <div class="vm-bar" #bar>
-      <div class="vm-bar-in" [class.vm-bar-selecting]="selection.count() > 0">
-        @if (selection.count() > 0) {
+      <div
+        class="vm-bar-in"
+        [class.vm-bar-selecting]="selection.count() > 0 || bulk.progress() != null"
+      >
+        <!-- Empty trash needs feedback even when no rows are selected. -->
+        @if (bulk.progress(); as p) {
+          <bit-spinner size="sm" />
+          <span class="vm-selcount" role="status">
+            @if (p.done === 0) {
+              {{ p.total === 1 ? ("oneItem" | i18n) : ("itemCount" | i18n: p.total) }}
+            } @else {
+              {{ "updatingItemsProgress" | i18n: p.done : p.total }}
+            }
+          </span>
+        } @else if (selection.count() > 0) {
           <button
             type="button"
             id="vault-manage_button_clear-selection"
@@ -51,11 +64,7 @@
             <i class="bwi bwi-close" aria-hidden="true"></i>
           </button>
           <span class="vm-selcount" aria-live="polite">
-            @if (bulk.progress(); as p) {
-              {{ "updatingItemsProgress" | i18n: p.done : p.total }}
-            } @else {
-              {{ "filtersSelected" | i18n: selection.count() }}
-            }
+            {{ "filtersSelected" | i18n: selection.count() }}
           </span>
           <span class="vm-sep" aria-hidden="true"></span>
           @if (trash()) {

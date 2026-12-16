@@ -29,6 +29,7 @@ import {
   MenuModule,
   ScrollLayoutDirective,
   SkeletonComponent,
+  SpinnerComponent,
 } from "@bitwarden/components";
 import { DecryptionFailureDialogComponent, PasswordRepromptService } from "@bitwarden/vault";
 
@@ -86,6 +87,7 @@ const NON_TEXT_INPUTS = ["checkbox", "radio", "button", "submit", "reset"];
     ScrollingModule,
     ScrollLayoutDirective,
     SkeletonComponent,
+    SpinnerComponent,
     VaultManageDetailComponent,
   ],
   providers: [VaultManageBulkService],
