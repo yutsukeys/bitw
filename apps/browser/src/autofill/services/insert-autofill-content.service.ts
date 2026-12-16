@@ -300,7 +300,8 @@ class InsertAutofillContentService implements InsertAutofillContentServiceInterf
     }
 
     element.classList.add("com-bitwarden-browser-animated-fill");
-    setTimeout(() => element.classList.remove("com-bitwarden-browser-animated-fill"), 200);
+    // As long as the animation in autofill.css.
+    setTimeout(() => element.classList.remove("com-bitwarden-browser-animated-fill"), 450);
   }
 
   /**

@@ -770,7 +770,7 @@ describe("InsertAutofillContentService", () => {
         jest.spyOn(testElement.classList, "remove");
 
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        await jest.advanceTimersByTime(200);
+        await jest.advanceTimersByTime(450);
 
         expect(testElement.classList.add).not.toHaveBeenCalled();
         expect(testElement.classList.remove).not.toHaveBeenCalled();
@@ -783,7 +783,7 @@ describe("InsertAutofillContentService", () => {
         jest.spyOn(testElement.classList, "remove");
 
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(450);
 
         expect(testElement.classList.add).not.toHaveBeenCalled();
         expect(testElement.classList.remove).not.toHaveBeenCalled();
@@ -796,7 +796,7 @@ describe("InsertAutofillContentService", () => {
         jest.spyOn(testElement.classList, "remove");
 
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(450);
 
         expect(testElement.classList.add).not.toHaveBeenCalled();
         expect(testElement.classList.remove).not.toHaveBeenCalled();
@@ -811,7 +811,7 @@ describe("InsertAutofillContentService", () => {
         jest.spyOn(testElement.classList, "remove");
 
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(450);
 
         expect(testElement.classList.add).not.toHaveBeenCalled();
         expect(testElement.classList.remove).not.toHaveBeenCalled();
@@ -826,7 +826,7 @@ describe("InsertAutofillContentService", () => {
         jest.spyOn(testElement.classList, "remove");
 
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(450);
 
         expect(testElement.classList.add).not.toHaveBeenCalled();
         expect(testElement.classList.remove).not.toHaveBeenCalled();
@@ -841,7 +841,7 @@ describe("InsertAutofillContentService", () => {
 
         insertAutofillContentService["showAnimations"] = false;
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(450);
 
         expect(testElement.classList.add).not.toHaveBeenCalled();
         expect(testElement.classList.remove).not.toHaveBeenCalled();
@@ -857,7 +857,7 @@ describe("InsertAutofillContentService", () => {
         jest.spyOn(testElement.classList, "remove");
 
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(450);
 
         expect(testElement.classList.add).not.toHaveBeenCalled();
         expect(testElement.classList.remove).not.toHaveBeenCalled();
@@ -877,7 +877,7 @@ describe("InsertAutofillContentService", () => {
         jest.spyOn(testElement.classList, "remove");
 
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(450);
 
         expect(
           insertAutofillContentService["domElementVisibilityService"].isElementHiddenByCss,
@@ -899,7 +899,7 @@ describe("InsertAutofillContentService", () => {
         jest.spyOn(testElement.classList, "remove");
 
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(450);
 
         expect(testElement.classList.add).toHaveBeenCalledWith(
           "com-bitwarden-browser-animated-fill",
@@ -918,7 +918,7 @@ describe("InsertAutofillContentService", () => {
         jest.spyOn(testElement.classList, "remove");
 
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(450);
 
         expect(testElement.classList.add).toHaveBeenCalledWith(
           "com-bitwarden-browser-animated-fill",
@@ -937,7 +937,7 @@ describe("InsertAutofillContentService", () => {
         jest.spyOn(testElement.classList, "remove");
 
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(450);
 
         expect(testElement.classList.add).toHaveBeenCalledWith(
           "com-bitwarden-browser-animated-fill",
@@ -954,7 +954,7 @@ describe("InsertAutofillContentService", () => {
         jest.spyOn(testElement.classList, "remove");
 
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(450);
 
         expect(testElement.classList.add).toHaveBeenCalledWith(
           "com-bitwarden-browser-animated-fill",
@@ -971,7 +971,7 @@ describe("InsertAutofillContentService", () => {
         jest.spyOn(testElement.classList, "remove");
 
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(450);
 
         expect(testElement.classList.add).toHaveBeenCalledWith(
           "com-bitwarden-browser-animated-fill",
@@ -988,7 +988,7 @@ describe("InsertAutofillContentService", () => {
         jest.spyOn(testElement.classList, "remove");
 
         insertAutofillContentService["triggerFillAnimationOnElement"](testElement);
-        jest.advanceTimersByTime(200);
+        jest.advanceTimersByTime(450);
 
         expect(testElement.classList.add).toHaveBeenCalledWith(
           "com-bitwarden-browser-animated-fill",
