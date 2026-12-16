@@ -96,23 +96,25 @@ export class RepositoryRecord<ClientType, SdkType> implements Repository<SdkType
   }
 
   async remove(id: string): Promise<void> {
-    await this.getUserState().update((state) => {
-      if (!state || !(id in state)) {
-        return state;
-      }
-      return Object.fromEntries(Object.entries(state).filter(([key]) => key !== id));
-    });
+    await this.getUserState().update(
+      (state) => Object.fromEntries(Object.entries(state ?? {}).filter(([key]) => key !== id)),
+      // With nothing to remove there is nothing to save. Saving back what was read is not
+      // harmless: a record that another context is replacing at that moment (a sync clears it,
+      // then stores the new one) reads as missing here, and saving "missing" erases what the
+      // sync has just stored. The vault then cannot be decrypted until it is fetched again.
+      { shouldUpdate: (state) => state != null && id in state },
+    );
     await this.waitUntilChanged((state) => !(id in state));
   }
 
   async removeBulk(keys: string[]): Promise<void> {
     const keysToRemove = new Set(keys);
-    await this.getUserState().update((state) => {
-      if (!state || !keys.some((key) => key in state)) {
-        return state;
-      }
-      return Object.fromEntries(Object.entries(state).filter(([key]) => !keysToRemove.has(key)));
-    });
+    await this.getUserState().update(
+      (state) =>
+        Object.fromEntries(Object.entries(state ?? {}).filter(([key]) => !keysToRemove.has(key))),
+      // See `remove`: with nothing to remove, nothing is saved.
+      { shouldUpdate: (state) => state != null && keys.some((key) => key in state) },
+    );
     await this.waitUntilChanged((state) => keys.every((key) => !(key in state)));
   }
 

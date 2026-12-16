@@ -178,6 +178,20 @@ describe("RepositoryRecord", () => {
       expect(await getState()).toEqual({ "id-1": "value-1" });
     });
 
+    it.each([
+      ["the record is missing", null],
+      ["the id is not in the record", { "id-1": "value-1" }],
+    ])("saves nothing when %s", async (_case, record) => {
+      // A save of what was read would undo whatever another context stored in between.
+      await setState(record);
+      const state = stateProvider.singleUser.getFake(userId, TEST_KEY);
+      state.nextMock.mockClear();
+
+      await repo.remove("id-2");
+
+      expect(state.nextMock).not.toHaveBeenCalled();
+    });
+
     it("removes existing item", async () => {
       await setState({ "id-1": "value-1", "id-2": "value-2" });
 
@@ -188,6 +202,19 @@ describe("RepositoryRecord", () => {
   });
 
   describe("removeBulk", () => {
+    it.each([
+      ["the record is missing", null],
+      ["none of the ids is in the record", { "id-1": "value-1" }],
+    ])("saves nothing when %s", async (_case, record) => {
+      await setState(record);
+      const state = stateProvider.singleUser.getFake(userId, TEST_KEY);
+      state.nextMock.mockClear();
+
+      await repo.removeBulk(["id-2", "id-3"]);
+
+      expect(state.nextMock).not.toHaveBeenCalled();
+    });
+
     it("no-ops when state is null", async () => {
       await setState(null);
 

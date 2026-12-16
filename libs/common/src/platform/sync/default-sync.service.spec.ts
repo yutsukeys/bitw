@@ -48,6 +48,7 @@ import { InternalFolderService } from "../../vault/abstractions/folder/folder.se
 import { CipherData } from "../../vault/models/data/cipher.data";
 import { Cipher } from "../../vault/models/domain/cipher";
 import { CipherResponse } from "../../vault/models/response/cipher.response";
+import { ENCRYPTED_CIPHERS } from "../../vault/services/key-state/ciphers.state";
 import { ConfigService } from "../abstractions/config/config.service";
 import { LogService } from "../abstractions/log.service";
 import { SdkService } from "../abstractions/sdk/sdk.service";
@@ -748,6 +749,48 @@ describe("DefaultSyncService", () => {
 
       beforeEach(() => {
         mockUserState = setupMockUserState();
+      });
+
+      describe("the vault in storage", () => {
+        const storing = (ciphers: Record<string, unknown> | null) =>
+          stateProvider.getUser.mockImplementation(
+            (_userId, key) =>
+              ({
+                state$: of(key === ENCRYPTED_CIPHERS ? ciphers : new Date(1000)),
+                update: jest.fn(),
+              }) as any,
+          );
+
+        beforeEach(() => {
+          keyConnectorService.convertAccountRequired$ = of(false);
+          // Older than the last sync: by the dates alone there is nothing to fetch.
+          apiService.getAccountRevisionDate.mockResolvedValue(new Date(1).getTime());
+        });
+
+        it("is fetched again when it is missing, whatever the revision date says", async () => {
+          storing(null);
+
+          await sut.fullSync(false, defaultSyncOptions);
+
+          expect(apiService.getSync).toHaveBeenCalled();
+        });
+
+        it("is left alone when it is there, also when it holds no items", async () => {
+          storing({});
+
+          await sut.fullSync(false, defaultSyncOptions);
+
+          expect(apiService.getSync).not.toHaveBeenCalled();
+        });
+
+        it("is replaced in one write, never cleared first", async () => {
+          storing({});
+
+          await sut.fullSync(true, defaultSyncOptions);
+
+          expect(cipherService.replace).toHaveBeenCalledWith({}, user1);
+          expect(cipherService.clear).not.toHaveBeenCalled();
+        });
       });
 
       it("uses the current time when a sync is forced", async () => {

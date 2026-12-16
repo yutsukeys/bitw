@@ -51,6 +51,7 @@ import { CipherData } from "../../vault/models/data/cipher.data";
 import { FolderData } from "../../vault/models/data/folder.data";
 import { CipherResponse } from "../../vault/models/response/cipher.response";
 import { FolderResponse } from "../../vault/models/response/folder.response";
+import { ENCRYPTED_CIPHERS } from "../../vault/services/key-state/ciphers.state";
 import { ConfigService } from "../abstractions/config/config.service";
 import { LogService } from "../abstractions/log.service";
 import { SdkService } from "../abstractions/sdk/sdk.service";
@@ -262,6 +263,16 @@ export class DefaultSyncService extends CoreSyncService {
       return true;
     }
 
+    // A sync is on record, yet the vault is not in storage (a vault with no items is stored as
+    // an empty record, not as nothing). Nothing can be decrypted from that, and the server's
+    // revision date will never show it, so the vault is fetched again.
+    const storedCiphers = await firstValueFrom(
+      this.stateProvider.getUser(userId, ENCRYPTED_CIPHERS).state$,
+    );
+    if (storedCiphers == null) {
+      return true;
+    }
+
     const response = await this.apiService.getAccountRevisionDate(userId);
     if (response < 0 && this.logoutCallback) {
       // Account was deleted, log out now
@@ -414,7 +425,9 @@ export class DefaultSyncService extends CoreSyncService {
   }
 
   private async syncCiphers(response: CipherResponse[], userId: UserId) {
-    await this.cipherService.clear(userId);
+    // The stored vault is replaced in one write. It is not cleared first: between a clear and the
+    // write the vault is missing from storage, and whatever reads it in that gap and saves it
+    // back (another context removing an item, for one) leaves it missing for good.
     const ciphers: { [id: string]: CipherData } = {};
     response.forEach((c) => {
       ciphers[c.id] = new CipherData(c);
