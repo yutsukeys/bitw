@@ -349,16 +349,37 @@ html.body-full:not(:has(.vm)) .toast-container.toast-top-full-width .ngx-toastr 
   background: rgba(0, 0, 0, 0.5) !important;
 }
 
-/* ---------- lock screen: no wordmark or padlock hero, a compact centred form ---------- */
-/* The anon layout renders through the router as <ng-component>, so the page is keyed on bit-lock. */
-:root:root popup-page:has(bit-lock) popup-header bit-svg,
-:root:root auth-anon-layout:has(bit-lock) bit-landing-hero > div > div:has(bit-svg) {
+/* ---------- signed-out pages (lock, log in, two-step, hint, sign up): one compact card ---------- */
+/* Upstream gave each page a wordmark bar and a large illustration over a top-aligned form, which
+   left half the popup empty once the illustration was gone. Every page is now the same card: a
+   small shield, the title and the account under it, the form at a readable width, placed a
+   little above the middle of the popup. */
+:root:root popup-page:has(auth-anon-layout) popup-header bit-svg,
+:root:root auth-anon-layout bit-landing-hero > div > div:has(bit-svg),
+:root:root auth-anon-layout bit-landing-layout > div > div:has(> bit-svg) {
   display: none !important;
 }
-/* the header keeps only the pop-out button: no bar, no hairline */
-:root:root popup-page:has(bit-lock) popup-header > header,
-:root:root popup-page:has(bit-lock) popup-header .tw-bg-bg-nav {
+/* the header keeps only the back button: no bar, no hairline */
+:root:root popup-page:has(auth-anon-layout) popup-header > header,
+:root:root popup-page:has(auth-anon-layout) popup-header .tw-bg-bg-nav {
   border-bottom-color: transparent !important;
+}
+/* the shield, in the accent colour of the theme */
+:root:root auth-anon-layout bit-landing-hero > div::before {
+  content: "";
+  display: block;
+  width: 26px;
+  height: 32px;
+  margin: 0 auto 14px;
+  background: var(--flat-acc);
+  -webkit-mask: var(--flat-shield) center / contain no-repeat;
+  mask: var(--flat-shield) center / contain no-repeat;
+}
+:root:root auth-anon-layout {
+  --flat-shield: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 32'%3E%3Cpath d='M22.01 17.055V4.135h-9.063v22.954c1.605-.848 3.041-1.77 4.31-2.766 3.169-2.476 4.753-4.899 4.753-7.268Zm3.884-15.504v15.504a9.256 9.256 0 0 1-.677 3.442 12.828 12.828 0 0 1-1.68 3.029 18.708 18.708 0 0 1-2.386 2.574 27.808 27.808 0 0 1-2.56 2.08 32.251 32.251 0 0 1-2.448 1.564c-.85.49-1.453.824-1.81.999-.357.175-.644.31-.86.404-.162.08-.337.12-.526.12s-.364-.04-.526-.12a22.99 22.99 0 0 1-.86-.404c-.357-.175-.96-.508-1.81-1a32.242 32.242 0 0 1-2.448-1.564 27.796 27.796 0 0 1-2.56-2.08 18.706 18.706 0 0 1-2.386-2.573 12.828 12.828 0 0 1-1.68-3.029A9.256 9.256 0 0 1 0 17.055V1.551C0 1.2.128.898.384.642.641.386.944.26 1.294.26H24.6c.35 0 .654.127.91.383s.384.559.384.909Z'/%3E%3C/svg%3E");
+}
+:root:root auth-anon-layout bit-landing-hero > div {
+  text-align: center !important;
 }
 /* hero title 15px/600 like every other title, the account as a muted line under it */
 :root:root auth-anon-layout bit-landing-hero h1 {
@@ -376,20 +397,54 @@ html.body-full:not(:has(.vm)) .toast-container.toast-top-full-width .ngx-toastr 
 :root:root auth-anon-layout bit-landing-hero > div {
   margin-bottom: 16px !important;
 }
-/* centre the form in the popup's height, at a readable width */
-:root:root auth-anon-layout:has(bit-lock) bit-landing-content > div {
-  justify-content: center;
-  padding-bottom: 40px !important;
+/* The card sits a little above the middle: two parts of the free height above it, three below.
+   The spacers give way first, so a form taller than the popup starts at the top and scrolls. */
+:root:root auth-anon-layout bit-landing-content > div {
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
 }
-:root:root auth-anon-layout:has(bit-lock) bit-landing-content > div > div {
+:root:root auth-anon-layout bit-landing-content > div::before {
+  content: "";
+  flex: 2 1 0;
+}
+:root:root auth-anon-layout bit-landing-content > div::after {
+  content: "";
+  flex: 3 1 0;
+}
+:root:root auth-anon-layout bit-landing-content > div > div {
   width: 100%;
   max-width: 300px;
 }
-:root:root auth-anon-layout:has(bit-lock) bit-landing-card {
+/* in a wide window too: no boxed card around the form, nothing under it */
+:root:root auth-anon-layout bit-landing-card,
+:root:root auth-anon-layout bit-landing-card > bit-base-card,
+:root:root auth-anon-layout bit-base-card {
+  margin-bottom: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+:root:root auth-anon-layout bit-landing-content > div > div > div {
   margin-bottom: 0 !important;
 }
-:root:root bit-lock bit-form-field {
+/* every page: the same field rhythm and button height as the lock screen */
+:root:root auth-anon-layout bit-form-field {
   margin-bottom: 12px !important;
+}
+:root:root auth-anon-layout [bitButton] {
+  height: 32px;
+}
+/* the line under the form ("Already have an account?") is secondary text */
+:root:root auth-anon-layout bit-landing-content > div > div > div.tw-items-center {
+  margin-top: 12px;
+}
+:root:root auth-anon-layout bit-landing-content > div > div > div.tw-items-center,
+:root:root auth-anon-layout bit-landing-content > div > div > div.tw-items-center * {
+  font-size: 12.5px !important;
+}
+:root:root auth-anon-layout bit-landing-content > div > div > div.tw-items-center:empty {
+  display: none;
 }
 /* "or" and the alternative actions: quiet secondary text, Log out a plain text link */
 :root:root bit-lock .tw-space-y-3 > * + * {
@@ -410,9 +465,6 @@ html.body-full:not(:has(.vm)) .toast-container.toast-top-full-width .ngx-toastr 
   > p:has(+ bit-unlock-via-prf:empty + [data-testid="lock-log-out-button"]) {
   display: none !important;
 }
-:root:root bit-lock [bitButton] {
-  height: 32px;
-}
 :root:root bit-lock button[data-testid="lock-log-out-button"] {
   border-color: transparent !important;
   background: transparent !important;
@@ -423,10 +475,13 @@ html.body-full:not(:has(.vm)) .toast-container.toast-top-full-width .ngx-toastr 
   background: var(--flat-soft) !important;
   color: var(--flat-fg) !important;
 }
-:root:root auth-anon-layout:has(bit-lock) bit-landing-footer footer,
-:root:root auth-anon-layout:has(bit-lock) bit-landing-footer footer * {
+:root:root auth-anon-layout bit-landing-footer footer,
+:root:root auth-anon-layout bit-landing-footer footer :not(a, a *, button, button *) {
   font-size: 12px !important;
   color: var(--flat-mute) !important;
+}
+:root:root auth-anon-layout bit-landing-footer footer :is(a, button) {
+  font-size: 12px !important;
 }
 
 /* ---------- login: no single sign-on ---------- */
