@@ -27,6 +27,7 @@ import {
   POPUP_ROUTE_HISTORY_KEY,
   POPUP_VIEW_CACHE_KEY,
 } from "../../platform/services/popup-view-cache-background.service";
+import { PASSKEY_FILTER } from "../passkey-filter";
 import { SECTION_OPEN_KEY } from "../services/vault-popup-section.state";
 
 import { VaultPreviewBackground } from "./vault-preview.background";
@@ -336,6 +337,7 @@ describe("VaultPreviewBackground", () => {
     expect(preview.strings.search).toBe("search");
     expect(preview.types.map((t) => t.type)).toEqual([
       CipherType.Login,
+      PASSKEY_FILTER,
       CipherType.Card,
       CipherType.Identity,
       CipherType.SecureNote,

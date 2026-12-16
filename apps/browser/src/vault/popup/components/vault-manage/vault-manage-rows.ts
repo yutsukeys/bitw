@@ -6,6 +6,7 @@ import {
   RestrictedCipherPolicy,
 } from "@bitwarden/common/vault/utils/restricted-cipher-policy";
 
+import { PASSKEY_FILTER, TypeFilter } from "../../../passkey-filter";
 import { PopupCipherViewLike } from "../../views/popup-cipher.view";
 
 /** Display data for one cipher in the manager table. */
@@ -19,6 +20,8 @@ export interface ManageRow {
   type: CipherType;
   typeLabelKey: string;
   typeIcon: string;
+  /** Whether the item is a login that holds a passkey. */
+  passkey: boolean;
   modified: Date | null;
   /** When the item was sent to the trash; `null` for items not in the trash. */
   deleted: Date | null;
@@ -59,6 +62,11 @@ export const MANAGE_TYPES: ReadonlyArray<{ type: CipherType; labelKey: string; i
 export function toCipherType(value: string | null | undefined): CipherType | undefined {
   const n = Number(value);
   return MANAGE_TYPES.find((t) => t.type === n)?.type;
+}
+
+/** The type tab a `type` URL parameter names. */
+export function toTypeFilter(value: string | null | undefined): TypeFilter | undefined {
+  return value === PASSKEY_FILTER ? PASSKEY_FILTER : toCipherType(value);
 }
 
 function typeInfo(type: CipherType) {
@@ -111,6 +119,7 @@ export function buildRows(ciphers: readonly PopupCipherViewLike[]): ManageRow[] 
       type,
       typeLabelKey: info.labelKey,
       typeIcon: info.icon,
+      passkey: CipherViewLikeUtils.hasFido2Credentials(cipher),
       modified: parseDate(cipher.revisionDate),
       deleted: parseDate(cipher.deletedDate),
       selectable:
@@ -122,14 +131,15 @@ export function buildRows(ciphers: readonly PopupCipherViewLike[]): ManageRow[] 
 
 export interface ManageFilter {
   query: string;
-  type: CipherType | undefined;
+  type: TypeFilter | undefined;
 }
 
 export function filterRows(rows: readonly ManageRow[], filter: ManageFilter): ManageRow[] {
   const terms = filter.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter(
     (row) =>
-      (filter.type === undefined || row.type === filter.type) &&
+      (filter.type === undefined ||
+        (filter.type === PASSKEY_FILTER ? row.passkey : row.type === filter.type)) &&
       terms.every((term) => row.haystack.includes(term)),
   );
 }

@@ -1,8 +1,10 @@
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
+import { Fido2CredentialView } from "@bitwarden/common/vault/models/view/fido2-credential.view";
 import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
 import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 
+import { PASSKEY_FILTER } from "../../../passkey-filter";
 import { PopupCipherViewLike } from "../../views/popup-cipher.view";
 
 import {
@@ -17,6 +19,7 @@ import {
   sortRows,
   toCipherType,
   toManageSortKey,
+  toTypeFilter,
 } from "./vault-manage-rows";
 
 function login(id: string, name: string, opts: Partial<CipherView> = {}, username = "") {
@@ -83,6 +86,30 @@ describe("vault manage rows", () => {
     expect(ids(undefined)).toEqual(["1", "2", "3", "4"]);
     expect(ids(CipherType.SecureNote)).toEqual(["3"]);
     expect(ids(CipherType.Login)).toEqual(["1", "2", "4"]);
+  });
+
+  it("filters to the logins that hold a passkey, and reads that tab from the address", () => {
+    const passkey = new Fido2CredentialView();
+    passkey.credentialId = "one";
+    const withPasskey = login("5", "Epsilon", {}, "eve");
+    (withPasskey as CipherView).login.fido2Credentials = [passkey];
+    const mixed = buildRows([...ciphers, withPasskey]);
+
+    expect(mixed.map((r) => r.passkey)).toEqual([false, false, false, false, true]);
+    expect(filterRows(mixed, { query: "", type: PASSKEY_FILTER }).map((r) => r.id)).toEqual(["5"]);
+    expect(filterRows(mixed, { query: "alpha", type: PASSKEY_FILTER })).toEqual([]);
+    // A login with a passkey is still a login.
+    expect(filterRows(mixed, { query: "", type: CipherType.Login }).map((r) => r.id)).toEqual([
+      "1",
+      "2",
+      "4",
+      "5",
+    ]);
+
+    expect(toTypeFilter("passkey")).toBe(PASSKEY_FILTER);
+    expect(toTypeFilter(String(CipherType.Card))).toBe(CipherType.Card);
+    expect(toTypeFilter("nonsense")).toBeUndefined();
+    expect(toTypeFilter(null)).toBeUndefined();
   });
 
   it("sorts by name, case-insensitively, both ways", () => {

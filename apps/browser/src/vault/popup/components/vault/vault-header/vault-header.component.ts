@@ -7,7 +7,6 @@ import { combineLatest, map, startWith, take } from "rxjs";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
-import { CipherType } from "@bitwarden/common/vault/enums";
 import {
   DisclosureComponent,
   DisclosureTriggerForDirective,
@@ -15,6 +14,7 @@ import {
 } from "@bitwarden/components";
 
 import { runInsideAngular } from "../../../../../platform/browser/run-inside-angular.operator";
+import { TypeFilter } from "../../../../passkey-filter";
 import { VaultPopupListFiltersService } from "../../../services/vault-popup-list-filters.service";
 import { VaultListFiltersComponent } from "../vault-list-filters/vault-list-filters.component";
 import { VaultSearchComponent } from "../vault-search/vault-search.component";
@@ -94,7 +94,7 @@ export class VaultHeaderComponent {
     private i18nService: I18nService,
   ) {}
 
-  protected selectType(type: CipherType | null): void {
+  protected selectType(type: TypeFilter | null): void {
     this.vaultPopupListFiltersService.filterForm.controls.cipherType.setValue(type);
   }
 

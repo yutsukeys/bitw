@@ -30,6 +30,7 @@ import {
   RestrictedItemTypesService,
 } from "@bitwarden/common/vault/services/restricted-item-types.service";
 
+import { PASSKEY_FILTER } from "../../passkey-filter";
 import { PopupCipherViewLike } from "../views/popup-cipher.view";
 
 import {
@@ -170,6 +171,7 @@ describe("VaultPopupListFiltersService", () => {
       service.cipherTypes$.subscribe((cipherTypes) => {
         expect(cipherTypes.map((c) => c.value)).toEqual([
           CipherType.Login,
+          PASSKEY_FILTER,
           CipherType.Card,
           CipherType.Identity,
           CipherType.SecureNote,
@@ -187,6 +189,7 @@ describe("VaultPopupListFiltersService", () => {
       service.cipherTypes$.subscribe((cipherTypes) => {
         expect(cipherTypes.map((c) => c.value)).toEqual([
           CipherType.Login,
+          PASSKEY_FILTER,
           CipherType.Identity,
           CipherType.SecureNote,
           CipherType.SshKey,
@@ -214,6 +217,7 @@ describe("VaultPopupListFiltersService", () => {
       flagEnabledService.cipherTypes$.subscribe((cipherTypes) => {
         expect(cipherTypes.map((c) => c.value)).toEqual([
           CipherType.Login,
+          PASSKEY_FILTER,
           CipherType.Card,
           CipherType.BankAccount,
           CipherType.Identity,
@@ -568,6 +572,28 @@ describe("VaultPopupListFiltersService", () => {
       });
 
       service.filterForm.patchValue({ cipherType: CipherType.Login });
+    });
+
+    it("keeps only the logins that hold a passkey when the passkey tab is chosen", (done) => {
+      const withPasskey = {
+        type: CipherType.Login,
+        collectionIds: [],
+        organizationId: null,
+        login: { fido2Credentials: [{ credentialId: "one" }] },
+      } as unknown as CipherView;
+      const withoutPasskey = {
+        type: CipherType.Login,
+        collectionIds: [],
+        organizationId: null,
+        login: { fido2Credentials: [] },
+      } as unknown as CipherView;
+
+      service.filterFunction$.subscribe((filterFunction) => {
+        expect(filterFunction([...ciphers, withoutPasskey, withPasskey])).toEqual([withPasskey]);
+        done();
+      });
+
+      service.filterForm.patchValue({ cipherType: PASSKEY_FILTER });
     });
 
     it("filters by collection", (done) => {

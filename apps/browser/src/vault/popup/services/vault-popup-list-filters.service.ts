@@ -42,7 +42,6 @@ import {
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { FolderService } from "@bitwarden/common/vault/abstractions/folder/folder.service.abstraction";
-import { CipherType } from "@bitwarden/common/vault/enums";
 import { ITreeNodeObject, TreeNode } from "@bitwarden/common/vault/models/domain/tree-node";
 import { FolderView } from "@bitwarden/common/vault/models/view/folder.view";
 import { ServiceUtils } from "@bitwarden/common/vault/service-utils";
@@ -54,6 +53,7 @@ import {
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { BitwardenIcon, ChipFilterOption } from "@bitwarden/components";
 
+import { PASSKEY_FILTER, TypeFilter, withPasskeyTab } from "../../passkey-filter";
 import { PopupCipherViewLike } from "../views/popup-cipher.view";
 
 const FILTER_VISIBILITY_KEY = new KeyDefinition<boolean>(VAULT_SETTINGS_DISK, "filterVisibility", {
@@ -67,7 +67,7 @@ export interface CachedFilterState {
   organizationId?: string;
   collectionId?: string;
   folderId?: string;
-  cipherType?: CipherType | null;
+  cipherType?: TypeFilter | null;
 }
 
 /** All available cipher filters */
@@ -75,7 +75,8 @@ export type PopupListFilter = {
   organization: Organization | null;
   collection: CollectionView | null;
   folder: FolderView | null;
-  cipherType: CipherType | null;
+  /** An item type, or the logins that hold a passkey. */
+  cipherType: TypeFilter | null;
 };
 
 /** Delimiter that denotes a level of nesting  */
@@ -236,7 +237,11 @@ export class VaultPopupListFiltersService {
               return false;
             }
 
-            if (
+            if (filters.cipherType === PASSKEY_FILTER) {
+              if (!CipherViewLikeUtils.hasFido2Credentials(cipher)) {
+                return false;
+              }
+            } else if (
               filters.cipherType !== null &&
               CipherViewLikeUtils.getType(cipher) !== filters.cipherType
             ) {
@@ -279,26 +284,31 @@ export class VaultPopupListFiltersService {
     );
 
   /**
-   * All available cipher types (filtered by policy restrictions and feature flags)
+   * All available cipher types (filtered by policy restrictions and feature flags), and after
+   * "Login" the logins that hold a passkey.
    */
-  readonly cipherTypes$: Observable<ChipFilterOption<CipherType>[]> = combineLatest([
+  readonly cipherTypes$: Observable<ChipFilterOption<TypeFilter>[]> = combineLatest([
     this.restrictedItemTypesService.restricted$,
     this.configService.getFeatureFlag$(FeatureFlag.PM32009NewItemTypes),
   ]).pipe(
     map(([restrictedTypes, allowNewItemTypes]) => {
       const cipherMenuItems = allowNewItemTypes ? DIALOG_CIPHER_MENU_ITEMS : CIPHER_MENU_ITEMS;
 
-      return cipherMenuItems
-        .filter((item) => {
-          const restriction = restrictedTypes.find((r) => r.cipherType === item.type);
-          // Show if no restriction or if the restriction allows viewing in at least one org
-          return !restriction || restriction.allowViewOrgIds.length > 0;
-        })
-        .map((item) => ({
-          value: item.type,
-          label: this.i18nService.t(item.labelKey),
-          icon: item.icon as BitwardenIcon,
-        }));
+      const types = cipherMenuItems.filter((item) => {
+        const restriction = restrictedTypes.find((r) => r.cipherType === item.type);
+        // Show if no restriction or if the restriction allows viewing in at least one org
+        return !restriction || restriction.allowViewOrgIds.length > 0;
+      });
+
+      return withPasskeyTab<{ type: TypeFilter; labelKey: string; icon: string }>(types, {
+        type: PASSKEY_FILTER,
+        labelKey: "typePasskey",
+        icon: "bwi-passkey",
+      }).map((item) => ({
+        value: item.type,
+        label: this.i18nService.t(item.labelKey),
+        icon: item.icon as BitwardenIcon,
+      }));
     }),
   );
 

@@ -33,6 +33,7 @@ import {
 import { DecryptionFailureDialogComponent, PasswordRepromptService } from "@bitwarden/vault";
 
 import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page.component";
+import { PASSKEY_FILTER, TypeFilter, withPasskeyTab } from "../../../passkey-filter";
 import { VAULT_MANAGE_ROUTE, VAULT_MANAGE_VIEW_PARAM } from "../../../vault-manage-tab";
 import { ROUTES_AFTER_EDIT_DELETION } from "../../services/vault-popup-after-deletion-navigation.service";
 import { VaultPopupItemsService } from "../../services/vault-popup-items.service";
@@ -51,7 +52,7 @@ import {
   ManageSortKey,
   rowDate,
   sortRows,
-  toCipherType,
+  toTypeFilter,
   toManageSortKey,
 } from "./vault-manage-rows";
 import { VaultManageSelection } from "./vault-manage-selection";
@@ -124,8 +125,8 @@ export class VaultManageComponent {
 
   private readonly params = this.route.snapshot.queryParamMap;
   protected readonly query = signal(this.params.get("q") ?? "");
-  protected readonly typeFilter = signal<CipherType | undefined>(
-    toCipherType(this.params.get("type")),
+  protected readonly typeFilter = signal<TypeFilter | undefined>(
+    toTypeFilter(this.params.get("type")),
   );
   protected readonly trash = signal(this.params.get("trash") === "1");
   /** The item shown in the detail panel beside the list; kept in the URL so Back from Edit returns to it. */
@@ -210,9 +211,19 @@ export class VaultManageComponent {
   protected readonly typeOptions = computed(() => {
     const scoped = filterRows(this.sourceRows(), { query: this.query(), type: undefined });
     const counts = countBy(scoped, (row) => row.type);
-    return MANAGE_TYPES.filter((t) => counts.has(t.type) || t.type === this.typeFilter()).map(
-      (t) => ({ ...t, count: counts.get(t.type) ?? 0 }),
-    );
+    const types: { type: TypeFilter; labelKey: string; count: number }[] = MANAGE_TYPES.filter(
+      (t) => counts.has(t.type) || t.type === this.typeFilter(),
+    ).map((t) => ({ ...t, count: counts.get(t.type) ?? 0 }));
+    // Like the item types, the passkey tab is only there when it has something to show.
+    const passkeys = scoped.filter((row) => row.passkey).length;
+    if (passkeys === 0 && this.typeFilter() !== PASSKEY_FILTER) {
+      return types;
+    }
+    return withPasskeyTab(types, {
+      type: PASSKEY_FILTER,
+      labelKey: "typePasskey",
+      count: passkeys,
+    });
   });
 
   /** Matches within the current search, for the "All" type tab. */
@@ -222,7 +233,9 @@ export class VaultManageComponent {
 
   /** The secondary column holds usernames for logins and other details for other types. */
   protected readonly detailsLabelKey = computed(() =>
-    this.typeFilter() === CipherType.Login ? "username" : "itemDetailsColumn",
+    this.typeFilter() === CipherType.Login || this.typeFilter() === PASSKEY_FILTER
+      ? "username"
+      : "itemDetailsColumn",
   );
 
   /** The open item's row; `null` when nothing is open or the item left the current list. */
@@ -386,7 +399,7 @@ export class VaultManageComponent {
     this.query.set(value);
   }
 
-  protected setTypeFilter(type: CipherType | undefined): void {
+  protected setTypeFilter(type: TypeFilter | undefined): void {
     this.typeFilter.set(type);
   }
 

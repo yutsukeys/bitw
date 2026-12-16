@@ -13,7 +13,7 @@ export const typesTemplate = (t: T, tabs: string) =>
   tabs +
   "</div>";
 
-export const typeTemplate = (type: number, label: string) =>
+export const typeTemplate = (type: number | string, label: string) =>
   `<button type="button" class="fv-type" id="vault-header_button_type-${type}" aria-pressed="false"> ${label} </button>`;
 
 export const headTemplate = (t: T, types: string) =>

@@ -36,6 +36,7 @@ import {
   POPUP_ROUTE_HISTORY_KEY,
   POPUP_VIEW_CACHE_KEY,
 } from "../../platform/services/popup-view-cache-background.service";
+import { PASSKEY_FILTER, TypeFilter, withPasskeyTab } from "../passkey-filter";
 import { VAULT_AUTOFILL_SIMPLIFIED_ICON_KEY } from "../services/simplified-autofill-info.state";
 import { INITIAL_OPEN, SECTION_OPEN_KEY } from "../services/vault-popup-section.state";
 import type {
@@ -184,12 +185,13 @@ export class VaultPreviewBackground {
       strings,
       // `VaultPopupListFiltersService.cipherTypes$`: a restricted type stays while some
       // organization still lets the user view it.
-      types: menuItems
-        .filter((item) => {
+      types: withPasskeyTab<{ type: TypeFilter; labelKey: string }>(
+        menuItems.filter((item) => {
           const restriction = restricted.find((r) => r.cipherType === item.type);
           return !restriction || restriction.allowViewOrgIds.length > 0;
-        })
-        .map((item) => ({ type: item.type, label: t(item.labelKey) })),
+        }),
+        { type: PASSKEY_FILTER, labelKey: "typePasskey" },
+      ).map((item) => ({ type: item.type, label: t(item.labelKey) })),
       suggestions: {
         title: t("autofillSuggestions"),
         count: suggestionRows.length,

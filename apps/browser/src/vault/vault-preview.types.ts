@@ -61,7 +61,7 @@ export type VaultPreview =
   | {
       show: true;
       strings: PreviewStrings;
-      types: { type: number; label: string }[];
+      types: { type: number | string; label: string }[];
       suggestions: VaultPreviewSection & { count: number; tip: boolean; info: boolean };
       otherSites?: VaultPreviewSection & { count: number };
       allItems: VaultPreviewSection & { count: number };
