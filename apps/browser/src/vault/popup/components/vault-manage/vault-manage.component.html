@@ -402,6 +402,7 @@
     [cipher]="row.cipher"
     [busy]="busy()"
     (closed)="closeDetail()"
+    (editing)="editingOpen.set($event)"
     (remove)="removeOpen()"
     (restore)="restoreOpen()"
   ></app-vault-manage-detail>

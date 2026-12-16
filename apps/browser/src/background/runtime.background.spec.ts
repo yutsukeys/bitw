@@ -16,7 +16,7 @@ import { MessagingService } from "@bitwarden/common/platform/abstractions/messag
 import { Message, IntraprocessMessageSender } from "@bitwarden/common/platform/messaging";
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
-import { CipherType } from "@bitwarden/common/vault/enums";
+import { CipherType, CipherRepromptType } from "@bitwarden/common/vault/enums";
 import { VaultMessages } from "@bitwarden/common/vault/enums/vault-messages.enum";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 
@@ -246,6 +246,43 @@ describe("RuntimeBackground collection dispatch", () => {
 
       expect(autofillOrchestrator.unsafeAutofillTabWithCipher).toHaveBeenCalledWith(tab, cipher);
       expect(result).toEqual({ outcome: AutofillOutcome.Filled, totp: "totp-123" });
+    });
+
+    describe("an item that asks for the master password", () => {
+      const protectedCipher = Object.assign(new CipherView(), {
+        id: "cipher-1",
+        reprompt: CipherRepromptType.Password,
+      });
+      const request = (extra: object) =>
+        runtimeBackground.processMessageWithSender(
+          {
+            command: "fillCipherForPopup",
+            tabId: 1,
+            tabUrl: tab.url,
+            cipherId: "cipher-1",
+            ...extra,
+          },
+          popupSender,
+        );
+
+      beforeEach(() => {
+        serveCiphers(fillCipherPolicy, [protectedCipher]);
+      });
+
+      it.each([{}, { finishInBackground: true }])(
+        "is not filled until the popup says it asked (%o)",
+        async (extra) => {
+          expect(await request(extra)).toEqual({ repromptRequired: true });
+          expect(autofillOrchestrator.unsafeAutofillTabWithCipher).not.toHaveBeenCalled();
+        },
+      );
+
+      it("is filled once the popup says it asked", async () => {
+        expect(await request({ repromptChecked: true })).toEqual({
+          outcome: AutofillOutcome.Filled,
+          totp: "totp-123",
+        });
+      });
     });
 
     describe("for a popup that closes without waiting", () => {

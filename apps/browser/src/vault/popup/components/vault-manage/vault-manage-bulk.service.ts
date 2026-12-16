@@ -7,14 +7,18 @@ import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { ListResponse } from "@bitwarden/common/models/response/list.response";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
+import { StateProvider } from "@bitwarden/common/platform/state";
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
-import { CipherRepromptType } from "@bitwarden/common/vault/enums";
+import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
+import { CipherData } from "@bitwarden/common/vault/models/data/cipher.data";
 import { CipherResponse } from "@bitwarden/common/vault/models/response/cipher.response";
 import { CipherAuthorizationService } from "@bitwarden/common/vault/services/cipher-authorization.service";
+import { ENCRYPTED_CIPHERS } from "@bitwarden/common/vault/services/key-state/ciphers.state";
 import { DialogService, ToastService } from "@bitwarden/components";
 import { PasswordRepromptService } from "@bitwarden/vault";
 
+import { withVaultWriteLock } from "../../../../platform/sync/vault-write-lock";
 import { PopupCipherViewLike } from "../../views/popup-cipher.view";
 
 // Each request can trigger a full sync on this device, so use the server's maximum batch size.
@@ -34,6 +38,14 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
   return out;
 }
 
+function hasEncryptedContent(item: CipherResponse): boolean {
+  return !!(
+    item.data ||
+    item.partialData ||
+    (item.type != null && item.name && (item.type !== CipherType.Login || item.login))
+  );
+}
+
 const idOf = (cipher: PopupCipherViewLike) => String(cipher.id);
 
 /**
@@ -45,6 +57,7 @@ const idOf = (cipher: PopupCipherViewLike) => String(cipher.id);
 @Injectable()
 export class VaultManageBulkService {
   private readonly apiService = inject(ApiService);
+  private readonly stateProvider = inject(StateProvider);
   private readonly cipherService = inject(CipherService);
   private readonly authorization = inject(CipherAuthorizationService);
   private readonly accountService = inject(AccountService);
@@ -87,7 +100,7 @@ export class VaultManageBulkService {
       async (ids, userId, advance) => {
         await this.apiService.send("PUT", "/ciphers/delete", { ids }, userId, false);
         advance(ids.length);
-        await this.cipherService.softDelete(ids, userId);
+        await this.removeLocal(ids, userId, false);
       },
     );
   }
@@ -138,8 +151,31 @@ export class VaultManageBulkService {
       async (ids, userId, advance) => {
         await this.apiService.send("DELETE", "/ciphers", { ids }, userId, false);
         advance(ids.length);
-        await this.cipherService.delete(ids, userId);
+        await this.removeLocal(ids, userId, true);
       },
+    );
+  }
+
+  private async removeLocal(ids: string[], userId: UserId, permanently: boolean): Promise<void> {
+    await this.cipherService.clearCache(userId);
+    const affected = new Set(ids);
+    const deletedDate = new Date().toISOString();
+    // Works on the vault as it is stored at this moment, so nothing a sync stored in the meantime
+    // is put back. A vault that is not in storage at all is left alone: saving "nothing" back
+    // would erase one that is being written right now.
+    await this.stateProvider.getUser(userId, ENCRYPTED_CIPHERS).update(
+      (current) =>
+        Object.fromEntries(
+          Object.entries(current ?? {})
+            .filter(([id]) => !permanently || !affected.has(id))
+            .map(([id, cipher]) => [
+              id,
+              !permanently && affected.has(id)
+                ? Object.assign(new CipherData(), cipher, { deletedDate })
+                : cipher,
+            ]),
+        ),
+      { shouldUpdate: (current) => current != null },
     );
   }
 
@@ -165,12 +201,32 @@ export class VaultManageBulkService {
         );
         // The response can omit items. Keep their local copies in the trash for retry.
         const pending = new Set(ids);
-        const restored = new ListResponse(response, CipherResponse).data
-          .filter((c) => c.revisionDate && pending.delete(c.id))
-          .map(({ id, revisionDate }) => ({ id, revisionDate }));
+        const restored: CipherData[] = [];
+        for (let item of new ListResponse(response, CipherResponse).data) {
+          if (!pending.has(item.id) || !item.revisionDate) {
+            continue;
+          }
+          // A revision alone cannot tell us which encrypted content was restored.
+          if (!hasEncryptedContent(item)) {
+            const details = await this.apiService.send(
+              "GET",
+              "/ciphers/" + item.id + "/details",
+              null,
+              userId,
+              true,
+            );
+            const full = new CipherResponse(details);
+            if (full.id !== item.id || !full.revisionDate || !hasEncryptedContent(full)) {
+              continue;
+            }
+            item = full;
+          }
+          pending.delete(item.id);
+          restored.push(new CipherData(item));
+        }
         if (restored.length > 0) {
           advance(restored.length);
-          await this.cipherService.restore(restored, userId);
+          await this.cipherService.upsert(restored, userId);
         }
         if (pending.size > 0) {
           throw new Error("The server did not confirm every restore.");
@@ -211,7 +267,7 @@ export class VaultManageBulkService {
   }
 
   // The SDK's bulk methods rewrite the encrypted vault for every item. Pair each request with
-  // one local array update and finish that write before the next batch reads the vault.
+  // one local update and finish that write before the next batch reads the vault.
   private async run(
     allowed: PopupCipherViewLike[],
     skipped: number,
@@ -224,10 +280,12 @@ export class VaultManageBulkService {
       const userId = await firstValueFrom(this.accountService.activeAccount$.pipe(getUserId));
       let done = 0;
       for (const ids of chunk(allowed.map(idOf), BULK_CHUNK_SIZE)) {
-        await applyBatch(ids, userId, (count) => {
-          done += count;
-          this.progress.set({ done, total });
-        });
+        await withVaultWriteLock(() =>
+          applyBatch(ids, userId, (count) => {
+            done += count;
+            this.progress.set({ done, total });
+          }),
+        );
       }
       this.success(successKey);
       this.warnSkipped(skipped);

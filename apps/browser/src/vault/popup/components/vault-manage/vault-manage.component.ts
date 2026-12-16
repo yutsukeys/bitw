@@ -9,6 +9,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -35,7 +36,11 @@ import { DecryptionFailureDialogComponent, PasswordRepromptService } from "@bitw
 
 import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page.component";
 import { PASSKEY_FILTER, TypeFilter, withPasskeyTab } from "../../../passkey-filter";
-import { VAULT_MANAGE_ROUTE, VAULT_MANAGE_VIEW_PARAM } from "../../../vault-manage-tab";
+import {
+  VAULT_MANAGE_EDIT_PARAM,
+  VAULT_MANAGE_ROUTE,
+  VAULT_MANAGE_VIEW_PARAM,
+} from "../../../vault-manage-tab";
 import { ROUTES_AFTER_EDIT_DELETION } from "../../services/vault-popup-after-deletion-navigation.service";
 import { VaultPopupItemsService } from "../../services/vault-popup-items.service";
 
@@ -131,8 +136,6 @@ export class VaultManageComponent {
     toTypeFilter(this.params.get("type")),
   );
   protected readonly trash = signal(this.params.get("trash") === "1");
-  /** The item shown in the detail panel beside the list; kept in the URL so Back from Edit returns to it. */
-  protected readonly openId = signal<string | null>(null);
   /**
    * An item the URL asks for, not shown yet: the URL is not proof that the user may see the item,
    * so it goes through {@link showRequested} once the list is loaded.
@@ -240,16 +243,38 @@ export class VaultManageComponent {
       : "itemDetailsColumn",
   );
 
-  /** The open item's row; `null` when nothing is open or the item left the current list. */
-  protected readonly openRow = computed(() => {
-    const id = this.openId();
-    return id == null ? null : (this.sourceRows().find((r) => r.id === id) ?? null);
+  // Keep a panel open across list refreshes only while its protection stays the same.
+  protected readonly openRow = linkedSignal<ManageRow[], ManageRow | null>({
+    source: this.sourceRows,
+    computation: (rows, previous) => {
+      const open = previous?.value;
+      if (!open) {
+        return null;
+      }
+      const row = rows.find((r) => r.id === open.id);
+      return row && row.cipher.reprompt === open.cipher.reprompt ? row : null;
+    },
   });
+  protected readonly openId = computed(() => this.openRow()?.id ?? null);
 
   /** Search and filters only help when the list has something to narrow down. */
   protected readonly showFilters = computed(
     () => this.filtering() || this.loading() || this.sourceRows().length > 0,
   );
+
+  /** Whether the open item's panel holds an edit form. */
+  protected readonly editingOpen = signal(false);
+
+  /**
+   * What goes in the address bar: the view, marked while an edit form is open. The background
+   * reads the mark to leave this tab alone when asked to show another item.
+   */
+  private readonly addressUrl = computed(() => {
+    const url = this.viewUrl();
+    return this.editingOpen() && this.openRow() != null
+      ? `${url}${url.includes("?") ? "&" : "?"}${VAULT_MANAGE_EDIT_PARAM}=1`
+      : url;
+  });
 
   /** The manager URL for the current search, filters, trash mode and sort. */
   private readonly viewUrl = computed(() => {
@@ -325,7 +350,7 @@ export class VaultManageComponent {
 
     // Keep the view in the URL without a router navigation (which would rebuild the page).
     effect(() => {
-      const url = this.viewUrl();
+      const url = this.addressUrl();
       untracked(() => this.location.replaceState(url));
     });
 
@@ -408,7 +433,7 @@ export class VaultManageComponent {
   protected setTrash(on: boolean): void {
     if (this.trash() !== on) {
       this.selection.clear();
-      this.openId.set(null);
+      this.openRow.set(null);
       this.trash.set(on);
     }
   }
@@ -475,12 +500,15 @@ export class VaultManageComponent {
     if (!(await this.passwordRepromptService.passwordRepromptCheck(cipher))) {
       return;
     }
-    this.show(row.id);
+    this.show(row);
   }
 
-  private show(id: string): void {
-    this.stateService.markShown(id);
-    this.openId.set(id);
+  private show(row: ManageRow): void {
+    // The list may have refreshed while the password dialog was open.
+    const current = this.sourceRows().find((r) => r.id === row.id);
+    if (current && current.cipher.reprompt === row.cipher.reprompt) {
+      this.openRow.set(current);
+    }
   }
 
   private requestIn(params: ParamMap): { id: string; fromOutside: boolean } | null {
@@ -492,32 +520,27 @@ export class VaultManageComponent {
     return open == null ? null : { id: open, fromOutside: false };
   }
 
-  /**
-   * Shows the item the URL asked for. An item with master password re-prompt is only shown without
-   * asking when it was already open in this tab (Back from its edit form); a request from another
-   * page, a reload or a typed URL asks first.
-   */
+  /** Returning through history requires the same check as a fresh URL. */
   private async showRequested(request: { id: string; fromOutside: boolean }): Promise<void> {
     this.requested.set(null);
 
     const row = this.sourceRows().find((r) => r.id === request.id);
     if (row == null || CipherViewLikeUtils.decryptionFailure(row.cipher)) {
-      this.location.replaceState(this.viewUrl());
+      this.location.replaceState(this.addressUrl());
       return;
     }
-    const trusted =
-      this.openId() === row.id ||
+    if (
       row.cipher.reprompt === CipherRepromptType.None ||
-      (!request.fromOutside && this.stateService.wasShown(row.id));
-    if (trusted || (await this.passwordRepromptService.passwordRepromptCheck(row.cipher))) {
-      this.show(row.id);
+      (await this.passwordRepromptService.passwordRepromptCheck(row.cipher))
+    ) {
+      this.show(row);
     }
     // The request is answered either way: the same URL must not ask again on reload.
-    this.location.replaceState(this.viewUrl());
+    this.location.replaceState(this.addressUrl());
   }
 
   protected closeDetail(): void {
-    this.openId.set(null);
+    this.openRow.set(null);
   }
 
   /** Delete (or, in the trash, delete permanently) the open item, with the usual confirmation. */
@@ -545,7 +568,7 @@ export class VaultManageComponent {
     this.pending.set(true);
     try {
       if (await action()) {
-        this.openId.set(null);
+        this.openRow.set(null);
       }
     } finally {
       this.pending.set(false);

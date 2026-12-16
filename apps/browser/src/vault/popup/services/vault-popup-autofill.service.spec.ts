@@ -341,6 +341,7 @@ describe("VaultPopupAutofillService", () => {
           tabId: mockCurrentTab.id,
           tabUrl: mockCurrentTab.url,
           cipherId: "test-cipher-id",
+          repromptChecked: false,
         });
       });
 
@@ -548,6 +549,7 @@ describe("VaultPopupAutofillService", () => {
           tabUrl: "https://example.com/login",
           cipherId: "test-cipher-id",
           finishInBackground: true,
+          repromptChecked: false,
         });
         expect(BrowserApi.closePopup).toHaveBeenCalled();
         // The background copies the code and records the use.
@@ -579,6 +581,70 @@ describe("VaultPopupAutofillService", () => {
           expect.anything(),
         );
         expect(BrowserApi.closePopup).not.toHaveBeenCalled();
+      });
+
+      it("waits for the fill while the page has not yet said it has fields", async () => {
+        (service as any).pageHasFields = undefined;
+        answer = { result: { outcome: AutofillOutcome.Filled } };
+
+        await service.doAutofill(mockCipher);
+
+        // A fill that comes to nothing is then reported, which a closed popup could not do.
+        expect(BrowserApi.sendMessageWithResponse).toHaveBeenCalledWith(
+          "fillCipherForPopup",
+          expect.not.objectContaining({ finishInBackground: true }),
+        );
+      });
+
+      it("tells the background when it has asked for the master password", async () => {
+        mockCipher.reprompt = CipherRepromptType.Password;
+        mockPasswordRepromptService.showPasswordPrompt.mockResolvedValue(true);
+
+        await service.doAutofill(mockCipher);
+
+        expect(BrowserApi.sendMessageWithResponse).toHaveBeenCalledWith(
+          "fillCipherForPopup",
+          expect.objectContaining({ repromptChecked: true }),
+        );
+      });
+
+      describe("when the stored item asks for the master password and the popup's copy does not", () => {
+        const fills = () =>
+          jest
+            .mocked(BrowserApi.sendMessageWithResponse)
+            .mock.calls.filter(([command]) => command === "fillCipherForPopup")
+            .map(([, message]) => (message as { repromptChecked: boolean }).repromptChecked);
+
+        beforeEach(() => {
+          jest
+            .mocked(BrowserApi.sendMessageWithResponse)
+            .mockImplementation(async (command: string, message?: any) =>
+              command !== "fillCipherForPopup"
+                ? { result: [{ details: { fields: [{}] } }] }
+                : message.repromptChecked
+                  ? { result: { accepted: true } }
+                  : { result: { repromptRequired: true } },
+            );
+        });
+
+        it("asks, then sends the fill again", async () => {
+          mockPasswordRepromptService.showPasswordPrompt.mockResolvedValue(true);
+
+          expect(await service.doAutofill(mockCipher)).toBe(true);
+
+          expect(mockPasswordRepromptService.showPasswordPrompt).toHaveBeenCalledTimes(1);
+          expect(fills()).toEqual([false, true]);
+          expect(BrowserApi.closePopup).toHaveBeenCalled();
+        });
+
+        it("fills nothing when the master password is not given", async () => {
+          mockPasswordRepromptService.showPasswordPrompt.mockResolvedValue(false);
+
+          expect(await service.doAutofill(mockCipher)).toBe(false);
+
+          expect(fills()).toEqual([false]);
+          expect(BrowserApi.closePopup).not.toHaveBeenCalled();
+        });
       });
 
       it("waits for the fill when the popup is to stay open", async () => {

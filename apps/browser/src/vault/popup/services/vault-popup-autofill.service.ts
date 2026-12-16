@@ -45,6 +45,9 @@ import BrowserPopupUtils from "../../../platform/browser/browser-popup-utils";
 import { devFlagEnabled } from "../../../platform/flags";
 import { closeViewVaultItemPopout, VaultPopoutType } from "../utils/vault-popout-window";
 
+/** The user was asked for the master password before a fill and did not give it. */
+const FILL_NOT_CONFIRMED = Symbol("fill not confirmed");
+
 @Injectable({
   providedIn: "root",
 })
@@ -297,9 +300,10 @@ export class VaultPopupAutofillService {
     tab: chrome.tabs.Tab,
     skipPasswordReprompt = false,
   ): Promise<boolean> {
+    const protectedItem = cipher.reprompt !== CipherRepromptType.None;
     if (
       !skipPasswordReprompt &&
-      cipher.reprompt !== CipherRepromptType.None &&
+      protectedItem &&
       !(await this.passwordRepromptService.showPasswordPrompt())
     ) {
       return false;
@@ -316,10 +320,14 @@ export class VaultPopupAutofillService {
 
     try {
       // The cipher is sent by id so decrypted vault data stays off the message channel.
-      const response = await BrowserApi.sendMessageWithResponse<{
-        result?: FillResult;
-      }>("fillCipherForPopup", { tabId: tab.id, tabUrl: tab.url, cipherId: cipher.id });
-      const fillResult = response?.result;
+      const answer = await this.requestFill<FillResult>(
+        { tabId: tab.id, tabUrl: tab.url, cipherId: cipher.id },
+        skipPasswordReprompt || protectedItem,
+      );
+      if (answer === FILL_NOT_CONFIRMED) {
+        return false;
+      }
+      const fillResult = answer;
       if (!fillResult || !didFillOccur(fillResult)) {
         this._reportAutofillFailure();
         return false;
@@ -453,7 +461,9 @@ export class VaultPopupAutofillService {
     skipPasswordReprompt = false,
   ): Promise<boolean | undefined> {
     const tab = await firstValueFrom(this.currentAutofillTab$);
-    if (tab?.id == null || this.pageHasFields === false || !this.inToolbarPopup()) {
+    // Until the page has said that it has fields, the fill may come to nothing, and a popup that
+    // has closed cannot say so: that case takes the slow way, which waits and reports.
+    if (tab?.id == null || this.pageHasFields !== true || !this.inToolbarPopup()) {
       return undefined;
     }
 
@@ -467,15 +477,14 @@ export class VaultPopupAutofillService {
 
     try {
       // The cipher is sent by id so decrypted vault data stays off the message channel.
-      const response = await BrowserApi.sendMessageWithResponse<{
-        result?: { accepted?: boolean };
-      }>("fillCipherForPopup", {
-        tabId: tab.id,
-        tabUrl: tab.url,
-        cipherId,
-        finishInBackground: true,
-      });
-      if (response?.result?.accepted !== true) {
+      const answer = await this.requestFill<{ accepted?: boolean }>(
+        { tabId: tab.id, tabUrl: tab.url, cipherId, finishInBackground: true },
+        skipPasswordReprompt || reprompt !== CipherRepromptType.None,
+      );
+      if (answer === FILL_NOT_CONFIRMED) {
+        return false;
+      }
+      if (answer?.accepted !== true) {
         this._reportAutofillFailure();
         return false;
       }
@@ -486,6 +495,37 @@ export class VaultPopupAutofillService {
 
     BrowserApi.closePopup(window);
     return true;
+  }
+
+  /**
+   * Asks the background to fill. The background looks at the item as it is stored now: when that
+   * one asks for the master password and the popup has not asked (its copy of the item is older
+   * than the setting), the popup asks here and sends the request again.
+   *
+   * @param repromptChecked - Whether the master password was already asked for, or need not be
+   * @returns The background's answer, or {@link FILL_NOT_CONFIRMED} when the user did not give
+   * the master password
+   */
+  private async requestFill<T>(
+    request: { tabId: number; tabUrl?: string; cipherId: string; finishInBackground?: boolean },
+    repromptChecked: boolean,
+  ): Promise<T | undefined | typeof FILL_NOT_CONFIRMED> {
+    const send = (checked: boolean) =>
+      BrowserApi.sendMessageWithResponse<{ result?: T | { repromptRequired: true } }>(
+        "fillCipherForPopup",
+        { ...request, repromptChecked: checked },
+      );
+    const repromptRequired = (result: unknown): result is { repromptRequired: true } =>
+      typeof result === "object" && result != null && "repromptRequired" in result;
+
+    let result = (await send(repromptChecked))?.result;
+    if (repromptRequired(result)) {
+      if (!(await this.passwordRepromptService.showPasswordPrompt())) {
+        return FILL_NOT_CONFIRMED;
+      }
+      result = (await send(true))?.result;
+    }
+    return repromptRequired(result) ? undefined : result;
   }
 
   /**

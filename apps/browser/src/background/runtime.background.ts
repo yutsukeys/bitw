@@ -17,7 +17,7 @@ import {
 } from "@bitwarden/common/platform/messaging";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
 import { UserId } from "@bitwarden/common/types/guid";
-import { CipherType } from "@bitwarden/common/vault/enums";
+import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { VaultMessages } from "@bitwarden/common/vault/enums/vault-messages.enum";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { BiometricsCommands } from "@bitwarden/key-management";
@@ -261,6 +261,12 @@ export default class RuntimeBackground {
         );
         if (cipher == null) {
           return AUTOFILL_DENIED;
+        }
+        // The popup decides whether to ask for the master password from the copy of the item it
+        // shows, which can be older than a sync that turned the re-prompt on. The item that is
+        // about to be filled is checked here; the popup then asks and sends the request again.
+        if (cipher.reprompt !== CipherRepromptType.None && msg.repromptChecked !== true) {
+          return { repromptRequired: true };
         }
         // The only sender of `fillCipherForPopup` is an extension page, as confirmed by the
         // `BrowserApi.senderIsInternal(sender)` guard above, so this is never reachable from a

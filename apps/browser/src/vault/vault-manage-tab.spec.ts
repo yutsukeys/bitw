@@ -35,7 +35,7 @@ describe("openManagerTab", () => {
   });
 
   it("asks the open manager for the item without reloading it", async () => {
-    openTabs("https://example.com/", `${base}?uilocation=tab&manager=1#/manage?q=bank&open=old`);
+    openTabs("https://example.com/", `${base}?uilocation=tab&manager=1#/manage?q=bank`);
 
     await openManagerTab("x");
 
@@ -46,6 +46,26 @@ describe("openManagerTab", () => {
     expect(BrowserApi.focusTab).toHaveBeenCalledWith(2);
     expect(BrowserApi.focusWindow).toHaveBeenCalledWith(11);
     expect(BrowserApi.createNewTab).not.toHaveBeenCalled();
+  });
+
+  it("shows the item in a manager that has another item open, when nothing is being edited", async () => {
+    openTabs(`${base}?uilocation=tab&manager=1#/manage?q=bank&open=old`);
+
+    await openManagerTab("x");
+
+    expect((BrowserApi.navigateTabToUrl as jest.Mock).mock.calls[0][0]).toBe(1);
+    expect(BrowserApi.createNewTab).not.toHaveBeenCalled();
+  });
+
+  it("leaves a manager whose panel holds an edit form alone and opens the item in a new tab", async () => {
+    openTabs(`${base}?uilocation=tab&manager=1#/manage?q=bank&open=old&edit=1`);
+
+    await openManagerTab("x");
+
+    expect(BrowserApi.navigateTabToUrl).not.toHaveBeenCalled();
+    expect(BrowserApi.createNewTab).toHaveBeenCalledWith(
+      `${base}?uilocation=tab&manager=1#/manage?view=x`,
+    );
   });
 
   it("leaves a manager tab that shows an edit form alone and opens the item in a new tab", async () => {

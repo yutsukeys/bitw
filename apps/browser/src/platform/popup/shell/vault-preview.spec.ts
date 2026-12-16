@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import type { VaultPreview, VaultPreviewRow } from "../../../vault/vault-preview.types";
 
 import { showVaultPreview } from "./vault-preview";
@@ -30,6 +33,17 @@ function preview(rows: VaultPreviewRow[]): VaultPreview {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 /** Long enough for the hand-over, which waits until the app's page has stopped changing. */
 const frames = () => new Promise((resolve) => setTimeout(resolve, 200));
+
+it("keeps numeric and passkey tabs when regenerating the preview", () => {
+  const generator = readFileSync(
+    resolve(__dirname, "../../../../scripts/gen-vault-preview-templates.py"),
+    "utf8",
+  );
+  const template = readFileSync(resolve(__dirname, "vault-preview.templates.ts"), "utf8");
+  const signature = "typeTemplate = (type: number | string, label: string)";
+  expect(template).toContain(signature);
+  expect(generator).toContain(signature);
+});
 
 describe("showVaultPreview", () => {
   let answer: VaultPreview;

@@ -199,8 +199,6 @@ import { SystemService } from "@bitwarden/common/platform/services/system.servic
 import { PrimarySecondaryStorageService } from "@bitwarden/common/platform/storage/primary-secondary-storage.service";
 import { WindowStorageService } from "@bitwarden/common/platform/storage/window-storage.service";
 import { SyncService } from "@bitwarden/common/platform/sync";
-// eslint-disable-next-line no-restricted-imports -- Needed for service creation
-import { DefaultSyncService } from "@bitwarden/common/platform/sync/internal";
 import { SystemNotificationsService } from "@bitwarden/common/platform/system-notifications/";
 import { SystemNotificationEvent } from "@bitwarden/common/platform/system-notifications/system-notifications.service";
 import { UnsupportedSystemNotificationsService } from "@bitwarden/common/platform/system-notifications/unsupported-system-notifications.service";
@@ -421,6 +419,7 @@ import { BackgroundTaskSchedulerService } from "../platform/services/task-schedu
 import { BackgroundMemoryStorageService } from "../platform/storage/background-memory-storage.service";
 import { BrowserStorageServiceProvider } from "../platform/storage/browser-storage-service.provider";
 import { OffscreenStorageService } from "../platform/storage/offscreen-storage.service";
+import { BrowserSyncService } from "../platform/sync/browser-sync.service";
 import { SyncServiceListener } from "../platform/sync/sync-service.listener";
 import {
   BrowserSystemNotificationService,
@@ -1324,7 +1323,7 @@ export default class MainBackground {
 
     this.providerService = new ProviderService(this.stateProvider);
 
-    this.syncService = new DefaultSyncService(
+    this.syncService = new BrowserSyncService(
       this.masterPasswordService,
       this.accountService,
       this.apiService,

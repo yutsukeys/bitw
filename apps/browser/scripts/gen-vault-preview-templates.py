@@ -162,7 +162,7 @@ type T = PreviewStrings;
 export const typesTemplate = (t: T, tabs: string) =>
   {lit(types_open)} + {lit(type_all)} + tabs + "</div>";
 
-export const typeTemplate = (type: number, label: string) => {lit(type_one)};
+export const typeTemplate = (type: number | string, label: string) => {lit(type_one)};
 
 export const headTemplate = (t: T, types: string) => {lit(head)};
 

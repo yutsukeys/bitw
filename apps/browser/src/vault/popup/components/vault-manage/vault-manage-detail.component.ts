@@ -71,6 +71,8 @@ export class VaultManageDetailComponent {
   readonly busy = input(false);
 
   readonly closed = output<void>();
+  /** Whether the panel holds an edit form: what the user typed there is lost if it is replaced. */
+  readonly editing = output<boolean>();
   readonly remove = output<void>();
   readonly restore = output<void>();
 
@@ -82,6 +84,7 @@ export class VaultManageDetailComponent {
   protected readonly canEdit = computed(() => !this.deleted() && !!this.view());
 
   constructor() {
+    effect(() => this.editing.emit(this.editConfig() != null));
     effect(() => {
       const cipher = this.cipher();
       untracked(() => {

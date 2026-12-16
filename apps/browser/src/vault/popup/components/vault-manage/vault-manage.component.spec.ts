@@ -538,7 +538,7 @@ describe("VaultManageComponent", () => {
       expect(location.replaceState).toHaveBeenLastCalledWith(expect.not.stringContaining("open="));
     });
 
-    it("does not ask again for an item the user already opened in this tab", async () => {
+    it("asks again when history reopens a protected item", async () => {
       reprompt().passwordRepromptCheck.mockResolvedValue(true);
       await settle();
       click(el().querySelectorAll("tbody tr.vm-row .vm-sub")[1]);
@@ -548,7 +548,20 @@ describe("VaultManageComponent", () => {
       await reopenAt("/?open=p");
 
       expect(detail()).toBe("Protected");
+      expect(reprompt().passwordRepromptCheck).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not carry an unprotected view across a change in protection", async () => {
+      await reopenAt("/?open=a");
+      expect(detail()).toBe("Alpha");
+      active$.next([cipher("a", "Protected", { reprompt: CipherRepromptType.Password })]);
+      await settle();
+      expect(detail()).toBeUndefined();
+
+      reprompt().passwordRepromptCheck.mockResolvedValue(false);
+      await reopenAt("/?open=a");
       expect(reprompt().passwordRepromptCheck).toHaveBeenCalledTimes(1);
+      expect(detail()).toBeUndefined();
     });
 
     it("asks when another page requests the item, even one opened here before", async () => {

@@ -14,6 +14,8 @@ const MANAGER_PARAM = "manager";
  * answers a click on the row, master password re-prompt included.
  */
 export const VAULT_MANAGE_VIEW_PARAM = "view";
+/** In the manager's address while its detail panel holds an edit form. */
+export const VAULT_MANAGE_EDIT_PARAM = "edit";
 
 /** Whether `url` is the manager's tab, whatever page it shows now. */
 export function isManagerTabUrl(url: string | undefined, pageUrl: string): boolean {
@@ -46,11 +48,19 @@ export async function openManagerTab(viewId?: string): Promise<void> {
     (tab) => tab.id != null && isManagerTabUrl(tab.url, pageUrl),
   );
 
-  // An item is only shown in a tab that is on the list now: an edit form in progress stays as it is.
+  // An item is shown in a manager tab that is on its list, whatever item it has open: looking at
+  // another item loses nothing. A tab whose panel holds an edit form is left as it is, since
+  // showing another item there would drop what the user typed.
   const target =
     viewId == null
       ? existing[0]
-      : existing.find((tab) => new URL(tab.url!).hash.startsWith(`#/${VAULT_MANAGE_ROUTE}`));
+      : existing.find((tab) => {
+          const [path, query] = new URL(tab.url!).hash.split("?");
+          return (
+            path === "#/" + VAULT_MANAGE_ROUTE &&
+            !new URLSearchParams(query).has(VAULT_MANAGE_EDIT_PARAM)
+          );
+        });
 
   if (target?.id != null) {
     if (viewId != null) {
