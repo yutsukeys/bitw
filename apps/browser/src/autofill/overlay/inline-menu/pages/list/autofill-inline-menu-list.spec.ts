@@ -977,6 +977,89 @@ describe("AutofillInlineMenuList", () => {
       });
     });
 
+    describe("choosing a saved login for a new passkey", () => {
+      let now: jest.SpyInstance;
+      const init = async (login: Record<string, unknown>) => {
+        now = jest.spyOn(globalThis.performance, "now").mockReturnValue(0);
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            authStatus: AuthenticationStatus.Unlocked,
+            portKey,
+            passkeyRegistration: {
+              credentialName: "Example",
+              userName: "me",
+              logins: [
+                {
+                  inlineMenuCipherId: "passkey-login-0",
+                  name: "Login a",
+                  username: "user-a",
+                  ...login,
+                },
+              ],
+            },
+          }),
+        );
+        await flushPromises();
+        now.mockReturnValue(1000);
+      };
+      const container = () => autofillInlineMenuList["inlineMenuListContainer"];
+      const click = (selector: string) =>
+        container().querySelector(selector).dispatchEvent(new Event("click"));
+      const title = () => container().querySelector(".inline-menu-fill-confirm-title").textContent;
+      const saves = () =>
+        (globalThis.parent.postMessage as jest.Mock).mock.calls
+          .map(([message]) => message)
+          .filter((message) => message.command === "saveInlineMenuPasskey");
+
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      it("asks before replacing a passkey the login already holds", async () => {
+        await init({ hasPasskey: true });
+
+        click(".inline-menu-fill-confirm-button--secondary");
+        expect(title()).toBe("overwritePasskey");
+        expect(saves()).toEqual([]);
+
+        now.mockReturnValue(2000);
+        click(".inline-menu-fill-confirm-button--primary");
+        expect(saves()).toEqual([
+          expect.objectContaining({ inlineMenuCipherId: "passkey-login-0" }),
+        ]);
+      });
+
+      it("goes back to the choice from the overwrite question", async () => {
+        await init({ hasPasskey: true });
+        click(".inline-menu-fill-confirm-button--secondary");
+
+        now.mockReturnValue(2000);
+        click(".inline-menu-fill-confirm-button--text");
+
+        expect(title()).toBe("savePasskey");
+        expect(saves()).toEqual([]);
+      });
+
+      it("asks for the master password of a login that requires it, and sends it with the choice", async () => {
+        await init({ masterPasswordRequired: true });
+
+        click(".inline-menu-fill-confirm-button--secondary");
+        expect(title()).toBe("Login a · user-a");
+        const input = container().querySelector<HTMLInputElement>(
+          ".inline-menu-master-password-input",
+        );
+        input.value = "correct horse";
+        input.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+
+        expect(saves()).toEqual([
+          expect.objectContaining({
+            inlineMenuCipherId: "passkey-login-0",
+            masterPassword: "correct horse",
+          }),
+        ]);
+      });
+    });
+
     describe("a notice about a passkey request", () => {
       const open = async (notice: Record<string, unknown>) => {
         const now = jest.spyOn(globalThis.performance, "now").mockReturnValue(0);

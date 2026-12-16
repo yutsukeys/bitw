@@ -75,7 +75,17 @@ export type InlineMenuPasskeyRegistration = {
   /** The account the passkey is for. */
   userName: string;
   /** Logins already saved for the site that the passkey can be added to. */
-  logins: { inlineMenuCipherId: string; name: string; username: string }[];
+  logins: InlineMenuPasskeyRegistrationLogin[];
+};
+
+export type InlineMenuPasskeyRegistrationLogin = {
+  inlineMenuCipherId: string;
+  name: string;
+  username: string;
+  /** The login already holds a passkey, which the new one would replace. */
+  hasPasskey?: boolean;
+  /** The login requires the master password before it is changed. */
+  masterPasswordRequired?: boolean;
 };
 
 export type UpdateAutofillInlineMenuListSearchResultsMessage = AutofillInlineMenuListMessage & {

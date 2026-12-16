@@ -6232,6 +6232,9 @@
   "savePasskeyNewLogin": {
     "message": "Save passkey as new login"
   },
+  "savePasskeyToSavedLogin": {
+    "message": "Or add it to a saved login"
+  },
   "chooseCipherForPasskeySave": {
     "message": "Choose a login to save this passkey to"
   },

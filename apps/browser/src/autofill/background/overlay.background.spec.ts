@@ -3385,10 +3385,82 @@ describe("OverlayBackground", () => {
             credentialName: "Example",
             userName: "me",
             logins: [
-              { inlineMenuCipherId: "passkey-login-0", name: "Login a", username: "user-a" },
+              {
+                inlineMenuCipherId: "passkey-login-0",
+                name: "Login a",
+                username: "user-a",
+                hasPasskey: false,
+                masterPasswordRequired: false,
+              },
+              {
+                inlineMenuCipherId: "passkey-login-1",
+                name: "Login with-passkey",
+                username: "u",
+                hasPasskey: true,
+                masterPasswordRequired: false,
+              },
             ],
           },
         ]);
+      });
+
+      describe("a login that requires the master password", () => {
+        beforeEach(() => {
+          overlayBackground.masterPassword = {
+            unlock: jest.fn(),
+            verify: jest.fn(async (password: string) => password === "right"),
+          };
+        });
+
+        it("is offered where the list can ask for the password", async () => {
+          void ask();
+          await flushPromises();
+
+          expect(shownToList()[0].logins[2]).toMatchObject({
+            name: "Login protected",
+            masterPasswordRequired: true,
+          });
+        });
+
+        it("takes the passkey once the right master password is given, as a verified user", async () => {
+          const answer = overlayBackground.confirmNewPasskeyInPage(
+            tab,
+            { ...params, userVerification: false },
+            new AbortController(),
+          );
+          await flushPromises();
+
+          await overlayBackground["saveInlineMenuPasskey"](
+            {
+              command: "fillCipher",
+              inlineMenuCipherId: "passkey-login-2",
+              masterPassword: "right",
+            },
+            listSender(),
+          );
+
+          expect(await answer).toEqual({ cipherId: "protected", userVerified: true });
+        });
+
+        it.each([["wrong"], [undefined]])(
+          "saves nothing for master password %s, and tells the list",
+          async (masterPassword) => {
+            const answer = ask();
+            await flushPromises();
+            listPort.mockClear();
+
+            await overlayBackground["saveInlineMenuPasskey"](
+              { command: "fillCipher", inlineMenuCipherId: "passkey-login-2", masterPassword },
+              listSender(),
+            );
+
+            expect(listPort).toHaveBeenCalledWith({ command: "inlineMenuMasterPasswordRejected" });
+            expect(overlayBackground["pendingPasskeyRegistration"]).not.toBeNull();
+
+            overlayBackground["cancelInlineMenuPasskeyRegistration"](listSender());
+            await answer;
+          },
+        );
       });
 
       it("creates a new login for the passkey when the user chooses that", async () => {

@@ -45,6 +45,7 @@ import {
   AutofillInlineMenuListWindowMessageHandlers,
   InlineMenuPasskeyNotice,
   InlineMenuPasskeyRegistration,
+  InlineMenuPasskeyRegistrationLogin,
   ShowInlineMenuMasterPasswordPromptMessage,
   InitAutofillInlineMenuListMessage,
   ShowAutofillInlineMenuFillConfirmationMessage,
@@ -405,9 +406,16 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     asNewLogin.classList.add("inline-menu-fill-confirm-button--primary");
     actions.appendChild(asNewLogin);
 
+    if (registration.logins.length) {
+      const heading = globalThis.document.createElement("div");
+      heading.classList.add("inline-menu-fill-confirm-note");
+      heading.textContent = this.getTranslation("savePasskeyToSavedLogin");
+      actions.appendChild(heading);
+    }
+
     for (const login of registration.logins) {
       const toLogin = this.buildFillConfirmationButton("savePasskey", () =>
-        save(login.inlineMenuCipherId),
+        this.choosePasskeyRegistrationLogin(registration, login),
       );
       toLogin.classList.add("inline-menu-fill-confirm-button--secondary");
       toLogin.textContent = [login.name, login.username].filter(Boolean).join(" · ");
@@ -423,6 +431,88 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     panel.appendChild(actions);
     this.inlineMenuListContainer.appendChild(panel);
+  }
+
+  /**
+   * The user chose a saved login for the new passkey. A login that already holds a passkey is
+   * confirmed first, and one that requires the master password asks for it, both in the list;
+   * Back returns to the choice.
+   *
+   * @param registration - The registration the choice belongs to
+   * @param login - The chosen login
+   * @param overwriteConfirmed - The user has agreed to replace the login's passkey
+   */
+  private choosePasskeyRegistrationLogin(
+    registration: InlineMenuPasskeyRegistration,
+    login: InlineMenuPasskeyRegistrationLogin,
+    overwriteConfirmed = false,
+  ) {
+    const back = () => {
+      this.resetInlineMenuContainer();
+      this.buildPasskeyRegistrationPanel(registration);
+    };
+    const label = [login.name, login.username].filter(Boolean).join(" · ");
+    const { inlineMenuCipherId } = login;
+
+    if (login.hasPasskey && !overwriteConfirmed) {
+      this.resetInlineMenuContainer();
+      const panel = globalThis.document.createElement("div");
+      panel.classList.add("inline-menu-fill-confirm", "inline-menu-passkey-registration");
+      panel.setAttribute("role", "group");
+      panel.setAttribute("aria-labelledby", "inline-menu-passkey-overwrite-title");
+
+      const title = globalThis.document.createElement("div");
+      title.id = "inline-menu-passkey-overwrite-title";
+      title.classList.add("inline-menu-fill-confirm-title");
+      title.textContent = this.getTranslation("overwritePasskey");
+      const subtitle = globalThis.document.createElement("div");
+      subtitle.classList.add("inline-menu-fill-confirm-subtitle");
+      subtitle.textContent = label;
+      const note = globalThis.document.createElement("div");
+      note.classList.add("inline-menu-fill-confirm-note");
+      note.textContent = this.getTranslation("overwritePasskeyAlert");
+
+      this.fillConfirmationShownAt = globalThis.performance.now();
+      const overwrite = this.buildFillConfirmationButton("confirm", () =>
+        this.choosePasskeyRegistrationLogin(registration, login, true),
+      );
+      overwrite.classList.add("inline-menu-fill-confirm-button--primary");
+      const backButton = this.buildFillConfirmationButton("back", back);
+      backButton.classList.add("inline-menu-fill-confirm-button--text");
+      const row = globalThis.document.createElement("div");
+      row.classList.add("inline-menu-fill-confirm-row");
+      row.append(overwrite, backButton);
+      const actions = globalThis.document.createElement("div");
+      actions.classList.add("inline-menu-fill-confirm-actions");
+      actions.appendChild(row);
+
+      panel.append(title, subtitle, note, actions);
+      this.inlineMenuListContainer.appendChild(panel);
+      return;
+    }
+
+    if (login.masterPasswordRequired) {
+      this.resetInlineMenuContainer();
+      const panel = this.buildMasterPasswordPanel({
+        id: "inline-menu-master-password-title",
+        title: label,
+        subtitle: this.getTranslation("passwordConfirmation"),
+        submitLabelKey: "savePasskey",
+        onSubmit: (masterPassword) =>
+          this.postMessageToParent({
+            command: "saveInlineMenuPasskey",
+            inlineMenuCipherId,
+            masterPassword,
+          }),
+        secondaryLabelKey: "back",
+        onSecondary: back,
+      });
+      this.inlineMenuListContainer.appendChild(panel);
+      this.masterPasswordPanel?.input.focus();
+      return;
+    }
+
+    this.postMessageToParent({ command: "saveInlineMenuPasskey", inlineMenuCipherId });
   }
 
   /**

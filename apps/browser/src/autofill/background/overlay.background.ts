@@ -193,7 +193,12 @@ type PendingPasskeyRegistration = {
   userName: string;
   /** The offered logins, by the id the list knows them under. */
   logins: Map<string, CipherView>;
-  settle: (answer: { cipherId: string } | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined) => void;
+  settle: (
+    answer:
+      | { cipherId: string; masterPasswordVerified?: boolean }
+      | typeof FIDO2_IN_PAGE_PICK_DECLINED
+      | undefined,
+  ) => void;
 };
 
 /** How long a passkey chosen ahead of the page's request may answer that request. */
@@ -2519,15 +2524,17 @@ export class OverlayBackground implements OverlayBackgroundInterface {
             cipher.type === CipherType.Login &&
             !cipher.isDeleted &&
             cipher.edit &&
-            cipher.reprompt === CipherRepromptType.None &&
-            !cipher.login?.hasFido2Credentials,
+            // A login that requires the master password is only offered where the list can ask.
+            (cipher.reprompt === CipherRepromptType.None || this.masterPassword != null),
         )
         .slice(0, PASSKEY_REGISTRATION_LOGINS_SHOWN)
         .map((cipher, index): [string, CipherView] => [`passkey-login-${index}`, cipher]),
     );
 
     const choice = await new Promise<
-      { cipherId: string } | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined
+      | { cipherId: string; masterPasswordVerified?: boolean }
+      | typeof FIDO2_IN_PAGE_PICK_DECLINED
+      | undefined
     >((resolve) => {
       const pending: PendingPasskeyRegistration = {
         tabId,
@@ -2576,8 +2583,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return FIDO2_IN_PAGE_PICK_DECLINED;
     }
     // The window reports the user as verified exactly when the site asks for it, on the strength
-    // of the same one click.
-    return { cipherId: choice.cipherId, userVerified: params.userVerification };
+    // of the same one click, and always once the master password of the chosen login was given.
+    return {
+      cipherId: choice.cipherId,
+      userVerified: params.userVerification || choice.masterPasswordVerified === true,
+    };
   }
 
   /**
@@ -2710,6 +2720,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         inlineMenuCipherId,
         name: cipher.name,
         username: cipher.login?.username ?? "",
+        hasPasskey: cipher.login?.hasFido2Credentials === true,
+        masterPasswordRequired: cipher.reprompt !== CipherRepromptType.None,
       })),
     };
   }
@@ -2722,7 +2734,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * @param port - The inline menu list port
    */
   private async saveInlineMenuPasskey(
-    { inlineMenuCipherId }: OverlayPortMessage,
+    { inlineMenuCipherId, masterPassword }: OverlayPortMessage,
     port: chrome.runtime.Port,
   ) {
     const pending = this.pendingPasskeyRegistration;
@@ -2732,8 +2744,20 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
 
     let cipherId: string | undefined;
+    let masterPasswordVerified = false;
     if (inlineMenuCipherId) {
-      cipherId = pending.logins.get(inlineMenuCipherId)?.id;
+      const login = pending.logins.get(inlineMenuCipherId);
+      if (login && login.reprompt !== CipherRepromptType.None) {
+        // The list asked for the master password before sending this; nothing is saved without it.
+        if (!masterPassword || !(await this.masterPassword?.verify(masterPassword))) {
+          this.postMessageToPort(this.inlineMenuListPort, {
+            command: "inlineMenuMasterPasswordRejected",
+          });
+          return;
+        }
+        masterPasswordVerified = true;
+      }
+      cipherId = login?.id;
     } else {
       try {
         const login = this.buildLoginCipherView({
@@ -2749,7 +2773,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       }
     }
 
-    pending.settle(cipherId ? { cipherId } : undefined);
+    pending.settle(cipherId ? { cipherId, masterPasswordVerified } : undefined);
     this.closeInlineMenu(sender, { forceCloseInlineMenu: true });
   }
 
@@ -4314,6 +4338,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         "useDeviceOrHardwareKey",
         "close",
         // the "Save passkey" panel of a passkey registration
+        "overwritePasskey",
+        "overwritePasskeyAlert",
+        "savePasskeyToSavedLogin",
         "savePasskey",
         "savePasskeyNewLogin",
         "cancel",
