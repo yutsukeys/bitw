@@ -22,6 +22,8 @@ import {
   PublicKeyCredentialDescriptor,
 } from "../../abstractions/fido2/fido2-authenticator.service.abstraction";
 import {
+  FIDO2_IN_PAGE_PICK_DECLINED,
+  Fido2InPagePicker,
   AssertCredentialParams,
   AssertCredentialResult,
   CreateCredentialParams,
@@ -65,6 +67,9 @@ export class Fido2ClientService<
       MAX: 600000,
     },
   };
+
+  /** Set by a client that can show the user's passkeys on the page that asks for one. */
+  inPagePicker?: Fido2InPagePicker<ParentWindowReference>;
 
   constructor(
     private authenticator: Fido2AuthenticatorService<ParentWindowReference>,
@@ -346,7 +351,28 @@ export class Fido2ClientService<
       throw new FallbackRequestedError();
     }
 
-    const getAssertionParams = mapToGetAssertionParams({ params, clientDataHash });
+    let assumeUserPresence = false;
+    const picked = await this.pickInPage(params, window, abortController);
+    if (picked === FIDO2_IN_PAGE_PICK_DECLINED) {
+      // The user saw their passkeys and chose none: a cancelled sign-in, the same as closing
+      // the window. Handing over to the browser instead would raise its own passkey dialog on
+      // every stray click.
+      this.logService?.info(`[Fido2Client] The user chose no passkey on the page`);
+      throw new DOMException(
+        "The operation either timed out or was not allowed.",
+        "NotAllowedError",
+      );
+    }
+    if (picked !== undefined) {
+      params.allowedCredentials = [{ id: Fido2Utils.arrayToString(guidToRawFormat(picked)) }];
+      assumeUserPresence = true;
+    }
+
+    const getAssertionParams = mapToGetAssertionParams({
+      params,
+      clientDataHash,
+      assumeUserPresence,
+    });
 
     if (abortController.signal.aborted) {
       this.logService?.info(`[Fido2Client] Aborted with AbortController`);
@@ -398,6 +424,49 @@ export class Fido2ClientService<
     timeoutSubscription?.unsubscribe();
 
     return this.generateAssertCredentialResult(getAssertionResult, clientDataJSONBytes);
+  }
+
+  /**
+   * Offers the user their passkeys for this request on the page, when the client can and the
+   * vault has any: see {@link Fido2InPagePicker.pick} for the answers. Anything that needs the
+   * window (a locked vault, no matching passkey, a request from a cross-origin frame) is left
+   * to it.
+   */
+  private async pickInPage(
+    params: AssertCredentialParams,
+    window: ParentWindowReference,
+    abortController: AbortController,
+  ): Promise<string | undefined> {
+    if (this.inPagePicker == null || !params.sameOriginWithAncestors) {
+      return undefined;
+    }
+    try {
+      const authStatus = await firstValueFrom(this.authService.activeAccountStatus$);
+      if (authStatus !== AuthenticationStatus.Unlocked) {
+        return undefined;
+      }
+
+      let credentials = await this.authenticator.silentCredentialDiscovery(params.rpId);
+      if (params.allowedCredentials.length > 0) {
+        const allowed = new Set(params.allowedCredentials.map((c) => c.id));
+        credentials = credentials.filter((credential) => {
+          try {
+            return allowed.has(Fido2Utils.arrayToString(guidToRawFormat(credential.credentialId)));
+          } catch {
+            // Not an id in the vault's own format: the window knows how to match it.
+            return false;
+          }
+        });
+      }
+      if (credentials.length === 0) {
+        return undefined;
+      }
+
+      return await this.inPagePicker.pick(window, credentials, abortController);
+    } catch (error) {
+      this.logService?.warning(`[Fido2Client] Could not offer passkeys on the page: ${error}`);
+      return undefined;
+    }
   }
 
   private async handleMediatedConditionalRequest(

@@ -824,6 +824,48 @@ describe("FidoAuthenticatorService", () => {
         serveCiphers(ciphers);
       });
 
+      describe("when the user already chose the passkey (assumeUserPresence)", () => {
+        beforeEach(() => {
+          params.allowCredentialDescriptorList = [
+            { id: parseCredentialId(credentialIds[0]), type: "public-key" },
+          ];
+          params.assumeUserPresence = true;
+          params.requireUserVerification = true;
+        });
+
+        it("signs in without the window, reporting the user as verified", async () => {
+          const result = await authenticator.getAssertion(params, windowReference);
+
+          expect(userInterfaceSession.pickCredential).not.toHaveBeenCalled();
+          // bit 0: user present, bit 2: user verified
+          expect(result.authenticatorData[32] & 0b101).toBe(0b101);
+        });
+
+        it("still asks in the window when the item requires the master password again", async () => {
+          ciphers[0].reprompt = CipherRepromptType.Password;
+          userInterfaceSession.pickCredential.mockResolvedValue({
+            cipherId: ciphers[0].id,
+            userVerified: true,
+          });
+
+          await authenticator.getAssertion(params, windowReference);
+
+          expect(userInterfaceSession.pickCredential).toHaveBeenCalledWith(
+            expect.objectContaining({ masterPasswordRepromptRequired: true }),
+          );
+        });
+
+        it("fails when the master password was not given", async () => {
+          ciphers[0].reprompt = CipherRepromptType.Password;
+          userInterfaceSession.pickCredential.mockResolvedValue({
+            cipherId: ciphers[0].id,
+            userVerified: false,
+          });
+
+          await expect(authenticator.getAssertion(params, windowReference)).rejects.toThrow();
+        });
+      });
+
       it("should ask for all credentials in list when `params` contains allowedCredentials list", async () => {
         userInterfaceSession.pickCredential.mockResolvedValue({
           cipherId: ciphers[0].id,

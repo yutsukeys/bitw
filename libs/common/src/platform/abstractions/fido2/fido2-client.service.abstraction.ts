@@ -1,6 +1,30 @@
+import { Fido2CredentialView } from "../../../vault/models/view/fido2-credential.view";
 export const UserRequestedFallbackAbortReason = "UserRequestedFallback";
 
 export type UserVerification = "discouraged" | "preferred" | "required";
+
+/** The user was shown their passkeys on the page and chose none. */
+export const FIDO2_IN_PAGE_PICK_DECLINED = "declined";
+
+/**
+ * Lets the user choose the passkey for a sign-in on the page itself, in place of the separate
+ * window of the user interface service. A client that has such a surface sets it on
+ * {@link Fido2ClientService.inPagePicker}.
+ */
+export interface Fido2InPagePicker<ParentWindowReference> {
+  /**
+   * @param window The page that asked for the sign-in.
+   * @param credentials The vault's passkeys that can answer the request.
+   * @returns The `credentialId` the user chose, which counts as their consent to use it;
+   * {@link FIDO2_IN_PAGE_PICK_DECLINED} when they saw the list and chose nothing; `undefined`
+   * when the page cannot show the list and the window should be used.
+   */
+  pick(
+    window: ParentWindowReference,
+    credentials: Fido2CredentialView[],
+    abortController: AbortController,
+  ): Promise<string | undefined>;
+}
 
 /**
  * This class represents an abstraction of the WebAuthn Client as described by W3C:
@@ -14,6 +38,9 @@ export type UserVerification = "discouraged" | "preferred" | "required";
  * and for returning the results of the latter operations to the Web Authentication API's callers.
  */
 export abstract class Fido2ClientService<ParentWindowReference> {
+  /** Set by a client that can show the user's passkeys on the page that asks for one. */
+  inPagePicker?: Fido2InPagePicker<ParentWindowReference>;
+
   abstract isFido2FeatureEnabled(hostname: string, origin: string): Promise<boolean>;
 
   /**

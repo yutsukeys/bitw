@@ -303,7 +303,13 @@ export class Fido2AuthenticatorService<
         throw new Fido2AuthenticatorError(Fido2AuthenticatorErrorCode.NotAllowed);
       }
 
-      let response = { cipherId: cipherOptions[0].id, userVerified: false };
+      // Without the window: the user chose this very passkey a moment ago (assumeUserPresence),
+      // and when no master password re-prompt is set, that choice is all the window would ask
+      // for before reporting the user as verified.
+      let response = {
+        cipherId: cipherOptions[0].id,
+        userVerified: params.assumeUserPresence === true && params.requireUserVerification === true,
+      };
       const masterPasswordRepromptRequired = cipherOptions.some(
         (cipher) => cipher.reprompt !== CipherRepromptType.None,
       );
@@ -436,7 +442,6 @@ export class Fido2AuthenticatorService<
     masterPasswordRepromptRequired: boolean,
   ): boolean {
     return (
-      params.requireUserVerification ||
       !params.assumeUserPresence ||
       cipherOptions.length > 1 ||
       cipherOptions.length === 0 ||

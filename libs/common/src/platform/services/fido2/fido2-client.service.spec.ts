@@ -6,6 +6,7 @@ import { AuthenticationStatus } from "../../../auth/enums/authentication-status"
 import { DomainSettingsService } from "../../../autofill/services/domain-settings.service";
 import { Utils } from "../../../platform/misc/utils";
 import { VaultSettingsService } from "../../../vault/abstractions/vault-settings/vault-settings.service";
+import { Fido2CredentialView } from "../../../vault/models/view/fido2-credential.view";
 import { ConfigService } from "../../abstractions/config/config.service";
 import {
   ActiveRequest,
@@ -20,6 +21,7 @@ import {
   Fido2AuthenticatorMakeCredentialResult,
 } from "../../abstractions/fido2/fido2-authenticator.service.abstraction";
 import {
+  FIDO2_IN_PAGE_PICK_DECLINED,
   AssertCredentialParams,
   CreateCredentialParams,
   FallbackRequestedError,
@@ -686,6 +688,122 @@ describe("FidoAuthenticatorService", () => {
             rpId: RpId,
             allowCredentialDescriptorList: [],
           }),
+          windowReference,
+          expect.anything(),
+        );
+      });
+    });
+
+    describe("choosing the passkey on the page", () => {
+      const credentialId = "c0ffee00-1111-4222-8333-444455556666";
+      const credentialIdEncoded = Fido2Utils.arrayToString(guidToRawFormat(credentialId));
+      const pick = jest.fn();
+
+      beforeEach(() => {
+        pick.mockReset();
+        client.inPagePicker = { pick };
+        authenticator.silentCredentialDiscovery.mockResolvedValue([
+          { credentialId } as Fido2CredentialView,
+        ]);
+        authenticator.getAssertion.mockResolvedValue(createAuthenticatorAssertResult());
+      });
+
+      it("signs in with the passkey the user chose, as their consent, without the window's choice", async () => {
+        pick.mockResolvedValue(credentialId);
+
+        await client.assertCredential(
+          createParams({ userVerification: "required" }),
+          windowReference,
+        );
+
+        expect(pick).toHaveBeenCalledWith(
+          windowReference,
+          [expect.objectContaining({ credentialId })],
+          expect.any(AbortController),
+        );
+        expect(authenticator.getAssertion).toHaveBeenCalledWith(
+          expect.objectContaining({
+            assumeUserPresence: true,
+            allowCredentialDescriptorList: [
+              { id: Fido2Utils.stringToArray(credentialIdEncoded), type: "public-key" },
+            ],
+          }),
+          windowReference,
+          expect.anything(),
+        );
+      });
+
+      it("ends as a cancelled sign-in when the user saw the passkeys and chose none", async () => {
+        pick.mockResolvedValue(FIDO2_IN_PAGE_PICK_DECLINED);
+
+        await expect(
+          client.assertCredential(createParams({ fallbackSupported: true }), windowReference),
+        ).rejects.toMatchObject({ name: "NotAllowedError" });
+        expect(authenticator.getAssertion).not.toHaveBeenCalled();
+      });
+
+      it("uses the window when the page cannot show the passkeys", async () => {
+        pick.mockResolvedValue(undefined);
+
+        await client.assertCredential(createParams(), windowReference);
+
+        expect(authenticator.getAssertion).toHaveBeenCalledWith(
+          expect.objectContaining({ assumeUserPresence: false, allowCredentialDescriptorList: [] }),
+          windowReference,
+          expect.anything(),
+        );
+      });
+
+      it("only offers the passkeys the site allows", async () => {
+        pick.mockResolvedValue(undefined);
+        const other = "deadbeef-1111-4222-8333-444455556666";
+        authenticator.silentCredentialDiscovery.mockResolvedValue([
+          { credentialId } as Fido2CredentialView,
+          { credentialId: other } as Fido2CredentialView,
+        ]);
+
+        await client.assertCredential(
+          createParams({ allowedCredentials: [{ id: credentialIdEncoded }] }),
+          windowReference,
+        );
+
+        expect(pick.mock.calls[0][1]).toEqual([expect.objectContaining({ credentialId })]);
+      });
+
+      it.each([
+        [
+          "the vault is locked",
+          () => (authService.activeAccountStatus$ = of(AuthenticationStatus.Locked)),
+        ],
+        [
+          "the vault has no passkey for the site",
+          () => authenticator.silentCredentialDiscovery.mockResolvedValue([]),
+        ],
+      ])("leaves the request to the window when %s", async (_, arrange) => {
+        arrange();
+
+        await client.assertCredential(createParams(), windowReference);
+
+        expect(pick).not.toHaveBeenCalled();
+        expect(authenticator.getAssertion).toHaveBeenCalled();
+      });
+
+      it("leaves a request from a cross-origin frame to the window", async () => {
+        const params = createParams();
+        params.sameOriginWithAncestors = false;
+
+        await client.assertCredential(params, windowReference);
+
+        expect(pick).not.toHaveBeenCalled();
+      });
+
+      it("uses the window when offering the passkeys fails", async () => {
+        pick.mockRejectedValue(new Error("no page"));
+
+        await client.assertCredential(createParams(), windowReference);
+
+        expect(authenticator.getAssertion).toHaveBeenCalledWith(
+          expect.objectContaining({ assumeUserPresence: false }),
           windowReference,
           expect.anything(),
         );
