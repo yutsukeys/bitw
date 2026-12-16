@@ -13,6 +13,7 @@ import {
   Subject,
   Subscription,
   switchMap,
+  take,
   throttleTime,
   timeout,
 } from "rxjs";
@@ -2378,19 +2379,12 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
 
     this.passkeyRequestTabs.add(tabId);
-    const startedAt = Date.now();
     let shown = false;
-    let missed = 0;
     const giveUp = () => this.fido2ActiveRequestManager.removeActiveRequest(tabId);
-    const watch = globalThis.setInterval(() => {
-      const visible = this.isInlineMenuListVisible && this.focusedFieldData?.tabId === tabId;
-      if (visible) {
-        shown = true;
-        missed = 0;
-      } else if (shown ? ++missed >= 2 : Date.now() - startedAt > PASSKEY_LIST_OPEN_MAX_MS) {
-        giveUp();
-      }
-    }, PASSKEY_LIST_CHECK_MS);
+    const stopWatching = this.watchListOfTab(tabId, (wasShown) => {
+      shown = wasShown;
+      giveUp();
+    });
 
     try {
       let asked = false;
@@ -2430,13 +2424,91 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     } catch {
       return shown ? FIDO2_IN_PAGE_PICK_DECLINED : undefined;
     } finally {
-      globalThis.clearInterval(watch);
+      shown ||= stopWatching();
       this.passkeyRequestTabs.delete(tabId);
       if (this.fido2ActiveRequestManager.getActiveRequest(tabId)) {
         this.fido2ActiveRequestManager.removeActiveRequest(tabId);
       }
       void this.updateOverlayCiphers(false).catch((error) => this.logService.error(error));
     }
+  }
+
+  /**
+   * Watches the inline menu list of a tab that was asked to show it for a passkey request, and
+   * calls `onGone` once when the list has gone away again or never came up.
+   *
+   * @param tabId - The tab the list belongs to
+   * @param onGone - Told whether the list had been on screen
+   * @returns A function that stops the watch and says whether the list was on screen
+   */
+  private watchListOfTab(tabId: number, onGone: (wasShown: boolean) => void): () => boolean {
+    const startedAt = Date.now();
+    let shown = false;
+    let missed = 0;
+    const watch = globalThis.setInterval(() => {
+      const visible = this.isInlineMenuListVisible && this.focusedFieldData?.tabId === tabId;
+      if (visible) {
+        shown = true;
+        missed = 0;
+      } else if (shown ? ++missed >= 2 : Date.now() - startedAt > PASSKEY_LIST_OPEN_MAX_MS) {
+        globalThis.clearInterval(watch);
+        onGone(shown);
+      }
+    }, PASSKEY_LIST_CHECK_MS);
+    return () => {
+      globalThis.clearInterval(watch);
+      return shown;
+    };
+  }
+
+  /**
+   * A page asked for a passkey while the vault is locked: shows the locked inline menu under the
+   * page's sign-in field, where the user can unlock with the master password. See
+   * `Fido2InPagePicker.unlock` for the answers.
+   *
+   * @param tab - The tab whose page asked
+   * @param abortController - Aborts when the page gives up on the request
+   */
+  async unlockInPage(
+    tab: chrome.tabs.Tab,
+    abortController: AbortController,
+  ): Promise<boolean | typeof FIDO2_IN_PAGE_PICK_DECLINED> {
+    const tabId = tab?.id;
+    if (
+      tabId == null ||
+      this.masterPassword == null ||
+      (await this.getInlineMenuVisibility()) === AutofillOverlayVisibility.Off
+    ) {
+      return false;
+    }
+    const offered = await BrowserApi.tabSendMessage(
+      tab,
+      { command: "offerPasskeySignIn" },
+      { frameId: 0 },
+    );
+    if (offered !== true) {
+      return false;
+    }
+
+    return await new Promise<boolean | typeof FIDO2_IN_PAGE_PICK_DECLINED>((resolve) => {
+      const finish = (answer: boolean | typeof FIDO2_IN_PAGE_PICK_DECLINED) => {
+        stopWatching();
+        unlocked.unsubscribe();
+        abortController.signal.removeEventListener("abort", onAbort);
+        resolve(answer);
+      };
+      const onAbort = () => finish(false);
+      const stopWatching = this.watchListOfTab(tabId, (wasShown) =>
+        finish(wasShown ? FIDO2_IN_PAGE_PICK_DECLINED : false),
+      );
+      const unlocked = this.authService.activeAccountStatus$
+        .pipe(
+          filter((status) => status === AuthenticationStatus.Unlocked),
+          take(1),
+        )
+        .subscribe(() => finish(true));
+      abortController.signal.addEventListener("abort", onAbort, { once: true });
+    });
   }
 
   /**

@@ -3270,6 +3270,62 @@ describe("OverlayBackground", () => {
       });
     });
 
+    describe("unlockInPage", () => {
+      const tabId = 7;
+      const tab = createChromeTabMock({ id: tabId, url: "https://example.com/login" });
+      let pageOffers: boolean;
+      const unlock = () => overlayBackground.unlockInPage(tab, new AbortController());
+
+      beforeEach(() => {
+        pageOffers = true;
+        overlayBackground.masterPassword = { unlock: jest.fn(), verify: jest.fn() };
+        activeAccountStatusMock$.next(AuthenticationStatus.Locked);
+        jest
+          .spyOn(BrowserApi, "tabSendMessage")
+          .mockImplementation(async (_tab, message: any) =>
+            message?.command === "offerPasskeySignIn" ? pageOffers : undefined,
+          );
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      it("answers once the user has unlocked in the list", async () => {
+        const answer = unlock();
+        await flushPromises();
+
+        activeAccountStatusMock$.next(AuthenticationStatus.Unlocked);
+
+        expect(await answer).toBe(true);
+      });
+
+      it("takes the unlock prompt going away as the user declining", async () => {
+        jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] });
+        const answer = unlock();
+        await flushPromises();
+        overlayBackground["isInlineMenuListVisible"] = true;
+        overlayBackground["focusedFieldData"] = { tabId } as any;
+        jest.advanceTimersByTime(400);
+        overlayBackground["isInlineMenuListVisible"] = false;
+        jest.advanceTimersByTime(800);
+
+        expect(await answer).toBe("declined");
+      });
+
+      it("leaves it to the window when the page has nowhere to show the prompt", async () => {
+        pageOffers = false;
+
+        expect(await unlock()).toBe(false);
+      });
+
+      it("leaves it to the window when the list cannot take the master password", async () => {
+        overlayBackground.masterPassword = undefined;
+
+        expect(await unlock()).toBe(false);
+      });
+    });
+
     describe("passkeys in the list", () => {
       const passkeyCipher = (rpId: string) =>
         mock<CipherView>({

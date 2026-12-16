@@ -448,7 +448,15 @@ export class Fido2ClientService<
     }
     try {
       const authStatus = await firstValueFrom(this.authService.activeAccountStatus$);
-      if (authStatus !== AuthenticationStatus.Unlocked) {
+      if (authStatus === AuthenticationStatus.Locked && this.inPagePicker.unlock) {
+        const unlocked = await this.inPagePicker.unlock(window, abortController);
+        if (unlocked === FIDO2_IN_PAGE_PICK_DECLINED) {
+          return FIDO2_IN_PAGE_PICK_DECLINED;
+        }
+        if (unlocked !== true) {
+          return undefined;
+        }
+      } else if (authStatus !== AuthenticationStatus.Unlocked) {
         return undefined;
       }
 

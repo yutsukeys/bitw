@@ -3383,10 +3383,43 @@ describe("AutofillOverlayContentService", () => {
       expect(focused).toHaveBeenCalledWith(username);
     });
 
-    it("says no when the page has no sign-in field to show the list under", async () => {
-      register("u", { inlineMenuFillType: CipherType.Card });
+    describe("on a page with no sign-in field", () => {
+      const anchors = () => document.querySelectorAll<HTMLInputElement>("input[data-bwignore]");
 
-      expect(await autofillOverlayContentService["offerPasskeySignIn"]()).toBe(false);
+      beforeEach(() => {
+        register("u", { inlineMenuFillType: CipherType.Card });
+      });
+
+      it("opens the list under the page's passkey button, by a field of its own laid over it", async () => {
+        expect(await autofillOverlayContentService["offerPasskeySignIn"]()).toBe(true);
+
+        expect(anchors()).toHaveLength(1);
+        const anchor = anchors()[0];
+        expect(anchor.style.position).toBe("fixed");
+        expect(anchor.style.left).toBe("100px");
+        expect(anchor.style.width).toBe("300px");
+        expect(anchor.style.opacity).toBe("0");
+        expect(anchor.getAttribute("aria-hidden")).toBe("true");
+        expect(autofillOverlayContentService["formFieldElements"].has(anchor as any)).toBe(true);
+      });
+
+      it("keeps one such field at a time and removes it with the page's monitoring", async () => {
+        await autofillOverlayContentService["offerPasskeySignIn"]();
+        await autofillOverlayContentService["offerPasskeySignIn"]();
+        expect(anchors()).toHaveLength(1);
+
+        autofillOverlayContentService["removePasskeyAnchor"]();
+
+        expect(anchors()).toHaveLength(0);
+        expect(autofillOverlayContentService["passkeyAnchor"]).toBeNull();
+      });
+
+      it("says no when the page has no passkey button either", async () => {
+        document.getElementById("pk")!.remove();
+
+        expect(await autofillOverlayContentService["offerPasskeySignIn"]()).toBe(false);
+        expect(anchors()).toHaveLength(0);
+      });
     });
 
     it("starts the page's own passkey sign-in for a passkey chosen ahead of it", () => {

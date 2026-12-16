@@ -30,6 +30,18 @@ export interface Fido2InPagePicker<ParentWindowReference> {
     credentials: Fido2CredentialView[],
     abortController: AbortController,
   ): Promise<Fido2InPagePick | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined>;
+
+  /**
+   * Lets the user unlock a locked vault on the page, so the request can go on there.
+   *
+   * @param window The page that asked for the sign-in.
+   * @returns `true` once the vault is unlocked; {@link FIDO2_IN_PAGE_PICK_DECLINED} when the user
+   * saw the unlock prompt and left it; `false` when the page cannot show it.
+   */
+  unlock?(
+    window: ParentWindowReference,
+    abortController: AbortController,
+  ): Promise<boolean | typeof FIDO2_IN_PAGE_PICK_DECLINED>;
 }
 
 /**

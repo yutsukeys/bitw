@@ -414,4 +414,9 @@ export interface OverlayBackground {
     credentials: Fido2CredentialView[],
     abortController: AbortController,
   ): Promise<Fido2InPagePick | "declined" | undefined>;
+  /** See `Fido2InPagePicker.unlock`: the user unlocks in the inline menu for a page's request. */
+  unlockInPage(
+    tab: chrome.tabs.Tab,
+    abortController: AbortController,
+  ): Promise<boolean | "declined">;
 }

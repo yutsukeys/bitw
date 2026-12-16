@@ -2427,6 +2427,7 @@ export default class MainBackground {
     this.fido2ClientService.inPagePicker = {
       pick: (tab, credentials, abortController) =>
         this.overlayBackground.pickPasskeyInPage(tab, credentials, abortController),
+      unlock: (tab, abortController) => this.overlayBackground.unlockInPage(tab, abortController),
     };
 
     this.autofillBadgeUpdaterService = new AutofillBadgeUpdaterService(

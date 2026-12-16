@@ -800,6 +800,53 @@ describe("FidoAuthenticatorService", () => {
         expect(authenticator.getAssertion).toHaveBeenCalled();
       });
 
+      describe("when the vault is locked and the page can unlock it", () => {
+        const unlock = jest.fn();
+
+        beforeEach(() => {
+          unlock.mockReset();
+          client.inPagePicker = { pick, unlock };
+          authService.activeAccountStatus$ = of(AuthenticationStatus.Locked);
+          pick.mockResolvedValue({ credentialId });
+        });
+
+        it("goes on to the choice once the user has unlocked there", async () => {
+          unlock.mockResolvedValue(true);
+
+          await client.assertCredential(createParams(), windowReference);
+
+          expect(unlock).toHaveBeenCalledWith(windowReference, expect.any(AbortController));
+          expect(pick).toHaveBeenCalled();
+          expect(authenticator.getAssertion).toHaveBeenCalledWith(
+            expect.objectContaining({ assumeUserPresence: true }),
+            windowReference,
+            expect.anything(),
+          );
+        });
+
+        it("ends as a cancelled sign-in when the user leaves the unlock prompt", async () => {
+          unlock.mockResolvedValue(FIDO2_IN_PAGE_PICK_DECLINED);
+
+          await expect(
+            client.assertCredential(createParams(), windowReference),
+          ).rejects.toMatchObject({ name: "NotAllowedError" });
+          expect(pick).not.toHaveBeenCalled();
+        });
+
+        it("uses the window when the page cannot show the unlock prompt", async () => {
+          unlock.mockResolvedValue(false);
+
+          await client.assertCredential(createParams(), windowReference);
+
+          expect(pick).not.toHaveBeenCalled();
+          expect(authenticator.getAssertion).toHaveBeenCalledWith(
+            expect.objectContaining({ assumeUserPresence: false }),
+            windowReference,
+            expect.anything(),
+          );
+        });
+      });
+
       it("leaves a request from a cross-origin frame to the window", async () => {
         const params = createParams();
         params.sameOriginWithAncestors = false;

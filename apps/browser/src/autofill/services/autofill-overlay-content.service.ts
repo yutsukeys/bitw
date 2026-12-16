@@ -74,6 +74,10 @@ import {
 } from "./login-form-submit";
 import { findPasskeySignInControl } from "./passkey-sign-in-control";
 
+/** The id the invisible passkey field goes by among the page's fields. */
+const PASSKEY_ANCHOR_OPID = "__bw_passkey_anchor__";
+/** How often the invisible passkey field checks whether its list is still open. */
+const PASSKEY_ANCHOR_CHECK_MS = 400;
 /** How long, and how many times, a filled login form is given to be completely filled. */
 const SUBMIT_AFTER_FILL_WAIT_MS = 150;
 const SUBMIT_AFTER_FILL_ATTEMPTS = 5;
@@ -102,6 +106,8 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
   private eventHandlersMemo: { [key: string]: EventListener } = {};
   /** Whether this page already asked to show its logins without a click. Asked once. */
   private offeredLoginsOnPageOpen = false;
+  /** The invisible field laid over a page's passkey button while the list is open under it. */
+  private passkeyAnchor: ElementWithOpId<HTMLInputElement> | null = null;
   /** Watches fields that were hidden when the page was read, to set them up once they show. */
   private hiddenFieldRevealObserver: IntersectionObserver | null = null;
   private readonly extensionMessageHandlers: AutofillOverlayContentExtensionMessageHandlers = {
@@ -247,6 +253,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     this.clearCloseInlineMenuOnRedirectTimeout();
     this.hiddenFieldRevealObserver?.disconnect();
     this.hiddenFieldRevealObserver = null;
+    this.removePasskeyAnchor();
 
     // Clear caches so that message handlers that arrive while monitoring is stopped
     // short-circuit on empty state instead of walking stale data.
@@ -1727,7 +1734,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
         a.compareDocumentPosition(b) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
       )[0];
     if (!field) {
-      return false;
+      return this.offerPasskeySignInAtControl();
     }
 
     if (this.getRootNodeActiveElement(field) === field && globalThis.document.hasFocus()) {
@@ -1737,6 +1744,88 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       field.focus();
     }
     return true;
+  }
+
+  /**
+   * A page that asks for a passkey but has no sign-in field (only a "sign in with a passkey"
+   * button) has nothing to open the inline menu under. An invisible field is laid over that
+   * button for the time the list is open: the list then opens under the button. The field is
+   * the extension's own, takes no part in the page's forms, and is removed once the list is
+   * gone.
+   *
+   * @returns Whether the page has such a button and the field took the focus.
+   */
+  private offerPasskeySignInAtControl(): boolean {
+    const control = findPasskeySignInControl();
+    if (!control) {
+      return false;
+    }
+    this.removePasskeyAnchor();
+
+    const rect = control.getBoundingClientRect();
+    const anchor = globalThis.document.createElement("input") as ElementWithOpId<HTMLInputElement>;
+    anchor.type = "text";
+    anchor.tabIndex = -1;
+    anchor.autocomplete = "off";
+    anchor.setAttribute("aria-hidden", "true");
+    anchor.setAttribute("data-bwignore", "");
+    anchor.opid = PASSKEY_ANCHOR_OPID;
+    Object.assign(anchor.style, {
+      position: "fixed",
+      left: `${rect.left}px`,
+      top: `${rect.top}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
+      margin: "0",
+      padding: "0",
+      border: "0",
+      opacity: "0",
+      pointerEvents: "none",
+      zIndex: "2147483646",
+    });
+    globalThis.document.body.appendChild(anchor);
+
+    this.passkeyAnchor = anchor;
+    this.formFieldElements.set(anchor, {
+      opid: PASSKEY_ANCHOR_OPID,
+      inlineMenuFillType: CipherType.Login,
+      viewable: true,
+    } as AutofillField);
+    this.setupFormFieldElementEventListeners(anchor);
+    anchor.addEventListener(EVENTS.BLUR, this.handlePasskeyAnchorBlur);
+    anchor.focus({ preventScroll: true });
+    return true;
+  }
+
+  /** Removes the invisible field once the list it held open is gone. */
+  private handlePasskeyAnchorBlur = () => {
+    globalThis.setTimeout(async () => {
+      const anchor = this.passkeyAnchor;
+      if (!anchor || this.getRootNodeActiveElement(anchor) === anchor) {
+        return;
+      }
+      // Focus moves into the list while the user chooses there; the field stays for that.
+      if (await this.isInlineMenuListVisible()) {
+        this.handlePasskeyAnchorBlur();
+        return;
+      }
+      this.removePasskeyAnchor();
+    }, PASSKEY_ANCHOR_CHECK_MS);
+  };
+
+  private removePasskeyAnchor() {
+    const anchor = this.passkeyAnchor;
+    if (!anchor) {
+      return;
+    }
+    this.passkeyAnchor = null;
+    anchor.removeEventListener(EVENTS.BLUR, this.handlePasskeyAnchorBlur);
+    this.removeCachedFormFieldEventListeners(anchor);
+    this.formFieldElements.delete(anchor);
+    if (this.mostRecentlyFocusedField === anchor) {
+      this.mostRecentlyFocusedField = null;
+    }
+    anchor.remove();
   }
 
   /**
