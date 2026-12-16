@@ -222,6 +222,15 @@ describe("VaultPreviewBackground", () => {
     });
   });
 
+  it("says that the popup opened, each time it is asked for the preview", async () => {
+    service.onPopupOpened = jest.fn();
+
+    await service.handle({ tab: { url: "https://example.com/" } });
+    await service.handle({ tab: { url: "https://example.com/" } });
+
+    expect(service.onPopupOpened).toHaveBeenCalledTimes(2);
+  });
+
   it("previews the plain vault list when the popup was left on it", async () => {
     globalState.set(POPUP_ROUTE_HISTORY_KEY, [{ url: "/tabs/vault" }]);
     views = [login("1", "One", "u", "https://example.com")];

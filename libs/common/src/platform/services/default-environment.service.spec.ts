@@ -414,6 +414,35 @@ describe("EnvironmentService", () => {
       expect(env.getScimUrl()).toBe("https://vault.example.com/scim/v2");
     });
 
+    it.each([
+      ["vault.bitwarden.com", "https://notifications.bitwarden.com"],
+      ["https://vault.bitwarden.com/", "https://notifications.bitwarden.com"],
+      ["https://vault.bitwarden.eu", "https://notifications.bitwarden.eu"],
+      ["base.example.com", "https://base.example.com/notifications"],
+    ])(
+      "listens for changes where the cloud sends them when the server entered is %s",
+      async (base, notifications) => {
+        await sut.setEnvironment(Region.SelfHosted, { base });
+        await awaitAsync();
+
+        const env = await firstValueFrom(sut.environment$);
+
+        expect(env.getNotificationsUrl()).toBe(notifications);
+      },
+    );
+
+    it("keeps a notifications address the user entered themselves", async () => {
+      await sut.setEnvironment(Region.SelfHosted, {
+        base: "vault.bitwarden.com",
+        notifications: "push.example.com",
+      });
+      await awaitAsync();
+
+      const env = await firstValueFrom(sut.environment$);
+
+      expect(env.getNotificationsUrl()).toBe("https://push.example.com");
+    });
+
     it("sets the region", async () => {
       await sut.setEnvironment(Region.US);
 

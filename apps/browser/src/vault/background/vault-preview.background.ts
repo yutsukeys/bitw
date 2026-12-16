@@ -81,6 +81,9 @@ type Tab = { url?: string };
  * opens as it always did.
  */
 export class VaultPreviewBackground {
+  /** Called each time the toolbar popup opens on the vault and asks for its preview. */
+  onPopupOpened?: () => void;
+
   constructor(
     private accountService: AccountService,
     private authService: AuthService,
@@ -352,6 +355,7 @@ export class VaultPreviewBackground {
 
   /** Answers the popup (an extension page; the message route checks the sender). */
   async handle(msg: { tab?: Tab }): Promise<VaultPreview> {
+    this.onPopupOpened?.();
     try {
       return await this.preview(msg.tab);
     } catch {

@@ -1845,6 +1845,7 @@ export default class MainBackground {
       this.globalStateProvider,
       this.stateProvider,
     );
+    this.vaultPreviewBackground.onPopupOpened = () => this.syncOnPopupOpen();
 
     this.sharedUnlockSettingsService = new DefaultSharedUnlockSettingsService(this.stateProvider);
     this.sharedUnlockPeerService = new DefaultSharedUnlockPeerService(
@@ -2267,8 +2268,28 @@ export default class MainBackground {
     }
   }
 
+  /** When the popup last asked the server whether anything changed. */
+  private popupSyncCheckedAt = 0;
+
+  /**
+   * The popup is where stale data shows. Opening it asks the server whether the vault changed
+   * (one small request) and syncs if it did, at most once a minute. Changes normally arrive by
+   * push within a second; this covers the times push is not connected.
+   */
+  private syncOnPopupOpen() {
+    const now = Date.now();
+    if (now - this.popupSyncCheckedAt < 60_000) {
+      return;
+    }
+    this.popupSyncCheckedAt = now;
+    void this.syncService.fullSync(false).catch((error) => this.logService.error(error));
+  }
+
   private async fullSync(override = false) {
-    const syncInternal = 6 * 60 * 60 * 1000; // 6 hours
+    // How long the vault may go without asking the server whether it changed. Asking is one small
+    // request, and the download only follows when something did change. Upstream waits 6 hours,
+    // which is how long a missed push stayed unnoticed.
+    const syncInternal = 15 * 60 * 1000;
     const lastSync = await this.syncService.getLastSync();
 
     let lastSyncAgo = syncInternal + 1;

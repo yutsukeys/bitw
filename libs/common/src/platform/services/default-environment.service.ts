@@ -515,4 +515,21 @@ export class SelfHostedEnvironment extends UrlEnvironment {
   getHostname() {
     return Utils.getHost(this.getWebVaultUrl());
   }
+
+  /**
+   * A cloud web vault address entered as the self-hosted server works for signing in and syncing,
+   * because the web vault forwards the API. It does not forward the notification hub, which the
+   * cloud runs on a host of its own: without this, such a setup never hears of changes made
+   * elsewhere and only catches up on a manual sync.
+   */
+  getNotificationsUrl() {
+    if (this.urls.notifications == null) {
+      const server = (this.urls.base ?? this.urls.webVault)?.replace(/\/+$/, "").toLowerCase();
+      const cloud = PRODUCTION_REGIONS.find((region) => region.urls.webVault === server);
+      if (cloud?.urls.notifications != null) {
+        return cloud.urls.notifications;
+      }
+    }
+    return super.getNotificationsUrl();
+  }
 }
