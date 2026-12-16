@@ -3326,6 +3326,134 @@ describe("OverlayBackground", () => {
       });
     });
 
+    describe("confirmNewPasskeyInPage", () => {
+      const tabId = 7;
+      const tab = createChromeTabMock({ id: tabId, url: "https://example.com/account" });
+      const params = {
+        credentialName: "Example",
+        userName: "me",
+        rpId: "example.com",
+        userVerification: true,
+      };
+      const login = (id: string, over: Record<string, unknown> = {}) =>
+        mock<CipherView>({
+          id,
+          name: `Login ${id}`,
+          type: CipherType.Login,
+          edit: true,
+          isDeleted: false,
+          reprompt: CipherRepromptType.None,
+          login: { username: `user-${id}`, hasFido2Credentials: false },
+          ...over,
+        });
+      let pageOffers: boolean;
+      let listPort: jest.Mock;
+      const listSender = () => ({ sender: { tab } }) as unknown as chrome.runtime.Port;
+      const ask = () =>
+        overlayBackground.confirmNewPasskeyInPage(tab, params, new AbortController());
+      const shownToList = () =>
+        listPort.mock.calls
+          .map(([message]) => message)
+          .filter((message) => message?.command === "showInlineMenuPasskeyRegistration")
+          .map((message) => message.passkeyRegistration);
+
+      beforeEach(() => {
+        pageOffers = true;
+        cipherService.getAllDecryptedForUrl.mockResolvedValue([
+          login("a"),
+          login("with-passkey", { login: { username: "u", hasFido2Credentials: true } }),
+          login("protected", { reprompt: CipherRepromptType.Password }),
+        ]);
+        cipherService.createWithServer.mockResolvedValue(mock<CipherView>({ id: "new-login" }));
+        jest
+          .spyOn(BrowserApi, "tabSendMessage")
+          .mockImplementation(async (_tab, message: any) =>
+            message?.command === "offerPasskeyRegistration" ? pageOffers : undefined,
+          );
+        listPort = jest.fn();
+        overlayBackground["inlineMenuListPort"] = mock<chrome.runtime.Port>({
+          postMessage: listPort,
+        });
+      });
+
+      it("asks in the list, offering a new login and the site's logins that can take a passkey", async () => {
+        void ask();
+        await flushPromises();
+
+        expect(shownToList()).toEqual([
+          {
+            credentialName: "Example",
+            userName: "me",
+            logins: [
+              { inlineMenuCipherId: "passkey-login-0", name: "Login a", username: "user-a" },
+            ],
+          },
+        ]);
+      });
+
+      it("creates a new login for the passkey when the user chooses that", async () => {
+        const answer = ask();
+        await flushPromises();
+
+        await overlayBackground["saveInlineMenuPasskey"]({ command: "fillCipher" }, listSender());
+
+        expect(await answer).toEqual({ cipherId: "new-login", userVerified: true });
+        const [created] = cipherService.createWithServer.mock.calls[0];
+        expect(created).toMatchObject({ name: "Example", type: CipherType.Login });
+        expect(created.login).toMatchObject({ username: "me" });
+        expect(created.login.uris[0].uri).toBe("https://example.com/account");
+      });
+
+      it("adds the passkey to the login the user chooses", async () => {
+        const answer = ask();
+        await flushPromises();
+
+        await overlayBackground["saveInlineMenuPasskey"](
+          { command: "fillCipher", inlineMenuCipherId: "passkey-login-0" },
+          listSender(),
+        );
+
+        expect(await answer).toEqual({ cipherId: "a", userVerified: true });
+        expect(cipherService.createWithServer).not.toHaveBeenCalled();
+      });
+
+      it("ends the request when the user cancels", async () => {
+        const answer = ask();
+        await flushPromises();
+
+        overlayBackground["cancelInlineMenuPasskeyRegistration"](listSender());
+
+        expect(await answer).toBe("declined");
+      });
+
+      it("ignores an answer from another tab", async () => {
+        const answer = ask();
+        await flushPromises();
+        const otherTab = {
+          sender: { tab: createChromeTabMock({ id: 8 }) },
+        } as unknown as chrome.runtime.Port;
+
+        await overlayBackground["saveInlineMenuPasskey"]({ command: "fillCipher" }, otherTab);
+        expect(cipherService.createWithServer).not.toHaveBeenCalled();
+
+        overlayBackground["cancelInlineMenuPasskeyRegistration"](listSender());
+        expect(await answer).toBe("declined");
+      });
+
+      it("leaves it to the window when the page has no clicked button to show the question under", async () => {
+        pageOffers = false;
+
+        expect(await ask()).toBeUndefined();
+        expect(overlayBackground["pendingPasskeyRegistration"]).toBeNull();
+      });
+
+      it("leaves it to the window when suggestions are turned off", async () => {
+        inlineMenuVisibilityMock$.next(AutofillOverlayVisibility.Off);
+
+        expect(await ask()).toBeUndefined();
+      });
+    });
+
     describe("passkeys in the list", () => {
       const passkeyCipher = (rpId: string) =>
         mock<CipherView>({
@@ -5250,6 +5378,21 @@ describe("OverlayBackground", () => {
           expect(listPort).not.toHaveBeenCalledWith({
             command: "inlineMenuMasterPasswordRejected",
           });
+        });
+
+        it("leaves the open list to a passkey request that was waiting for the unlock", async () => {
+          overlayBackground["unlockingForPasskeyTabs"].add(sender.tab.id);
+
+          sendPortMessage(listMessageConnectorSpy, {
+            command: "unlockVaultWithMasterPassword",
+            masterPassword: "right",
+            portKey,
+          });
+          await flushPromises();
+
+          expect(overlayBackground.masterPassword.unlock).toHaveBeenCalledWith("right");
+          expect(overlayBackground.updateOverlayCiphers).not.toHaveBeenCalled();
+          overlayBackground["unlockingForPasskeyTabs"].clear();
         });
 
         it("tells the list when the password is wrong", async () => {

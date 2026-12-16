@@ -43,6 +43,7 @@ import {
 } from "../../../../utils/svg-icons";
 import {
   AutofillInlineMenuListWindowMessageHandlers,
+  InlineMenuPasskeyRegistration,
   ShowInlineMenuMasterPasswordPromptMessage,
   InitAutofillInlineMenuListMessage,
   ShowAutofillInlineMenuFillConfirmationMessage,
@@ -101,6 +102,8 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   private searchHasMore = false;
   /** Set while the "Fill on …?" panel is shown. */
   private fillConfirmationElement?: HTMLDivElement;
+  /** The list is showing the "Save passkey" question of a passkey registration. */
+  private passkeyRegistrationShown = false;
   /** The master password panel that is showing: unlocking the vault, or confirming an item. */
   private masterPasswordPanel?: {
     input: HTMLInputElement;
@@ -158,6 +161,12 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       showInlineMenuMasterPasswordPrompt: ({ message }) =>
         this.handleShowMasterPasswordPrompt(message),
       inlineMenuMasterPasswordRejected: () => this.handleMasterPasswordRejected(),
+      showInlineMenuPasskeyRegistration: ({ message }) => {
+        if (this.isInitialized && message.passkeyRegistration && !this.passkeyRegistrationShown) {
+          this.resetInlineMenuContainer();
+          this.buildPasskeyRegistrationPanel(message.passkeyRegistration);
+        }
+      },
     };
 
   constructor() {
@@ -192,6 +201,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       showSaveLoginMenu,
       showAnimations = true,
       useLitComponents = false,
+      passkeyRegistration,
     } = message;
     const linkElement = await this.initAutofillInlineMenuPage(
       "list",
@@ -224,6 +234,11 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     if (authStatus !== AuthenticationStatus.Unlocked) {
       this.buildLockedInlineMenu();
+      return;
+    }
+
+    if (passkeyRegistration) {
+      this.buildPasskeyRegistrationPanel(passkeyRegistration);
       return;
     }
 
@@ -283,6 +298,63 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     panel.classList.add("locked-inline-menu");
 
     this.inlineMenuListContainer.append(panel);
+  }
+
+  /**
+   * The page is registering a passkey: asks where to save it. A new login is the main choice;
+   * logins already saved for the site follow, and Cancel ends the page's request.
+   *
+   * @param registration - What the passkey is for and the logins it can be added to
+   */
+  private buildPasskeyRegistrationPanel(registration: InlineMenuPasskeyRegistration) {
+    this.passkeyRegistrationShown = true;
+    const panel = globalThis.document.createElement("div");
+    panel.classList.add("inline-menu-fill-confirm", "inline-menu-passkey-registration");
+    panel.setAttribute("role", "group");
+    panel.setAttribute("aria-labelledby", "inline-menu-passkey-registration-title");
+
+    const title = globalThis.document.createElement("div");
+    title.id = "inline-menu-passkey-registration-title";
+    title.classList.add("inline-menu-fill-confirm-title");
+    title.textContent = this.getTranslation("savePasskey");
+
+    const subtitle = globalThis.document.createElement("div");
+    subtitle.classList.add("inline-menu-fill-confirm-subtitle");
+    subtitle.textContent = [registration.credentialName, registration.userName]
+      .filter(Boolean)
+      .join(" · ");
+    subtitle.setAttribute("title", subtitle.textContent);
+    panel.append(title, subtitle);
+
+    this.fillConfirmationShownAt = globalThis.performance.now();
+    const save = (inlineMenuCipherId?: string) =>
+      this.postMessageToParent({ command: "saveInlineMenuPasskey", inlineMenuCipherId });
+
+    const actions = globalThis.document.createElement("div");
+    actions.classList.add("inline-menu-fill-confirm-actions");
+
+    const asNewLogin = this.buildFillConfirmationButton("savePasskeyNewLogin", () => save());
+    asNewLogin.classList.add("inline-menu-fill-confirm-button--primary");
+    actions.appendChild(asNewLogin);
+
+    for (const login of registration.logins) {
+      const toLogin = this.buildFillConfirmationButton("savePasskey", () =>
+        save(login.inlineMenuCipherId),
+      );
+      toLogin.classList.add("inline-menu-fill-confirm-button--secondary");
+      toLogin.textContent = [login.name, login.username].filter(Boolean).join(" · ");
+      toLogin.setAttribute("title", toLogin.textContent);
+      actions.appendChild(toLogin);
+    }
+
+    const cancel = this.buildFillConfirmationButton("cancel", () =>
+      this.postMessageToParent({ command: "cancelInlineMenuPasskeyRegistration" }),
+    );
+    cancel.classList.add("inline-menu-fill-confirm-button--text");
+    actions.appendChild(cancel);
+
+    panel.appendChild(actions);
+    this.inlineMenuListContainer.appendChild(panel);
   }
 
   /**
@@ -1064,6 +1136,12 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     searchEnabled = false,
     searchEmptyMessage,
   }: UpdateAutofillInlineMenuListCiphersParams) {
+    // While the page waits for the user to say where its new passkey goes, the list is that
+    // question: a refresh of the logins must not replace it.
+    if (this.passkeyRegistrationShown) {
+      return;
+    }
+
     if (this.isPasskeyAuthInProgress) {
       return;
     }

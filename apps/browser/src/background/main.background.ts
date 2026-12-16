@@ -2422,6 +2422,14 @@ export default class MainBackground {
         }
       },
     };
+    // Unlocking for a passkey request and saving a new passkey are asked on the page too.
+    if (this.fido2UserInterfaceService instanceof BrowserFido2UserInterfaceService) {
+      this.fido2UserInterfaceService.inPage = {
+        unlock: (tab, abortController) => this.overlayBackground.unlockInPage(tab, abortController),
+        confirmNewCredential: (tab, params, abortController) =>
+          this.overlayBackground.confirmNewPasskeyInPage(tab, params, abortController),
+      };
+    }
     // A page's request for a passkey is answered in the inline menu where it can be, not in a
     // separate window.
     this.fido2ClientService.inPagePicker = {

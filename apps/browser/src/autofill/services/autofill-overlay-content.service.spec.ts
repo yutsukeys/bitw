@@ -3422,6 +3422,47 @@ describe("AutofillOverlayContentService", () => {
       });
     });
 
+    describe("registering a passkey", () => {
+      const anchors = () => document.querySelectorAll<HTMLInputElement>("input[data-bwignore]");
+      const userClicks = (id: string, at = 0) => {
+        jest.spyOn(globalThis.performance, "now").mockReturnValue(at);
+        autofillOverlayContentService["handleDocumentClick"]({
+          target: document.getElementById(id),
+        } as unknown as MouseEvent);
+      };
+
+      beforeEach(() => {
+        document.body.insertAdjacentHTML("beforeend", '<button id="add">Add a passkey</button>');
+        shown(document.getElementById("add")!);
+      });
+
+      it("opens the list under the button the user just clicked", () => {
+        userClicks("add");
+        jest.spyOn(globalThis.performance, "now").mockReturnValue(500);
+
+        expect(autofillOverlayContentService["offerPasskeyRegistration"]()).toBe(true);
+        expect(anchors()).toHaveLength(1);
+        expect(anchors()[0].style.left).toBe("100px");
+      });
+
+      it("says no without a recent click", () => {
+        expect(autofillOverlayContentService["offerPasskeyRegistration"]()).toBe(false);
+
+        userClicks("add");
+        jest.spyOn(globalThis.performance, "now").mockReturnValue(60_000);
+        expect(autofillOverlayContentService["offerPasskeyRegistration"]()).toBe(false);
+        expect(anchors()).toHaveLength(0);
+      });
+
+      it("says no when the clicked button has left the page", () => {
+        userClicks("add");
+        document.getElementById("add")!.remove();
+        jest.spyOn(globalThis.performance, "now").mockReturnValue(500);
+
+        expect(autofillOverlayContentService["offerPasskeyRegistration"]()).toBe(false);
+      });
+    });
+
     it("starts the page's own passkey sign-in for a passkey chosen ahead of it", () => {
       const clicked = jest.fn();
       document.getElementById("pk")!.addEventListener("click", clicked);

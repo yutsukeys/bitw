@@ -376,6 +376,8 @@ export type InlineMenuListPortMessageHandlers = {
   unlockVault: ({ port }: PortConnectionParam) => void;
   unlockVaultWithMasterPassword: ({ message, port }: PortOnMessageHandlerParams) => void;
   confirmInlineMenuMasterPassword: ({ message, port }: PortOnMessageHandlerParams) => void;
+  saveInlineMenuPasskey: ({ message, port }: PortOnMessageHandlerParams) => void;
+  cancelInlineMenuPasskeyRegistration: ({ port }: PortConnectionParam) => void;
   fillAutofillInlineMenuCipher: ({ message, port }: PortOnMessageHandlerParams) => void;
   addNewVaultItem: ({ message, port }: PortOnMessageHandlerParams) => void;
   viewSelectedCipher: ({ message, port }: PortOnMessageHandlerParams) => void;
@@ -418,5 +420,10 @@ export interface OverlayBackground {
   unlockInPage(
     tab: chrome.tabs.Tab,
     abortController: AbortController,
-  ): Promise<boolean | "declined">;
+  ): Promise<boolean | "declined">; /** See `Fido2InPageUserInterface.confirmNewCredential`. */
+  confirmNewPasskeyInPage(
+    tab: chrome.tabs.Tab,
+    params: { credentialName: string; userName: string; rpId: string; userVerification: boolean },
+    abortController: AbortController,
+  ): Promise<{ cipherId: string; userVerified: boolean } | "declined" | undefined>;
 }

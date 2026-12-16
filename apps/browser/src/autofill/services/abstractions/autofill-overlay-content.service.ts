@@ -46,6 +46,7 @@ export type AutofillOverlayContentExtensionMessageHandlers = {
   }: AutofillExtensionMessageParam) => Promise<ModifyLoginCipherFormData | void>;
   submitFilledLoginForm: () => Promise<void>;
   offerPasskeySignIn: () => Promise<boolean>;
+  offerPasskeyRegistration: () => boolean;
   startPasskeySignIn: () => boolean;
 };
 

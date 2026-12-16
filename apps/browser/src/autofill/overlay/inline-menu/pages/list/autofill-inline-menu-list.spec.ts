@@ -890,6 +890,117 @@ describe("AutofillInlineMenuList", () => {
       });
     });
 
+    describe("a passkey registration", () => {
+      const registration = {
+        credentialName: "Example",
+        userName: "me",
+        logins: [{ inlineMenuCipherId: "passkey-login-0", name: "Login a", username: "user-a" }],
+      };
+      const buttons = () => [
+        ...autofillInlineMenuList["inlineMenuListContainer"].querySelectorAll<HTMLButtonElement>(
+          ".inline-menu-passkey-registration button",
+        ),
+      ];
+
+      beforeEach(async () => {
+        const now = jest.spyOn(globalThis.performance, "now").mockReturnValue(0);
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            authStatus: AuthenticationStatus.Unlocked,
+            portKey,
+            passkeyRegistration: registration,
+          }),
+        );
+        await flushPromises();
+        // Past the guard that ignores the second click of a double click.
+        now.mockReturnValue(1000);
+      });
+
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      it("asks where to save the passkey instead of listing logins", () => {
+        const container = autofillInlineMenuList["inlineMenuListContainer"];
+
+        expect(container.querySelector(".inline-menu-fill-confirm-title").textContent).toBe(
+          "savePasskey",
+        );
+        expect(container.querySelector(".inline-menu-fill-confirm-subtitle").textContent).toBe(
+          "Example · me",
+        );
+        expect(buttons().map((b) => b.textContent)).toEqual([
+          "savePasskeyNewLogin",
+          "Login a · user-a",
+          "cancel",
+        ]);
+      });
+
+      it("saves to a new login, to a chosen login, or cancels", () => {
+        const [asNew, toLogin, cancel] = buttons();
+
+        asNew.dispatchEvent(new Event("click"));
+        expect(globalThis.parent.postMessage).toHaveBeenLastCalledWith(
+          {
+            command: "saveInlineMenuPasskey",
+            inlineMenuCipherId: undefined,
+            portKey,
+            token: "test-token",
+          },
+          expectedOrigin,
+        );
+
+        toLogin.dispatchEvent(new Event("click"));
+        expect(globalThis.parent.postMessage).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            command: "saveInlineMenuPasskey",
+            inlineMenuCipherId: "passkey-login-0",
+          }),
+          expectedOrigin,
+        );
+
+        cancel.dispatchEvent(new Event("click"));
+        expect(globalThis.parent.postMessage).toHaveBeenLastCalledWith(
+          expect.objectContaining({ command: "cancelInlineMenuPasskeyRegistration" }),
+          expectedOrigin,
+        );
+      });
+
+      it("is not replaced by a refresh of the logins", () => {
+        postWindowMessage({
+          command: "updateAutofillInlineMenuListCiphers",
+          ciphers: [createAutofillOverlayCipherDataMock(2)],
+          token: "test-token",
+        });
+
+        expect(buttons()).toHaveLength(3);
+      });
+    });
+
+    describe("a list that is already open when a registration starts", () => {
+      it("turns into the question", async () => {
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            authStatus: AuthenticationStatus.Unlocked,
+            portKey,
+          }),
+        );
+        await flushPromises();
+
+        postWindowMessage({
+          command: "showInlineMenuPasskeyRegistration",
+          token: "test-token",
+          passkeyRegistration: { credentialName: "Example", userName: "me", logins: [] },
+        });
+
+        expect(
+          autofillInlineMenuList["inlineMenuListContainer"].querySelector(
+            ".inline-menu-passkey-registration",
+          ),
+        ).not.toBeNull();
+      });
+    });
+
     describe("an item that requires the master password", () => {
       beforeEach(() => {
         postWindowMessage(

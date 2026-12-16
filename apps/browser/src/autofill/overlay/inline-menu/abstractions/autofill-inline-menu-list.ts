@@ -52,6 +52,18 @@ export type InitAutofillInlineMenuListMessage = AutofillInlineMenuListMessage & 
   showSaveLoginMenu?: boolean;
   showAnimations?: boolean;
   useLitComponents?: boolean;
+  /** The page is registering a passkey: the list asks where to save it instead of offering logins. */
+  passkeyRegistration?: InlineMenuPasskeyRegistration;
+};
+
+/** What the list shows while the page waits for a new passkey to be saved. */
+export type InlineMenuPasskeyRegistration = {
+  /** The site's name for the credential. */
+  credentialName: string;
+  /** The account the passkey is for. */
+  userName: string;
+  /** Logins already saved for the site that the passkey can be added to. */
+  logins: { inlineMenuCipherId: string; name: string; username: string }[];
 };
 
 export type UpdateAutofillInlineMenuListSearchResultsMessage = AutofillInlineMenuListMessage & {
@@ -91,6 +103,13 @@ export type AutofillInlineMenuListWindowMessageHandlers = {
     message: ShowInlineMenuMasterPasswordPromptMessage;
   }) => void;
   inlineMenuMasterPasswordRejected: () => void;
+  showInlineMenuPasskeyRegistration: ({
+    message,
+  }: {
+    message: AutofillInlineMenuListMessage & {
+      passkeyRegistration?: InlineMenuPasskeyRegistration;
+    };
+  }) => void;
   initAutofillInlineMenuList: ({ message }: { message: InitAutofillInlineMenuListMessage }) => void;
   checkAutofillInlineMenuListFocused: () => void;
   updateAutofillInlineMenuListCiphers: ({

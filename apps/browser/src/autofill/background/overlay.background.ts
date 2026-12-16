@@ -97,6 +97,7 @@ import {
 } from "../enums/autofill-overlay.enum";
 import AutofillField from "../models/autofill-field";
 import { AutofillOrchestrator, didFillOccur, shouldAutoCopyTotp } from "../orchestration";
+import { InlineMenuPasskeyRegistration } from "../overlay/inline-menu/abstractions/autofill-inline-menu-list";
 import { AutofillService, PageDetail } from "../services/abstractions/autofill.service";
 import { CipherUse, FillCipherPolicy } from "../services/abstractions/fill-cipher-policy";
 import { InlineMenuFieldQualificationService } from "../services/abstractions/inline-menu-field-qualifications.service";
@@ -170,6 +171,21 @@ import {
 const INLINE_MENU_FILL_CONFIRMATION_GUARD_MS = 400;
 /** How long a shown fill confirmation stays valid. */
 const INLINE_MENU_FILL_CONFIRMATION_TTL_MS = 5 * 60 * 1000;
+/** How many saved logins the "Save passkey" panel offers besides a new login. */
+const PASSKEY_REGISTRATION_LOGINS_SHOWN = 4;
+
+/** A passkey registration waiting for the user to say where the passkey goes. */
+type PendingPasskeyRegistration = {
+  tabId: number;
+  userId: UserId;
+  pageUrl: string;
+  credentialName: string;
+  userName: string;
+  /** The offered logins, by the id the list knows them under. */
+  logins: Map<string, CipherView>;
+  settle: (answer: { cipherId: string } | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined) => void;
+};
+
 /** How long a passkey chosen ahead of the page's request may answer that request. */
 const PRESELECTED_PASSKEY_TTL_MS = 15_000;
 /** How often the passkey list of a pending request is checked for still being on screen. */
@@ -266,6 +282,13 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * background's composition root; without it the menu falls back to the extension's windows.
    */
   masterPassword?: InlineMenuMasterPassword;
+  /**
+   * The passkey registration a page is waiting on while the inline menu asks the user where to
+   * save it.
+   */
+  private pendingPasskeyRegistration: PendingPasskeyRegistration | null = null;
+  /** Tabs whose page asked for a passkey while locked and waits for the user to unlock in the list. */
+  private readonly unlockingForPasskeyTabs = new Set<number>();
   /** Tabs whose page asked for a passkey and waits for the user to choose one in the inline menu. */
   private readonly passkeyRequestTabs = new Set<number>();
   /**
@@ -358,6 +381,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       this.unlockVaultWithMasterPassword(message, port),
     confirmInlineMenuMasterPassword: ({ message, port }) =>
       this.confirmInlineMenuMasterPassword(message, port),
+    saveInlineMenuPasskey: ({ message, port }) => this.saveInlineMenuPasskey(message, port),
+    cancelInlineMenuPasskeyRegistration: ({ port }) =>
+      this.cancelInlineMenuPasskeyRegistration(port),
     fillAutofillInlineMenuCipher: ({ message, port }) => this.fillInlineMenuCipher(message, port),
     addNewVaultItem: ({ message, port }) => this.getNewVaultItemDetails(message, port),
     viewSelectedCipher: ({ message, port }) => this.viewSelectedCipher(message, port),
@@ -2434,6 +2460,187 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   }
 
   /**
+   * A page is registering a passkey: asks the user where to save it in the inline menu, opened
+   * under the button they started the registration with, in place of a separate window. See
+   * `Fido2InPageUserInterface.confirmNewCredential` for the answers.
+   *
+   * The choices are a new login, or a login already saved for the site that has no passkey and
+   * no master password re-prompt; anything else is done in the vault.
+   *
+   * @param tab - The tab whose page asked
+   * @param params - What the passkey is for
+   * @param abortController - Aborts when the page gives up on the request
+   */
+  async confirmNewPasskeyInPage(
+    tab: chrome.tabs.Tab,
+    params: { credentialName: string; userName: string; rpId: string; userVerification: boolean },
+    abortController: AbortController,
+  ): Promise<
+    { cipherId: string; userVerified: boolean } | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined
+  > {
+    const tabId = tab?.id;
+    const pageUrl = tab?.url;
+    if (
+      tabId == null ||
+      !pageUrl ||
+      this.pendingPasskeyRegistration != null ||
+      (await this.getInlineMenuVisibility()) === AutofillOverlayVisibility.Off
+    ) {
+      return undefined;
+    }
+    const userId = await firstValueFrom(this.accountService.activeAccount$.pipe(getOptionalUserId));
+    if (!userId) {
+      return undefined;
+    }
+
+    const saved = await this.fillCipherPolicy.ciphersForUrl(
+      pageUrl,
+      userId,
+      CipherUse.PasskeyRegistration,
+    );
+    const logins = new Map(
+      saved
+        .filter(
+          (cipher) =>
+            cipher.type === CipherType.Login &&
+            !cipher.isDeleted &&
+            cipher.edit &&
+            cipher.reprompt === CipherRepromptType.None &&
+            !cipher.login?.hasFido2Credentials,
+        )
+        .slice(0, PASSKEY_REGISTRATION_LOGINS_SHOWN)
+        .map((cipher, index): [string, CipherView] => [`passkey-login-${index}`, cipher]),
+    );
+
+    const choice = await new Promise<
+      { cipherId: string } | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined
+    >((resolve) => {
+      const pending: PendingPasskeyRegistration = {
+        tabId,
+        userId,
+        pageUrl,
+        credentialName: params.credentialName || params.rpId,
+        userName: params.userName,
+        logins,
+        settle: (answer) => {
+          if (this.pendingPasskeyRegistration !== pending) {
+            return;
+          }
+          this.pendingPasskeyRegistration = null;
+          stopWatching();
+          abortController.signal.removeEventListener("abort", onAbort);
+          resolve(answer);
+        },
+      };
+      const onAbort = () => pending.settle(undefined);
+      this.pendingPasskeyRegistration = pending;
+      const stopWatching = this.watchListOfTab(tabId, (wasShown) =>
+        pending.settle(wasShown ? FIDO2_IN_PAGE_PICK_DECLINED : undefined),
+      );
+      abortController.signal.addEventListener("abort", onAbort, { once: true });
+      BrowserApi.tabSendMessage(tab, { command: "offerPasskeyRegistration" }, { frameId: 0 }).then(
+        (offered) => {
+          if (offered !== true) {
+            pending.settle(undefined);
+            return;
+          }
+          // A list that was already open is moved under the button, not built again: tell it.
+          // A list built now gets the same in its first message.
+          this.postMessageToPort(this.inlineMenuListPort, {
+            command: "showInlineMenuPasskeyRegistration",
+            passkeyRegistration: this.passkeyRegistrationForList(tabId),
+          });
+        },
+        () => pending.settle(undefined),
+      );
+    });
+
+    if (choice === undefined) {
+      return undefined;
+    }
+    if (choice === FIDO2_IN_PAGE_PICK_DECLINED) {
+      return FIDO2_IN_PAGE_PICK_DECLINED;
+    }
+    // The window reports the user as verified exactly when the site asks for it, on the strength
+    // of the same one click.
+    return { cipherId: choice.cipherId, userVerified: params.userVerification };
+  }
+
+  /**
+   * What the list shows for the registration its tab is waiting on, if any.
+   *
+   * @param tabId - The tab the list belongs to
+   */
+  private passkeyRegistrationForList(tabId: number): InlineMenuPasskeyRegistration | undefined {
+    const pending = this.pendingPasskeyRegistration;
+    if (pending?.tabId !== tabId) {
+      return undefined;
+    }
+    return {
+      credentialName: pending.credentialName,
+      userName: pending.userName,
+      logins: [...pending.logins].map(([inlineMenuCipherId, cipher]) => ({
+        inlineMenuCipherId,
+        name: cipher.name,
+        username: cipher.login?.username ?? "",
+      })),
+    };
+  }
+
+  /**
+   * The user chose where the new passkey goes: an offered login, or a new one that is created
+   * here the way the window creates it.
+   *
+   * @param message - The port message; without an id the passkey goes to a new login
+   * @param port - The inline menu list port
+   */
+  private async saveInlineMenuPasskey(
+    { inlineMenuCipherId }: OverlayPortMessage,
+    port: chrome.runtime.Port,
+  ) {
+    const pending = this.pendingPasskeyRegistration;
+    const sender = port.sender;
+    if (!pending || !sender?.tab || sender.tab.id !== pending.tabId) {
+      return;
+    }
+
+    let cipherId: string | undefined;
+    if (inlineMenuCipherId) {
+      cipherId = pending.logins.get(inlineMenuCipherId)?.id;
+    } else {
+      try {
+        const login = this.buildLoginCipherView({
+          uri: pending.pageUrl,
+          hostname: Utils.getHostname(pending.pageUrl),
+          username: pending.userName,
+          password: "",
+        });
+        login.name = pending.credentialName;
+        cipherId = (await this.cipherService.createWithServer(login, pending.userId)).id;
+      } catch (error) {
+        this.logService.error(error);
+      }
+    }
+
+    pending.settle(cipherId ? { cipherId } : undefined);
+    this.closeInlineMenu(sender, { forceCloseInlineMenu: true });
+  }
+
+  /**
+   * The user cancelled the registration in the list.
+   *
+   * @param port - The inline menu list port
+   */
+  private cancelInlineMenuPasskeyRegistration(port: chrome.runtime.Port) {
+    const pending = this.pendingPasskeyRegistration;
+    if (!pending || !port.sender?.tab || port.sender.tab.id !== pending.tabId) {
+      return;
+    }
+    pending.settle(FIDO2_IN_PAGE_PICK_DECLINED);
+    this.closeInlineMenu(port.sender, { forceCloseInlineMenu: true });
+  }
+
+  /**
    * Watches the inline menu list of a tab that was asked to show it for a passkey request, and
    * calls `onGone` once when the list has gone away again or never came up.
    *
@@ -2490,8 +2697,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return false;
     }
 
+    this.unlockingForPasskeyTabs.add(tabId);
     return await new Promise<boolean | typeof FIDO2_IN_PAGE_PICK_DECLINED>((resolve) => {
       const finish = (answer: boolean | typeof FIDO2_IN_PAGE_PICK_DECLINED) => {
+        // Kept a moment longer: the list's own "unlocked" handling runs right after this.
+        globalThis.setTimeout(() => this.unlockingForPasskeyTabs.delete(tabId), 1000);
         stopWatching();
         unlocked.unsubscribe();
         abortController.signal.removeEventListener("abort", onAbort);
@@ -3808,6 +4018,12 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return;
     }
 
+    if (sender.tab.id != null && this.unlockingForPasskeyTabs.has(sender.tab.id)) {
+      // A passkey request of this page was waiting for the unlock: it takes the open list from
+      // here and puts its passkeys in it. Closing and reopening the list now would race it.
+      return;
+    }
+
     // The menu was built for a locked vault: close it and focus the field again, which opens it
     // with the logins.
     this.closeInlineMenu(sender, { forceCloseInlineMenu: true });
@@ -3965,6 +4181,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         "newLogin",
         "noItemsToShow",
         "opensInANewTab",
+        // the "Save passkey" panel of a passkey registration
+        "savePasskey",
+        "savePasskeyNewLogin",
+        "cancel",
         // the master password panel: unlocking in the list, confirming an item that requires it
         "masterPass",
         "unlock",
@@ -4874,6 +5094,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       showInlineMenuAccountCreation,
       authStatus,
       extensionOrigin,
+      passkeyRegistration: isInlineMenuListPort
+        ? this.passkeyRegistrationForList(port.sender.tab.id)
+        : undefined,
       // Always this build's own list. The server's `lit-inline-menu-components` flag would swap in
       // the upstream Lit list, which has no search and none of this build's row layout.
       useLitComponents: isInlineMenuListPort ? false : undefined,

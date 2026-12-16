@@ -74,6 +74,8 @@ import {
 } from "./login-form-submit";
 import { findPasskeySignInControl } from "./passkey-sign-in-control";
 
+/** How long after a click a passkey request still counts as started by it. */
+const RECENT_CLICK_MS = 10_000;
 /** The id the invisible passkey field goes by among the page's fields. */
 const PASSKEY_ANCHOR_OPID = "__bw_passkey_anchor__";
 /** How often the invisible passkey field checks whether its list is still open. */
@@ -106,6 +108,8 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
   private eventHandlersMemo: { [key: string]: EventListener } = {};
   /** Whether this page already asked to show its logins without a click. Asked once. */
   private offeredLoginsOnPageOpen = false;
+  /** The user's last real click on the page: a passkey request is started with one. */
+  private lastTrustedClick: { target: HTMLElement; at: number } | null = null;
   /** The invisible field laid over a page's passkey button while the list is open under it. */
   private passkeyAnchor: ElementWithOpId<HTMLInputElement> | null = null;
   /** Watches fields that were hidden when the page was read, to set them up once they show. */
@@ -132,6 +136,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     generatedPasswordModifyLogin: () => this.sendGeneratedPasswordModifyLogin(),
     submitFilledLoginForm: () => this.submitFilledLoginForm(),
     offerPasskeySignIn: () => this.offerPasskeySignIn(),
+    offerPasskeyRegistration: () => this.offerPasskeyRegistration(),
     startPasskeySignIn: () => this.startPasskeySignIn(),
   };
   private readonly loginFieldQualifiers: Record<string, CallableFunction> = {
@@ -241,6 +246,8 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       this.handleVisibilityChangeEvent,
     );
     globalThis.removeEventListener(EVENTS.FOCUSOUT, this.handleWindowFocusOutEvent);
+    globalThis.document.removeEventListener(EVENTS.CLICK, this.handleDocumentClick, true);
+    this.lastTrustedClick = null;
     this.removeOverlayRepositionEventListeners();
     this.removeRebuildSubFrameOffsetsListeners();
     this.removeSubFrameFocusOutListeners();
@@ -1756,7 +1763,56 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    * @returns Whether the page has such a button and the field took the focus.
    */
   private offerPasskeySignInAtControl(): boolean {
-    const control = findPasskeySignInControl();
+    return this.openListAtControl(this.recentlyClickedControl() ?? findPasskeySignInControl());
+  }
+
+  /**
+   * The page is registering a passkey: opens the inline menu, which asks where to save it, under
+   * the button the user just clicked to start the registration.
+   *
+   * @returns Whether there was such a button; `false` leaves the request to the window.
+   */
+  private offerPasskeyRegistration(): boolean {
+    if (globalThis.self !== globalThis.top || globalThis.document.visibilityState !== "visible") {
+      return false;
+    }
+    return this.openListAtControl(this.recentlyClickedControl());
+  }
+
+  /**
+   * The button, link or other control the user clicked a moment ago, when it is still on the
+   * page: what a passkey request that follows was started with.
+   */
+  private recentlyClickedControl(): HTMLElement | null {
+    const click = this.lastTrustedClick;
+    if (
+      !click ||
+      globalThis.performance.now() - click.at > RECENT_CLICK_MS ||
+      !click.target.isConnected
+    ) {
+      return null;
+    }
+    const control =
+      click.target.closest<HTMLElement>('button, a[href], [role="button"], input, label') ??
+      click.target;
+    const rect = control.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 ? control : null;
+  }
+
+  private handleDocumentClick = (event: MouseEvent) => {
+    if (EventSecurity.isEventTrusted(event) && event.target instanceof HTMLElement) {
+      this.lastTrustedClick = { target: event.target, at: globalThis.performance.now() };
+    }
+  };
+
+  /**
+   * Opens the inline menu under a control that is not a field, by an invisible field laid over
+   * it.
+   *
+   * @param control - The control the list opens under
+   * @returns Whether there is such a control and the field took the focus.
+   */
+  private openListAtControl(control: HTMLElement | null): boolean {
     if (!control) {
       return false;
     }
@@ -2170,6 +2226,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     globalThis.addEventListener(EVENTS.MESSAGE, this.handleWindowMessageEvent);
     globalThis.document.addEventListener(EVENTS.VISIBILITYCHANGE, this.handleVisibilityChangeEvent);
     globalThis.addEventListener(EVENTS.FOCUSOUT, this.handleWindowFocusOutEvent);
+    globalThis.document.addEventListener(EVENTS.CLICK, this.handleDocumentClick, true);
     this.setOverlayRepositionEventListeners();
   };
 

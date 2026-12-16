@@ -125,7 +125,34 @@ export type BrowserFido2ParentWindowReference = chrome.tabs.Tab & {
  * Browser implementation of the {@link Fido2UserInterfaceService}.
  * The user interface is implemented as a popout and the service uses the browser's messaging API to communicate with it.
  */
+/** The user left the prompt that was shown on the page without answering it. */
+export const FIDO2_IN_PAGE_DECLINED = "declined";
+
+/**
+ * A way to ask the user on the page itself, in place of the popout. Each answer may be
+ * {@link FIDO2_IN_PAGE_DECLINED}, or the value that says the page cannot ask and the popout
+ * should.
+ */
+export interface Fido2InPageUserInterface {
+  /** `true` once the vault is unlocked; `false` when the page cannot show the prompt. */
+  unlock(
+    tab: chrome.tabs.Tab,
+    abortController: AbortController,
+  ): Promise<boolean | typeof FIDO2_IN_PAGE_DECLINED>;
+  /** Where to save a new passkey; `undefined` when the page cannot ask. */
+  confirmNewCredential(
+    tab: chrome.tabs.Tab,
+    params: NewCredentialParams,
+    abortController: AbortController,
+  ): Promise<
+    { cipherId: string; userVerified: boolean } | typeof FIDO2_IN_PAGE_DECLINED | undefined
+  >;
+}
+
 export class BrowserFido2UserInterfaceService implements Fido2UserInterfaceServiceAbstraction<BrowserFido2ParentWindowReference> {
+  /** Set by the background once the inline menu exists; without it every prompt is the popout. */
+  inPage?: Fido2InPageUserInterface;
+
   constructor(private authService: AuthService) {}
 
   async newSession(
@@ -133,12 +160,14 @@ export class BrowserFido2UserInterfaceService implements Fido2UserInterfaceServi
     tab: BrowserFido2ParentWindowReference,
     abortController?: AbortController,
   ): Promise<Fido2UserInterfaceSession> {
-    return await BrowserFido2UserInterfaceSession.create(
+    const session = await BrowserFido2UserInterfaceSession.create(
       this.authService,
       fallbackSupported,
       tab,
       abortController,
     );
+    session.inPage = this.inPage;
+    return session;
   }
 }
 
@@ -178,6 +207,8 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
     });
   }
 
+  /** See {@link BrowserFido2UserInterfaceService.inPage}. */
+  inPage?: Fido2InPageUserInterface;
   private closed = false;
   private messages$ = (BrowserApi.messageListener$() as Observable<BrowserFido2Message>).pipe(
     filter((msg) => msg.sessionId === this.sessionId),
@@ -273,6 +304,21 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
     userVerification,
     rpId,
   }: NewCredentialParams): Promise<{ cipherId: string; userVerified: boolean }> {
+    const onPage = await this.inPage
+      ?.confirmNewCredential(
+        this.tab,
+        { credentialName, userName, userHandle, userVerification, rpId },
+        this.abortController,
+      )
+      .catch((): undefined => undefined);
+    if (onPage === FIDO2_IN_PAGE_DECLINED) {
+      await this.abort();
+      throw new SessionClosedError();
+    }
+    if (onPage !== undefined) {
+      return onPage;
+    }
+
     const data: BrowserFido2Message = {
       type: BrowserFido2MessageTypes.ConfirmNewCredentialRequest,
       sessionId: this.sessionId,
@@ -303,9 +349,23 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
   }
 
   async ensureUnlockedVault(): Promise<void> {
-    if ((await this.authService.getAuthStatus()) !== AuthenticationStatus.Unlocked) {
-      await this.connect();
+    const status = await this.authService.getAuthStatus();
+    if (status === AuthenticationStatus.Unlocked) {
+      return;
     }
+    if (status === AuthenticationStatus.Locked && this.inPage) {
+      const unlocked = await this.inPage
+        .unlock(this.tab, this.abortController)
+        .catch((): false => false);
+      if (unlocked === true) {
+        return;
+      }
+      if (unlocked === FIDO2_IN_PAGE_DECLINED) {
+        await this.abort();
+        throw new SessionClosedError();
+      }
+    }
+    await this.connect();
   }
 
   async informCredentialNotFound(): Promise<void> {
