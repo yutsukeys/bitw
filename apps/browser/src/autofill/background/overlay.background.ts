@@ -320,10 +320,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     until: number;
   } | null = null;
   /**
-   * Tab id to the host whose logins the tab was last shown without a click. A tab is offered the
-   * logins of a site once: a list the user closed does not come back on the site's every page.
+   * Tab id to the host whose logins the tab was last shown without a click, and whether the user
+   * turned them down. A list the user closed does not come back on the site's every page; one
+   * they never said no to (a reload, a sign-in that failed) does.
    */
-  private readonly offeredLoginsOnPageOpen = new Map<number, string>();
+  private readonly loginOffers = new Map<number, { host: string; turnedDown: boolean }>();
   private readonly validPortConnections: Set<string> = new Set([
     AutofillOverlayPort.Button,
     AutofillOverlayPort.ButtonMessageConnector,
@@ -347,6 +348,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     updateIsFieldCurrentlyFilling: ({ message }) => this.updateIsFieldCurrentlyFilling(message),
     checkIsFieldCurrentlyFilling: () => this.checkIsFieldCurrentlyFilling(),
     shouldOfferLoginsOnPageOpen: ({ sender }) => this.shouldOfferLoginsOnPageOpen(sender),
+    loginOfferTurnedDown: ({ sender }) => this.loginOfferTurnedDown(sender),
     getAutofillInlineMenuVisibility: () => this.getInlineMenuVisibility(),
     openAutofillInlineMenu: ({ message, sender }) =>
       this.withSenderTab(sender, () =>
@@ -2159,6 +2161,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
     const tab = sender.tab;
     const tabId = tab.id;
+    // The user takes logins from the list here: what they turned down before no longer counts,
+    // and the click on "Sign in" that follows a fill is not a "no" either.
+    this.loginOffers.delete(tabId);
     // awaiting `collectPageDetails` lets the frames' responses settle into `pageDetailsForTab`
     // (via `storePageDetails`) before the read.
     await this.autofillOrchestrator.collectPageDetails(tab, this.focusedFieldData?.frameId);
@@ -4019,7 +4024,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return false;
     }
     const host = Utils.getHostname(tab.url);
-    if (!host || this.offeredLoginsOnPageOpen.get(tab.id) === host) {
+    const earlier = this.loginOffers.get(tab.id);
+    if (!host || (earlier?.host === host && earlier.turnedDown)) {
       return false;
     }
     if (
@@ -4045,12 +4051,27 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return false;
     }
 
-    if (this.offeredLoginsOnPageOpen.size >= OFFERED_LOGINS_TABS_KEPT) {
+    this.loginOffers.delete(tab.id);
+    if (this.loginOffers.size >= OFFERED_LOGINS_TABS_KEPT) {
       // Tab ids only grow: the oldest entry is a tab long gone or long since offered.
-      this.offeredLoginsOnPageOpen.delete(this.offeredLoginsOnPageOpen.keys().next().value);
+      this.loginOffers.delete(this.loginOffers.keys().next().value);
     }
-    this.offeredLoginsOnPageOpen.set(tab.id, host);
+    this.loginOffers.set(tab.id, { host, turnedDown: false });
     return true;
+  }
+
+  /**
+   * The user was shown the logins of a page unasked and did something else: closed the list,
+   * typed, or clicked on the page. The tab is not offered that site's logins again, so they are
+   * not in the way on every page of it. Clicking a field still opens the list, and a login
+   * filled from it makes the tab be offered again.
+   */
+  private loginOfferTurnedDown(sender: chrome.runtime.MessageSender) {
+    const tab = sender.tab;
+    const offer = tab?.id != null ? this.loginOffers.get(tab.id) : undefined;
+    if (offer && tab?.url && sender.frameId === 0 && Utils.getHostname(tab.url) === offer.host) {
+      offer.turnedDown = true;
+    }
   }
 
   /**

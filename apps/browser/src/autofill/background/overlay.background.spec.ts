@@ -3063,11 +3063,55 @@ describe("OverlayBackground", () => {
         expect(await ask(page())).toBe(true);
       });
 
-      it("offers a tab the logins of a site once, and again on another site", async () => {
+      const turnDown = async (sender: chrome.runtime.MessageSender) => {
+        sendMockExtensionMessage({ command: "loginOfferTurnedDown" }, sender);
+        await flushPromises();
+      };
+
+      it("offers again on a reload or after a sign-in that failed", async () => {
         expect(await ask(page("https://example.com/login"))).toBe(true);
+        expect(await ask(page("https://example.com/login"))).toBe(true);
+        expect(await ask(page("https://example.com/login?error=1"))).toBe(true);
+      });
+
+      it("stops offering a site's logins in a tab where the user turned them down", async () => {
+        expect(await ask(page("https://example.com/login"))).toBe(true);
+        await turnDown(page("https://example.com/login"));
+
+        expect(await ask(page("https://example.com/login"))).toBe(false);
         expect(await ask(page("https://example.com/account"))).toBe(false);
-        expect(await ask(page("https://other.example.org/"))).toBe(true);
+        // Another site, and another tab, were not turned down.
         expect(await ask(page("https://example.com/login", 8))).toBe(true);
+        expect(await ask(page("https://other.example.org/"))).toBe(true);
+      });
+
+      it("takes a no only from the page that was offered the logins", async () => {
+        expect(await ask(page("https://example.com/login"))).toBe(true);
+        await turnDown(page("https://example.com/login", 7, 3));
+        await turnDown(page("https://elsewhere.example.org/"));
+        await turnDown(page("https://example.com/login", 9));
+
+        expect(await ask(page("https://example.com/login"))).toBe(true);
+      });
+
+      it("offers again once the user has taken a login from the list in that tab", async () => {
+        const tabId = 7;
+        const portKey = "inlineMenuListPort";
+        portKeyForTabSpy[tabId] = portKey;
+        await initOverlayElementPorts();
+        listMessageConnectorSpy.sender = page("https://example.com/login", tabId);
+        expect(await ask(page("https://example.com/login", tabId))).toBe(true);
+        await turnDown(page("https://example.com/login", tabId));
+        expect(await ask(page("https://example.com/login", tabId))).toBe(false);
+
+        sendPortMessage(listMessageConnectorSpy, {
+          command: "fillAutofillInlineMenuCipher",
+          inlineMenuCipherId: "login-1",
+          portKey,
+        });
+        await flushPromises();
+
+        expect(await ask(page("https://example.com/login", tabId))).toBe(true);
       });
 
       it("says no when the vault holds no login for the page", async () => {

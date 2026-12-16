@@ -3265,6 +3265,150 @@ describe("AutofillOverlayContentService", () => {
       expect(asked()).toBe(0);
     });
 
+    describe("a form that opens with its username in place", () => {
+      let password: ElementWithOpId<FormFieldElement>;
+      const offerAtPassword = () => {
+        autofillOverlayContentService["formFieldElements"].set(field, loginField());
+        autofillOverlayContentService["formFieldElements"].set(password, loginField());
+        return autofillOverlayContentService["offerLoginsOnPageOpen"](password, loginField());
+      };
+
+      beforeEach(() => {
+        (field as HTMLInputElement).value = "someone";
+        password = document.getElementById("p") as ElementWithOpId<FormFieldElement>;
+        place(password, { top: 160, bottom: 200 });
+        jest.spyOn(password, "focus");
+      });
+
+      it("opens the list under the empty password field", async () => {
+        await offerAtPassword();
+
+        expect(password.focus).toHaveBeenCalledWith({ preventScroll: true });
+        expect(field.focus).not.toHaveBeenCalled();
+      });
+
+      describe("with the cursor in the username", () => {
+        beforeEach(() => {
+          jest.useFakeTimers();
+          (document as any).activeElement = field;
+        });
+
+        afterEach(() => {
+          jest.useRealTimers();
+        });
+
+        it("moves on to the password field once the username has stayed as it came", async () => {
+          const offered = offerAtPassword();
+          await jest.advanceTimersByTimeAsync(500);
+          expect(password.focus).not.toHaveBeenCalled();
+          await jest.advanceTimersByTimeAsync(200);
+          await offered;
+
+          expect(password.focus).toHaveBeenCalledWith({ preventScroll: true });
+        });
+
+        it("leaves the cursor there when the username changed meanwhile", async () => {
+          const offered = offerAtPassword();
+          await jest.advanceTimersByTimeAsync(300);
+          // Typed before this script could see the keys.
+          (field as HTMLInputElement).value = "someone e";
+          await jest.advanceTimersByTimeAsync(400);
+          await offered;
+
+          expect(password.focus).not.toHaveBeenCalled();
+        });
+
+        it("leaves the cursor there when the user pressed a key meanwhile", async () => {
+          const offered = offerAtPassword();
+          await jest.advanceTimersByTimeAsync(300);
+          autofillOverlayContentService["handleDocumentKeydown"](
+            new KeyboardEvent("keydown", { key: "Backspace" }),
+          );
+          await jest.advanceTimersByTimeAsync(400);
+          await offered;
+
+          expect(password.focus).not.toHaveBeenCalled();
+        });
+      });
+
+      it("leaves the cursor where it is once the user has typed", async () => {
+        (document as any).activeElement = field;
+        autofillOverlayContentService["handleDocumentKeydown"](
+          new KeyboardEvent("keydown", { key: "a" }),
+        );
+
+        await offerAtPassword();
+
+        expect(asked()).toBe(0);
+      });
+
+      it("leaves the cursor in a filled field of another form", async () => {
+        const search = document.getElementById("search") as HTMLInputElement;
+        search.value = "query";
+        (document as any).activeElement = search;
+
+        await offerAtPassword();
+
+        expect(asked()).toBe(0);
+      });
+    });
+
+    describe("turning the offered logins down", () => {
+      const turnedDown = () =>
+        sendExtensionMessageSpy.mock.calls.filter(([c]) => c === "loginOfferTurnedDown").length;
+      const press = (key: string, init: KeyboardEventInit = {}) =>
+        autofillOverlayContentService["handleDocumentKeydown"](
+          new KeyboardEvent("keydown", { key, ...init }),
+        );
+
+      it.each(["Escape", "a", "Backspace"])("tells the background on %s, once", async (key) => {
+        await offer();
+
+        press(key);
+        press(key);
+
+        expect(turnedDown()).toBe(1);
+      });
+
+      it("tells the background when the user clicks on the page instead", async () => {
+        await offer();
+
+        autofillOverlayContentService["handleDocumentClick"](
+          Object.defineProperty(new MouseEvent("click"), "target", { value: document.body }),
+        );
+
+        expect(turnedDown()).toBe(1);
+      });
+
+      it.each([["ArrowDown"], ["Tab"], ["Enter"], ["Shift"]])(
+        "does not take %s for a no: it moves through the list or the form",
+        async (key) => {
+          await offer();
+
+          press(key);
+
+          expect(turnedDown()).toBe(0);
+        },
+      );
+
+      it("does not take a shortcut such as Ctrl+R for a no", async () => {
+        await offer();
+
+        press("r", { ctrlKey: true });
+
+        expect(turnedDown()).toBe(0);
+      });
+
+      it("says nothing when no logins were offered", async () => {
+        answer = false;
+        await offer();
+
+        press("Escape");
+
+        expect(turnedDown()).toBe(0);
+      });
+    });
+
     it("does not offer on a page that is not showing", async () => {
       (document as any).visibilityState = "hidden";
 

@@ -76,6 +76,12 @@ import { findPasskeySignInControl } from "./passkey-sign-in-control";
 
 /** How long after a click a passkey request still counts as started by it. */
 const RECENT_CLICK_MS = 10_000;
+/**
+ * How long a field that came with its value has to stay as it is before the cursor is moved out
+ * of it. Keys pressed before this script was on the page are not seen as keys; they are seen as
+ * the value changing.
+ */
+const UNTOUCHED_FIELD_WAIT_MS = 600;
 /** The id the invisible passkey field goes by among the page's fields. */
 const PASSKEY_ANCHOR_OPID = "__bw_passkey_anchor__";
 /** How often the invisible passkey field checks whether its list is still open. */
@@ -108,6 +114,10 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
   private eventHandlersMemo: { [key: string]: EventListener } = {};
   /** Whether this page already asked to show its logins without a click. Asked once. */
   private offeredLoginsOnPageOpen = false;
+  /** The logins were shown without a click, and the user has not yet turned them down. */
+  private loginOfferStanding = false;
+  /** Whether the user has typed anything on this page. */
+  private userTyped = false;
   /** The user's last real click on the page: a passkey request is started with one. */
   private lastTrustedClick: { target: HTMLElement; at: number } | null = null;
   /** The invisible field laid over a page's passkey button while the list is open under it. */
@@ -247,6 +257,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     );
     globalThis.removeEventListener(EVENTS.FOCUSOUT, this.handleWindowFocusOutEvent);
     globalThis.document.removeEventListener(EVENTS.CLICK, this.handleDocumentClick, true);
+    globalThis.document.removeEventListener(EVENTS.KEYDOWN, this.handleDocumentKeydown, true);
     this.lastTrustedClick = null;
     this.removeOverlayRepositionEventListeners();
     this.removeRebuildSubFrameOffsetsListeners();
@@ -1628,7 +1639,9 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    *
    * Only in the top frame, for an empty sign-in field in view, while the user is not typing
    * anywhere else, and only when the background says so: it knows the setting, whether the vault
-   * holds a login for the page, and whether this tab was already offered one on this site.
+   * holds a login for the page, and whether the user turned the offer down in this tab on this
+   * site. A form whose username is already there (the site remembered it, or the browser put it
+   * back on a reload) is offered the logins under its empty password field.
    *
    * @param formFieldElement - A field that was just set up for the inline menu.
    * @param autofillFieldData - Autofill field data captured from the form field element.
@@ -1647,8 +1660,17 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     }
 
     this.offeredLoginsOnPageOpen = true;
+    const focused = this.getRootNodeActiveElement(formFieldElement);
+    const focusedValue = focused instanceof HTMLInputElement ? focused.value : null;
     if ((await this.sendExtensionMessage("shouldOfferLoginsOnPageOpen")) !== true) {
       return;
+    }
+    if (focused instanceof HTMLInputElement && focusedValue) {
+      // The cursor is in a field that came with its value. The user may be typing there.
+      await new Promise((resolve) => globalThis.setTimeout(resolve, UNTOUCHED_FIELD_WAIT_MS));
+      if (focused.value !== focusedValue) {
+        return;
+      }
     }
 
     // The fields of a form are not set up in their order on the page, and the answer took a
@@ -1660,8 +1682,42 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       .sort((a, b) =>
         a.compareDocumentPosition(b) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
       )[0];
-    first?.focus({ preventScroll: true });
+    if (!first) {
+      return;
+    }
+    this.loginOfferStanding = true;
+    first.focus({ preventScroll: true });
   }
+
+  /**
+   * The user closed the offered logins, typed, or clicked on the page instead of choosing one:
+   * the background stops offering them in this tab on this site. Choosing a login happens inside
+   * the list, which is not this page, so it never comes through here.
+   */
+  private turnDownLoginOffer() {
+    if (!this.loginOfferStanding) {
+      return;
+    }
+    this.loginOfferStanding = false;
+    void this.sendExtensionMessage("loginOfferTurnedDown");
+  }
+
+  private handleDocumentKeydown = (event: KeyboardEvent) => {
+    if (!EventSecurity.isEventTrusted(event)) {
+      return;
+    }
+    const types =
+      event.key === "Backspace" ||
+      event.key === "Delete" ||
+      (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey);
+    if (types) {
+      this.userTyped = true;
+    }
+    // The arrow keys and Tab move through the list and the form: they are not a "no".
+    if (types || event.key === "Escape") {
+      this.turnDownLoginOffer();
+    }
+  };
 
   /**
    * Whether the field takes a saved login: a username or password field of a sign-in form, not a
@@ -1698,7 +1754,8 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     }
     if (
       active instanceof HTMLElement &&
-      (active.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName))
+      (active.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName)) &&
+      !this.holdsUntouchedUsername(active, formFieldElement)
     ) {
       return false;
     }
@@ -1711,6 +1768,25 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       rect.left >= 0 &&
       rect.bottom <= globalThis.innerHeight &&
       rect.right <= globalThis.innerWidth
+    );
+  }
+
+  /**
+   * Whether the focus sits in a text field of the same form that came with its value: a page
+   * that opens with the username in place and the cursor in it. The user has typed nothing, so
+   * moving the cursor on to the empty field interrupts nothing.
+   */
+  private holdsUntouchedUsername(
+    focused: HTMLElement,
+    formFieldElement: ElementWithOpId<FormFieldElement>,
+  ): boolean {
+    return (
+      !this.userTyped &&
+      focused instanceof HTMLInputElement &&
+      ["text", "email", "tel"].includes(focused.type) &&
+      focused.value !== "" &&
+      focused !== formFieldElement &&
+      focused.form === (formFieldElement as HTMLInputElement).form
     );
   }
 
@@ -1802,6 +1878,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
   private handleDocumentClick = (event: MouseEvent) => {
     if (EventSecurity.isEventTrusted(event) && event.target instanceof HTMLElement) {
       this.lastTrustedClick = { target: event.target, at: globalThis.performance.now() };
+      this.turnDownLoginOffer();
     }
   };
 
@@ -2227,6 +2304,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     globalThis.document.addEventListener(EVENTS.VISIBILITYCHANGE, this.handleVisibilityChangeEvent);
     globalThis.addEventListener(EVENTS.FOCUSOUT, this.handleWindowFocusOutEvent);
     globalThis.document.addEventListener(EVENTS.CLICK, this.handleDocumentClick, true);
+    globalThis.document.addEventListener(EVENTS.KEYDOWN, this.handleDocumentKeydown, true);
     this.setOverlayRepositionEventListeners();
   };
 
