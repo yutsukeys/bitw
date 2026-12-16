@@ -76,8 +76,21 @@ export type ShowAutofillInlineMenuFillConfirmationMessage = AutofillInlineMenuLi
   blockedReason?: InlineMenuFillBlockedReason;
 };
 
+/** Asks the list for the master password before an item that requires it is used. */
+export type ShowInlineMenuMasterPasswordPromptMessage = AutofillInlineMenuListMessage & {
+  inlineMenuCipherId: string;
+  /** The item was chosen as a passkey, not to fill its password. */
+  usePasskey?: boolean;
+};
+
 export type AutofillInlineMenuListWindowMessageHandlers = {
   [key: string]: CallableFunction;
+  showInlineMenuMasterPasswordPrompt: ({
+    message,
+  }: {
+    message: ShowInlineMenuMasterPasswordPromptMessage;
+  }) => void;
+  inlineMenuMasterPasswordRejected: () => void;
   initAutofillInlineMenuList: ({ message }: { message: InitAutofillInlineMenuListMessage }) => void;
   checkAutofillInlineMenuListFocused: () => void;
   updateAutofillInlineMenuListCiphers: ({

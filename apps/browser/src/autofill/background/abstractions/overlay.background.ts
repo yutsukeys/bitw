@@ -1,3 +1,4 @@
+import { Fido2InPagePick } from "@bitwarden/common/platform/abstractions/fido2/fido2-client.service.abstraction";
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherRepromptType } from "@bitwarden/common/vault/enums/cipher-reprompt-type";
 import { CipherIconDetails } from "@bitwarden/common/vault/icon/build-cipher-icon";
@@ -217,6 +218,8 @@ export type OverlayPortMessage = {
   generatorOptions?: Partial<InlineMenuGeneratorOptions>;
   /** Inline menu search: the text typed in the search box. Never leaves the extension frames. */
   query?: string;
+  /** The master password typed into the inline menu. Never leaves the extension frames. */
+  masterPassword?: string;
   /** Inline menu search: increases with each query, so a stale response can be dropped. */
   requestId?: number;
   /** Fill confirmation: also save the page origin to the item before filling. */
@@ -371,6 +374,8 @@ export type InlineMenuListPortMessageHandlers = {
   checkAutofillInlineMenuButtonFocused: ({ port }: PortConnectionParam) => void;
   autofillInlineMenuBlurred: ({ port }: PortConnectionParam) => void;
   unlockVault: ({ port }: PortConnectionParam) => void;
+  unlockVaultWithMasterPassword: ({ message, port }: PortOnMessageHandlerParams) => void;
+  confirmInlineMenuMasterPassword: ({ message, port }: PortOnMessageHandlerParams) => void;
   fillAutofillInlineMenuCipher: ({ message, port }: PortOnMessageHandlerParams) => void;
   addNewVaultItem: ({ message, port }: PortOnMessageHandlerParams) => void;
   viewSelectedCipher: ({ message, port }: PortOnMessageHandlerParams) => void;
@@ -390,7 +395,16 @@ export type InlineMenuListPortMessageHandlers = {
   fillConfirmedInlineMenuCipher: ({ message, port }: PortOnMessageHandlerParams) => Promise<void>;
 };
 
+/** What the inline menu does with a master password the user types into it. */
+export interface InlineMenuMasterPassword {
+  /** Unlocks the active account's vault. Resolves `false` when the password is wrong. */
+  unlock(masterPassword: string): Promise<boolean>;
+  /** Whether this is the master password of the active, unlocked account. */
+  verify(masterPassword: string): Promise<boolean>;
+}
+
 export interface OverlayBackground {
+  masterPassword?: InlineMenuMasterPassword;
   init(): Promise<void>;
   removePageDetails(tabId: number): void;
   updateOverlayCiphers(updateAllCipherTypes?: boolean): Promise<void>;
@@ -399,5 +413,5 @@ export interface OverlayBackground {
     tab: chrome.tabs.Tab,
     credentials: Fido2CredentialView[],
     abortController: AbortController,
-  ): Promise<string | undefined>;
+  ): Promise<Fido2InPagePick | "declined" | undefined>;
 }

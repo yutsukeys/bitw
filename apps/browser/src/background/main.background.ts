@@ -2388,6 +2388,40 @@ export default class MainBackground {
       this.messageListener,
       this.fillCipherPolicy,
     );
+    // The inline menu takes the master password itself, to unlock the vault and to confirm an
+    // item that requires it, in place of the extension's windows.
+    this.overlayBackground.masterPassword = {
+      unlock: async (masterPassword) => {
+        const userId = await firstValueFrom(
+          this.accountService.activeAccount$.pipe(map((account) => account?.id)),
+        );
+        if (userId == null) {
+          return false;
+        }
+        try {
+          await this.unlockService.unlockWithMasterPassword(userId, masterPassword);
+        } catch {
+          return false;
+        }
+        // What the lock screen does once the key is in place.
+        this.messagingService.send("unlocked");
+        void this.syncService.fullSync(false).catch((error) => this.logService.error(error));
+        return true;
+      },
+      verify: async (masterPassword) => {
+        const userId = await firstValueFrom(
+          this.accountService.activeAccount$.pipe(map((account) => account?.id)),
+        );
+        if (userId == null) {
+          return false;
+        }
+        try {
+          return await this.masterPasswordUnlockService.proofOfDecryption(masterPassword, userId);
+        } catch {
+          return false;
+        }
+      },
+    };
     // A page's request for a passkey is answered in the inline menu where it can be, not in a
     // separate window.
     this.fido2ClientService.inPagePicker = {

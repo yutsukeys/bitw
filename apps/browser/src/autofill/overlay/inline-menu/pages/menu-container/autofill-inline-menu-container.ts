@@ -33,6 +33,8 @@ const ALLOWED_BG_COMMANDS = new Set<string>([
   "updateAutofillInlineMenuColorScheme",
   "updateAutofillInlineMenuListHeight",
   "unlockVault",
+  "unlockVaultWithMasterPassword",
+  "confirmInlineMenuMasterPassword",
   "viewSelectedCipher",
 ]);
 

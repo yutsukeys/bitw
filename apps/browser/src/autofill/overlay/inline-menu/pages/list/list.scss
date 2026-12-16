@@ -1113,6 +1113,52 @@ button {
   }
 }
 
+// The master password field of the unlock and confirm panels: the popup's input, at list scale.
+.inline-menu-master-password-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 3.2rem;
+  padding: 0 1rem;
+  margin: 1rem 0 0;
+  font: inherit;
+  font-size: 1.4rem;
+  background: transparent;
+  border: 0.1rem solid;
+  border-radius: 0.6rem;
+  outline: none;
+  transition: border-color 0.12s ease-out;
+
+  @include themify($themes) {
+    color: themed("textColor");
+    caret-color: themed("primaryColor");
+    border-color: themed("borderColor");
+  }
+
+  &:focus {
+    @include themify($themes) {
+      border-color: themed("primaryColor");
+    }
+  }
+
+  &::placeholder {
+    opacity: 1;
+
+    @include themify($themes) {
+      color: themed("mutedTextColor");
+    }
+  }
+}
+
+.inline-menu-master-password-error {
+  margin-top: 0.6rem;
+  font-size: 1.2rem;
+  line-height: 1.4;
+
+  @include themify($themes) {
+    color: themed("errorColor");
+  }
+}
+
 .inline-menu-fill-confirm-note {
   margin-top: 0.6rem;
   font-size: 1.2rem;

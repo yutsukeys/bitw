@@ -819,6 +819,64 @@ describe("AutofillInlineMenuList", () => {
         expect(autofillInlineMenuList["inlineMenuListContainer"]).toMatchSnapshot();
       });
 
+      describe("unlocking with the master password in the list", () => {
+        const input = () =>
+          autofillInlineMenuList["inlineMenuListContainer"].querySelector<HTMLInputElement>(
+            ".inline-menu-master-password-input",
+          );
+        const error = () =>
+          autofillInlineMenuList["inlineMenuListContainer"].querySelector<HTMLElement>(
+            ".inline-menu-master-password-error",
+          );
+        const submit = () => {
+          input().dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+        };
+
+        it("sends the typed master password to the background and clears the field", () => {
+          input().value = "correct horse";
+          submit();
+
+          expect(globalThis.parent.postMessage).toHaveBeenCalledWith(
+            {
+              command: "unlockVaultWithMasterPassword",
+              masterPassword: "correct horse",
+              portKey,
+              token: "test-token",
+            },
+            expectedOrigin,
+          );
+          expect(input().value).toBe("");
+        });
+
+        it("sends nothing for an empty field", () => {
+          (globalThis.parent.postMessage as jest.Mock).mockClear();
+          submit();
+
+          expect(globalThis.parent.postMessage).not.toHaveBeenCalledWith(
+            expect.objectContaining({ command: "unlockVaultWithMasterPassword" }),
+            expectedOrigin,
+          );
+        });
+
+        it("says so when the background does not accept the password, and lets the user retry", () => {
+          input().value = "wrong";
+          submit();
+          expect(error().hidden).toBe(true);
+
+          postWindowMessage({ command: "inlineMenuMasterPasswordRejected", token: "test-token" });
+
+          expect(error().hidden).toBe(false);
+          expect(error().textContent).toBe("invalidMasterPassword");
+
+          input().value = "right";
+          submit();
+          expect(globalThis.parent.postMessage).toHaveBeenLastCalledWith(
+            expect.objectContaining({ masterPassword: "right" }),
+            expectedOrigin,
+          );
+        });
+      });
+
       it("allows the user to unlock the vault", () => {
         const unlockButton =
           autofillInlineMenuList["inlineMenuListContainer"].querySelector("#unlock-button");
@@ -829,6 +887,82 @@ describe("AutofillInlineMenuList", () => {
           { command: "unlockVault", portKey, token: "test-token" },
           expectedOrigin,
         );
+      });
+    });
+
+    describe("an item that requires the master password", () => {
+      beforeEach(() => {
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            authStatus: AuthenticationStatus.Unlocked,
+            portKey,
+          }),
+        );
+      });
+
+      it("is confirmed in the list: the panel names the item and sends the password with the choice", () => {
+        const cipher = autofillInlineMenuList["ciphers"][0];
+
+        postWindowMessage({
+          command: "showInlineMenuMasterPasswordPrompt",
+          token: "test-token",
+          inlineMenuCipherId: cipher.id,
+          usePasskey: true,
+        });
+
+        const container = autofillInlineMenuList["inlineMenuListContainer"];
+        expect(container.querySelector(".inline-menu-fill-confirm-title").textContent).toBe(
+          cipher.name,
+        );
+        const input = container.querySelector<HTMLInputElement>(
+          ".inline-menu-master-password-input",
+        );
+        input.value = "correct horse";
+        input.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+
+        expect(globalThis.parent.postMessage).toHaveBeenCalledWith(
+          {
+            command: "confirmInlineMenuMasterPassword",
+            inlineMenuCipherId: cipher.id,
+            usePasskey: true,
+            masterPassword: "correct horse",
+            portKey,
+            token: "test-token",
+          },
+          expectedOrigin,
+        );
+      });
+
+      it("goes back to the list on Back", () => {
+        const cipher = autofillInlineMenuList["ciphers"][0];
+        postWindowMessage({
+          command: "showInlineMenuMasterPasswordPrompt",
+          token: "test-token",
+          inlineMenuCipherId: cipher.id,
+        });
+
+        autofillInlineMenuList["inlineMenuListContainer"]
+          .querySelector(".inline-menu-fill-confirm-button--text")
+          .dispatchEvent(new Event("click"));
+
+        expect(globalThis.parent.postMessage).toHaveBeenCalledWith(
+          { command: "refreshOverlayCiphers", portKey, token: "test-token" },
+          expectedOrigin,
+        );
+      });
+
+      it("ignores a request for an item that is not in the list", () => {
+        postWindowMessage({
+          command: "showInlineMenuMasterPasswordPrompt",
+          token: "test-token",
+          inlineMenuCipherId: "not-in-the-list",
+        });
+
+        expect(
+          autofillInlineMenuList["inlineMenuListContainer"].querySelector(
+            ".inline-menu-master-password-input",
+          ),
+        ).toBeNull();
       });
     });
 

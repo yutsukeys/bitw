@@ -3173,7 +3173,7 @@ describe("OverlayBackground", () => {
       it("answers at once with the passkey the user chose just before the page asked", async () => {
         preselect({});
 
-        expect(await pick()).toBe("credential-b");
+        expect(await pick()).toEqual({ credentialId: "credential-b" });
         expect(offered).toBe(0);
         // Single use.
         expect(overlayBackground["preselectedPasskey"]).toBeNull();
@@ -3204,7 +3204,7 @@ describe("OverlayBackground", () => {
           credentialId: "credential-a",
         });
 
-        expect(await answer).toBe("credential-a");
+        expect(await answer).toEqual({ credentialId: "credential-a" });
         expect(overlayBackground["passkeyRequestTabs"].has(tabId)).toBe(false);
         expect(fido2ActiveRequestManager.getActiveRequest(tabId)).toBeUndefined();
       });
@@ -3221,8 +3221,17 @@ describe("OverlayBackground", () => {
           credentialId: "credential-b",
         });
 
-        expect(await answer).toBe("credential-b");
+        expect(await answer).toEqual({ credentialId: "credential-b" });
         expect(offered).toBe(1);
+      });
+
+      it("passes on that the user gave the item's master password when choosing", async () => {
+        preselect({ masterPasswordVerified: true } as any);
+
+        expect(await pick()).toEqual({
+          credentialId: "credential-b",
+          masterPasswordVerified: true,
+        });
       });
 
       it("leaves the request to the window when the page has no sign-in field for the list", async () => {
@@ -5070,6 +5079,134 @@ describe("OverlayBackground", () => {
             ["inline-menu-cipher-3", cipher3],
           ]).entries(),
         );
+      });
+
+      describe("an item that requires the master password", () => {
+        let listPort: jest.Mock;
+        let protectedCipher: CipherView;
+        const messagesToList = (command: string) =>
+          listPort.mock.calls.filter(([message]) => message?.command === command);
+        const send = (message: Record<string, unknown>) => {
+          sendPortMessage(listMessageConnectorSpy, { portKey, ...message });
+          return flushPromises();
+        };
+
+        beforeEach(() => {
+          protectedCipher = mock<CipherView>({
+            id: "inline-menu-cipher-1",
+            type: CipherType.Login,
+            reprompt: CipherRepromptType.Password,
+          });
+          overlayBackground["inlineMenuCiphers"] = new Map([
+            ["inline-menu-cipher-1", protectedCipher],
+          ]);
+          overlayBackground["pageDetailsForTab"][sender.tab.id] = new Map([
+            [sender.frameId, { frameId: sender.frameId, tab: sender.tab, details: pageDetails }],
+          ]);
+          overlayBackground.masterPassword = {
+            unlock: jest.fn().mockResolvedValue(true),
+            verify: jest.fn(async (password: string) => password === "right"),
+          };
+          listPort = overlayBackground["inlineMenuListPort"].postMessage as jest.Mock;
+          listPort.mockClear();
+          jest.spyOn(BrowserApi, "tabSendMessage").mockResolvedValue(undefined);
+        });
+
+        it("asks for it in the list in place of filling", async () => {
+          await send({
+            command: "fillAutofillInlineMenuCipher",
+            inlineMenuCipherId: "inline-menu-cipher-1",
+          });
+
+          expect(messagesToList("showInlineMenuMasterPasswordPrompt")).toEqual([
+            [
+              {
+                command: "showInlineMenuMasterPasswordPrompt",
+                inlineMenuCipherId: "inline-menu-cipher-1",
+              },
+            ],
+          ]);
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+          expect(autofillService.isPasswordRepromptRequired).not.toHaveBeenCalled();
+        });
+
+        it("fills once the right master password is given", async () => {
+          await send({
+            command: "confirmInlineMenuMasterPassword",
+            inlineMenuCipherId: "inline-menu-cipher-1",
+            masterPassword: "right",
+          });
+
+          expect(autofillOrchestrator.fillCipher).toHaveBeenCalledWith(
+            expect.objectContaining({ cipher: protectedCipher }),
+          );
+          expect(messagesToList("inlineMenuMasterPasswordRejected")).toEqual([]);
+        });
+
+        it("does not fill for a wrong master password, and tells the list", async () => {
+          await send({
+            command: "confirmInlineMenuMasterPassword",
+            inlineMenuCipherId: "inline-menu-cipher-1",
+            masterPassword: "wrong",
+          });
+
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+          expect(messagesToList("inlineMenuMasterPasswordRejected")).toHaveLength(1);
+        });
+
+        it("falls back to the extension's window when the list cannot take the password", async () => {
+          overlayBackground.masterPassword = undefined;
+          autofillService.isPasswordRepromptRequired.mockResolvedValue(true);
+
+          await send({
+            command: "fillAutofillInlineMenuCipher",
+            inlineMenuCipherId: "inline-menu-cipher-1",
+          });
+
+          expect(autofillService.isPasswordRepromptRequired).toHaveBeenCalled();
+          expect(messagesToList("showInlineMenuMasterPasswordPrompt")).toEqual([]);
+        });
+      });
+
+      describe("unlocking from the list", () => {
+        let listPort: jest.Mock;
+
+        beforeEach(() => {
+          overlayBackground.masterPassword = {
+            unlock: jest.fn(async (password: string) => password === "right"),
+            verify: jest.fn(),
+          };
+          listPort = overlayBackground["inlineMenuListPort"].postMessage as jest.Mock;
+          listPort.mockClear();
+          jest.spyOn(overlayBackground, "updateOverlayCiphers").mockResolvedValue(undefined);
+        });
+
+        it("unlocks with the typed master password and brings the list back for the field", async () => {
+          sendPortMessage(listMessageConnectorSpy, {
+            command: "unlockVaultWithMasterPassword",
+            masterPassword: "right",
+            portKey,
+          });
+          await flushPromises();
+
+          expect(overlayBackground.masterPassword.unlock).toHaveBeenCalledWith("right");
+          expect(overlayBackground.updateOverlayCiphers).toHaveBeenCalledWith(true, true);
+          expect(listPort).not.toHaveBeenCalledWith({
+            command: "inlineMenuMasterPasswordRejected",
+          });
+        });
+
+        it("tells the list when the password is wrong", async () => {
+          sendPortMessage(listMessageConnectorSpy, {
+            command: "unlockVaultWithMasterPassword",
+            masterPassword: "wrong",
+            portKey,
+          });
+          await flushPromises();
+
+          expect(listPort).toHaveBeenCalledWith({ command: "inlineMenuMasterPasswordRejected" });
+          expect(overlayBackground.updateOverlayCiphers).not.toHaveBeenCalled();
+        });
       });
 
       describe("logging in after the fill", () => {

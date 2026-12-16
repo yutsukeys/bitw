@@ -37,7 +37,10 @@ import {
   Fido2ActiveRequestEvents,
   Fido2ActiveRequestManager,
 } from "@bitwarden/common/platform/abstractions/fido2/fido2-active-request-manager.abstraction";
-import { FIDO2_IN_PAGE_PICK_DECLINED } from "@bitwarden/common/platform/abstractions/fido2/fido2-client.service.abstraction";
+import {
+  FIDO2_IN_PAGE_PICK_DECLINED,
+  Fido2InPagePick,
+} from "@bitwarden/common/platform/abstractions/fido2/fido2-client.service.abstraction";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
@@ -142,6 +145,7 @@ import {
   InlineMenuGeneratorOptions,
   InlineMenuListFieldBounds,
   InlineMenuListPortMessageHandlers,
+  InlineMenuMasterPassword,
   InlineMenuPosition,
   NewCardCipherData,
   NewIdentityCipherData,
@@ -256,6 +260,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   /** The fill the user was last asked to confirm in the inline menu. Single use. */
   private pendingInlineMenuFillConfirmation: PendingInlineMenuFillConfirmation | null = null;
   private passkeyAuthTabId: number | null = null;
+  /**
+   * What the inline menu does with a master password the user types into it. Set by the
+   * background's composition root; without it the menu falls back to the extension's windows.
+   */
+  masterPassword?: InlineMenuMasterPassword;
   /** Tabs whose page asked for a passkey and waits for the user to choose one in the inline menu. */
   private readonly passkeyRequestTabs = new Set<number>();
   /**
@@ -263,7 +272,12 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * page's own sign-in is started for them, and the request it makes is answered with this
    * passkey: once, for this tab, and only shortly after the choice.
    */
-  private preselectedPasskey: { tabId: number; credentialId: string; until: number } | null = null;
+  private preselectedPasskey: {
+    tabId: number;
+    credentialId: string;
+    masterPasswordVerified?: boolean;
+    until: number;
+  } | null = null;
   /**
    * Tab id to the host whose logins the tab was last shown without a click. A tab is offered the
    * logins of a site once: a list the user closed does not come back on the site's every page.
@@ -339,6 +353,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       this.checkInlineMenuButtonFocused(port.sender),
     autofillInlineMenuBlurred: ({ port }) => this.checkInlineMenuButtonFocused(port.sender),
     unlockVault: ({ port }) => this.unlockVault(port),
+    unlockVaultWithMasterPassword: ({ message, port }) =>
+      this.unlockVaultWithMasterPassword(message, port),
+    confirmInlineMenuMasterPassword: ({ message, port }) =>
+      this.confirmInlineMenuMasterPassword(message, port),
     fillAutofillInlineMenuCipher: ({ message, port }) => this.fillInlineMenuCipher(message, port),
     addNewVaultItem: ({ message, port }) => this.getNewVaultItemDetails(message, port),
     viewSelectedCipher: ({ message, port }) => this.viewSelectedCipher(message, port),
@@ -2086,8 +2104,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    */
   private async fillInlineMenuCipher(
     { inlineMenuCipherId, usePasskey }: OverlayPortMessage,
-    { sender }: chrome.runtime.Port,
+    port: chrome.runtime.Port,
+    { masterPasswordVerified = false }: { masterPasswordVerified?: boolean } = {},
   ) {
+    const { sender } = port;
     if (!sender || !this.senderHasValidTab(sender)) {
       return;
     }
@@ -2115,10 +2135,25 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     if (!cipher) {
       return;
     }
+    // An item that requires the master password asks for it in the list itself, when the list
+    // can take it; then this runs again with `masterPasswordVerified`.
+    const askInList =
+      cipher.reprompt !== CipherRepromptType.None &&
+      !masterPasswordVerified &&
+      this.masterPassword != null;
+
     if (usePasskey && pageCipher && cipher.login?.hasFido2Credentials) {
+      if (askInList) {
+        this.postMessageToPort(this.inlineMenuListPort, {
+          command: "showInlineMenuMasterPasswordPrompt",
+          inlineMenuCipherId,
+          usePasskey: true,
+        });
+        return;
+      }
       const credentialId = cipher.login.fido2Credentials[0]?.credentialId;
       if (credentialId) {
-        await this.authenticatePasskeyCredential(sender, credentialId);
+        await this.authenticatePasskeyCredential(sender, credentialId, masterPasswordVerified);
       }
       this.updateLastUsedInlineMenuCipher(inlineMenuCipherId, cipher);
 
@@ -2134,7 +2169,17 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return;
     }
 
-    if (await this.autofillService.isPasswordRepromptRequired(cipher, tab)) {
+    if (askInList) {
+      this.postMessageToPort(this.inlineMenuListPort, {
+        command: "showInlineMenuMasterPasswordPrompt",
+        inlineMenuCipherId,
+      });
+      return;
+    }
+    if (
+      !masterPasswordVerified &&
+      (await this.autofillService.isPasswordRepromptRequired(cipher, tab))
+    ) {
       return;
     }
 
@@ -2213,18 +2258,26 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * @param sender - The sender of the port message
    * @param credentialId - The credential ID to authenticate
    */
-  async authenticatePasskeyCredential(sender: chrome.runtime.MessageSender, credentialId: string) {
+  async authenticatePasskeyCredential(
+    sender: chrome.runtime.MessageSender,
+    credentialId: string,
+    masterPasswordVerified = false,
+  ) {
     if (!this.senderHasValidTab(sender)) {
       return;
     }
     const request = this.fido2ActiveRequestManager.getActiveRequest(sender.tab.id);
     if (!request) {
-      await this.startPasskeySignIn(sender, credentialId);
+      await this.startPasskeySignIn(sender, credentialId, masterPasswordVerified);
       return;
     }
     if (this.passkeyRequestTabs.has(sender.tab.id)) {
       // The page is waiting for exactly this answer: nothing more to show.
-      request.subject.next({ type: Fido2ActiveRequestEvents.Continue, credentialId });
+      request.subject.next({
+        type: Fido2ActiveRequestEvents.Continue,
+        credentialId,
+        masterPasswordVerified,
+      });
       this.closeInlineMenu(sender, { forceCloseInlineMenu: true });
       return;
     }
@@ -2237,7 +2290,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         urls: generateDomainMatchPatterns(tabUrl),
       });
     }
-    request.subject.next({ type: Fido2ActiveRequestEvents.Continue, credentialId });
+    request.subject.next({
+      type: Fido2ActiveRequestEvents.Continue,
+      credentialId,
+      masterPasswordVerified,
+    });
   }
 
   /**
@@ -2248,7 +2305,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * @param sender - The sender of the port message
    * @param credentialId - The credential the user chose
    */
-  private async startPasskeySignIn(sender: chrome.runtime.MessageSender, credentialId: string) {
+  private async startPasskeySignIn(
+    sender: chrome.runtime.MessageSender,
+    credentialId: string,
+    masterPasswordVerified = false,
+  ) {
     const tab = sender.tab;
     if (tab?.id == null) {
       return;
@@ -2256,6 +2317,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     this.preselectedPasskey = {
       tabId: tab.id,
       credentialId,
+      masterPasswordVerified,
       until: Date.now() + PRESELECTED_PASSKEY_TTL_MS,
     };
     this.closeInlineMenu(sender, { forceCloseInlineMenu: true });
@@ -2288,7 +2350,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     tab: chrome.tabs.Tab,
     credentials: Fido2CredentialView[],
     abortController: AbortController,
-  ): Promise<string | undefined> {
+  ): Promise<Fido2InPagePick | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined> {
     const tabId = tab?.id;
     if (tabId == null) {
       return undefined;
@@ -2302,7 +2364,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       preselected.until >= Date.now() &&
       credentials.some((credential) => credential.credentialId === preselected.credentialId)
     ) {
-      return preselected.credentialId;
+      return {
+        credentialId: preselected.credentialId,
+        masterPasswordVerified: preselected.masterPasswordVerified,
+      };
     }
 
     if (
@@ -2355,7 +2420,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
           continue;
         }
         if (result.type === Fido2ActiveRequestEvents.Continue) {
-          return result.credentialId;
+          return {
+            credentialId: result.credentialId,
+            masterPasswordVerified: result.masterPasswordVerified,
+          };
         }
         return shown ? FIDO2_IN_PAGE_PICK_DECLINED : undefined;
       }
@@ -3645,6 +3713,66 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    *
    * @param port - The port of the inline menu list
    */
+  /**
+   * Unlocks the vault with the master password the user typed into the locked inline menu, then
+   * brings the menu back with the page's logins. A wrong password is reported to the menu.
+   *
+   * @param message - The port message carrying the master password
+   * @param port - The inline menu list port
+   */
+  private async unlockVaultWithMasterPassword(
+    { masterPassword }: OverlayPortMessage,
+    port: chrome.runtime.Port,
+  ) {
+    const sender = port.sender;
+    if (!sender?.tab || !masterPassword || !this.masterPassword) {
+      return;
+    }
+
+    if (!(await this.masterPassword.unlock(masterPassword))) {
+      this.postMessageToPort(this.inlineMenuListPort, {
+        command: "inlineMenuMasterPasswordRejected",
+      });
+      return;
+    }
+
+    // The menu was built for a locked vault: close it and focus the field again, which opens it
+    // with the logins.
+    this.closeInlineMenu(sender, { forceCloseInlineMenu: true });
+    await this.updateOverlayCiphers(true, true);
+  }
+
+  /**
+   * Checks the master password the user typed for an item that requires it, and then does what
+   * the user chose the item for: fills it, or signs in with its passkey.
+   *
+   * @param message - The port message: the item, how it was chosen, the master password
+   * @param port - The inline menu list port
+   */
+  private async confirmInlineMenuMasterPassword(
+    { inlineMenuCipherId, usePasskey, masterPassword }: OverlayPortMessage,
+    port: chrome.runtime.Port,
+  ) {
+    if (!port.sender?.tab || !inlineMenuCipherId || !masterPassword || !this.masterPassword) {
+      return;
+    }
+
+    if (!(await this.masterPassword.verify(masterPassword))) {
+      this.postMessageToPort(this.inlineMenuListPort, {
+        command: "inlineMenuMasterPasswordRejected",
+      });
+      return;
+    }
+
+    await this.fillInlineMenuCipher(
+      { command: "fillCipher", inlineMenuCipherId, usePasskey },
+      port,
+      {
+        masterPasswordVerified: true,
+      },
+    );
+  }
+
   private async unlockVault(port: chrome.runtime.Port) {
     const sender = port.sender;
     if (!sender?.tab) {
@@ -3765,6 +3893,14 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         "newLogin",
         "noItemsToShow",
         "opensInANewTab",
+        // the master password panel: unlocking in the list, confirming an item that requires it
+        "masterPass",
+        "unlock",
+        "unlockMethods",
+        "invalidMasterPassword",
+        "passwordConfirmation",
+        "confirm",
+        "fill",
         "opensInANewWindow",
         "passkeys",
         "passwordRegenerated",

@@ -32,7 +32,6 @@ import {
   creditCardIcon,
   globeIcon,
   idCardIcon,
-  lockIcon,
   passkeyIcon,
   plusIcon,
   viewCipherIcon,
@@ -44,6 +43,7 @@ import {
 } from "../../../../utils/svg-icons";
 import {
   AutofillInlineMenuListWindowMessageHandlers,
+  ShowInlineMenuMasterPasswordPromptMessage,
   InitAutofillInlineMenuListMessage,
   ShowAutofillInlineMenuFillConfirmationMessage,
   UpdateAutofillInlineMenuGeneratedPasswordMessage,
@@ -101,6 +101,12 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   private searchHasMore = false;
   /** Set while the "Fill on …?" panel is shown. */
   private fillConfirmationElement?: HTMLDivElement;
+  /** The master password panel that is showing: unlocking the vault, or confirming an item. */
+  private masterPasswordPanel?: {
+    input: HTMLInputElement;
+    error: HTMLDivElement;
+    submit: HTMLButtonElement;
+  };
   private fillConfirmationShownAt = 0;
   /** "Other example.com sites", shown above the first cipher flagged `login.otherSite`. */
   private otherSitesHeading?: string;
@@ -149,6 +155,9 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
         this.handleUpdateSearchResults(message),
       showAutofillInlineMenuFillConfirmation: ({ message }) =>
         this.handleShowFillConfirmation(message),
+      showInlineMenuMasterPasswordPrompt: ({ message }) =>
+        this.handleShowMasterPasswordPrompt(message),
+      inlineMenuMasterPasswordRejected: () => this.handleMasterPasswordRejected(),
     };
 
   constructor() {
@@ -259,29 +268,180 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return;
     }
 
-    const lockedInlineMenu = globalThis.document.createElement("div");
-    lockedInlineMenu.id = "locked-inline-menu-description";
-    lockedInlineMenu.classList.add("locked-inline-menu", "inline-menu-list-message");
-    lockedInlineMenu.textContent = this.getTranslation(
-      "unlockYourAccountToViewAutofillSuggestions",
+    // The vault is unlocked here, in the list: the master password goes to the background over
+    // the extension's own channel, and the other unlock methods stay one click away.
+    const panel = this.buildMasterPasswordPanel({
+      id: "locked-inline-menu-description",
+      title: this.getTranslation("unlockYourAccountToViewAutofillSuggestions"),
+      submitLabelKey: "unlock",
+      onSubmit: (masterPassword) =>
+        this.postMessageToParent({ command: "unlockVaultWithMasterPassword", masterPassword }),
+      secondaryLabelKey: "unlockMethods",
+      secondaryId: "unlock-button",
+      onSecondary: (event) => this.handleUnlockButtonClick(event),
+    });
+    panel.classList.add("locked-inline-menu");
+
+    this.inlineMenuListContainer.append(panel);
+  }
+
+  /**
+   * Builds a panel that asks for the master password, with one other way out beside the submit
+   * button. The typed password is handed to `onSubmit` and cleared from the field.
+   *
+   * @param options - The panel's texts and what its two buttons do
+   */
+  private buildMasterPasswordPanel(options: {
+    id?: string;
+    title: string;
+    subtitle?: string;
+    submitLabelKey: string;
+    onSubmit: (masterPassword: string) => void;
+    secondaryLabelKey: string;
+    secondaryId?: string;
+    onSecondary: (event: MouseEvent) => void;
+  }): HTMLDivElement {
+    const panel = globalThis.document.createElement("div");
+    panel.classList.add("inline-menu-fill-confirm", "inline-menu-master-password");
+    panel.setAttribute("role", "group");
+
+    const title = globalThis.document.createElement("div");
+    title.classList.add("inline-menu-fill-confirm-title");
+    title.textContent = options.title;
+    if (options.id) {
+      title.id = options.id;
+      panel.setAttribute("aria-labelledby", options.id);
+    }
+    panel.appendChild(title);
+
+    if (options.subtitle) {
+      const subtitle = globalThis.document.createElement("div");
+      subtitle.classList.add("inline-menu-fill-confirm-subtitle");
+      subtitle.textContent = options.subtitle;
+      panel.appendChild(subtitle);
+    }
+
+    const input = globalThis.document.createElement("input");
+    input.type = "password";
+    input.tabIndex = -1;
+    input.classList.add("inline-menu-master-password-input");
+    input.placeholder = this.getTranslation("masterPass");
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.setAttribute("aria-label", this.getTranslation("masterPass"));
+
+    const error = globalThis.document.createElement("div");
+    error.classList.add("inline-menu-master-password-error");
+    error.setAttribute("role", "alert");
+    error.hidden = true;
+
+    const submit = globalThis.document.createElement("button");
+    submit.tabIndex = -1;
+    submit.classList.add(
+      "inline-menu-fill-confirm-button",
+      "inline-menu-fill-confirm-button--primary",
     );
+    submit.textContent = this.getTranslation(options.submitLabelKey);
 
-    const unlockButtonElement = globalThis.document.createElement("button");
-    unlockButtonElement.id = "unlock-button";
-    unlockButtonElement.tabIndex = -1;
-    unlockButtonElement.classList.add(
-      "unlock-button",
-      "inline-menu-list-button",
-      "inline-menu-list-action",
+    const send = () => {
+      const masterPassword = input.value;
+      if (!masterPassword || submit.disabled) {
+        return;
+      }
+      input.value = "";
+      error.hidden = true;
+      submit.disabled = true;
+      options.onSubmit(masterPassword);
+    };
+    submit.addEventListener(EVENTS.CLICK, (event: MouseEvent) => {
+      if (EventSecurity.isEventTrusted(event)) {
+        send();
+      }
+    });
+    input.addEventListener(EVENTS.KEYDOWN, (event: KeyboardEvent) => {
+      if (!EventSecurity.isEventTrusted(event) || event.isComposing) {
+        return;
+      }
+      if (event.code === "Enter" || event.code === "NumpadEnter") {
+        event.preventDefault();
+        event.stopPropagation();
+        send();
+      }
+    });
+    // Typing belongs to the field: the list's own key handling (arrows, type-to-search) stays out.
+    input.addEventListener(EVENTS.KEYUP, (event: KeyboardEvent) => event.stopPropagation());
+
+    const secondary = globalThis.document.createElement("button");
+    secondary.tabIndex = -1;
+    secondary.classList.add(
+      "inline-menu-fill-confirm-button",
+      "inline-menu-fill-confirm-button--text",
     );
-    unlockButtonElement.textContent = this.getTranslation("unlockAccount");
-    unlockButtonElement.setAttribute("aria-label", this.getTranslation("unlockAccountAria"));
-    unlockButtonElement.prepend(buildSvgDomElement(lockIcon));
-    unlockButtonElement.addEventListener(EVENTS.CLICK, this.handleUnlockButtonClick);
+    if (options.secondaryId) {
+      secondary.id = options.secondaryId;
+    }
+    secondary.textContent = this.getTranslation(options.secondaryLabelKey);
+    secondary.addEventListener(EVENTS.CLICK, (event: MouseEvent) => {
+      if (EventSecurity.isEventTrusted(event)) {
+        options.onSecondary(event);
+      }
+    });
 
-    const inlineMenuListButtonContainer = this.buildButtonContainer(unlockButtonElement);
+    const row = globalThis.document.createElement("div");
+    row.classList.add("inline-menu-fill-confirm-row");
+    row.append(submit, secondary);
+    const actions = globalThis.document.createElement("div");
+    actions.classList.add("inline-menu-fill-confirm-actions");
+    actions.appendChild(row);
 
-    this.inlineMenuListContainer.append(lockedInlineMenu, inlineMenuListButtonContainer);
+    panel.append(input, error, actions);
+    this.masterPasswordPanel = { input, error, submit };
+    return panel;
+  }
+
+  /**
+   * The background asks for the master password before it uses an item that requires it: shows
+   * the panel for that item in place of the list.
+   *
+   * @param message - Which item, and whether it was chosen as a passkey
+   */
+  private handleShowMasterPasswordPrompt(message: ShowInlineMenuMasterPasswordPromptMessage) {
+    const { inlineMenuCipherId, usePasskey } = message;
+    const cipher = this.ciphers.find(({ id }) => id === inlineMenuCipherId);
+    if (!inlineMenuCipherId || !cipher) {
+      return;
+    }
+
+    this.resetInlineMenuContainer();
+    const panel = this.buildMasterPasswordPanel({
+      id: "inline-menu-master-password-title",
+      title: cipher.name,
+      subtitle: this.getTranslation("passwordConfirmation"),
+      submitLabelKey: usePasskey ? "confirm" : "fill",
+      onSubmit: (masterPassword) =>
+        this.postMessageToParent({
+          command: "confirmInlineMenuMasterPassword",
+          inlineMenuCipherId,
+          usePasskey,
+          masterPassword,
+        }),
+      secondaryLabelKey: "back",
+      onSecondary: () => this.postMessageToParent({ command: "refreshOverlayCiphers" }),
+    });
+    this.inlineMenuListContainer.appendChild(panel);
+    this.masterPasswordPanel?.input.focus();
+  }
+
+  /** The background did not accept the master password: says so and lets the user try again. */
+  private handleMasterPasswordRejected() {
+    const panel = this.masterPasswordPanel;
+    if (!panel?.input.isConnected) {
+      return;
+    }
+    panel.error.textContent = this.getTranslation("invalidMasterPassword");
+    panel.error.hidden = false;
+    panel.submit.disabled = false;
+    panel.input.focus();
   }
 
   /**
@@ -1097,6 +1257,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       this.showAllItemsButtonElement = undefined;
       this.searchButtonElement = undefined;
       this.fillConfirmationElement = undefined;
+      this.masterPasswordPanel = undefined;
     }
   }
 
