@@ -39,10 +39,10 @@ import { Utils } from "../../misc/utils";
 import { ScheduledTaskNames } from "../../scheduling/scheduled-task-name.enum";
 import { TaskSchedulerService } from "../../scheduling/task-scheduler.service";
 
+import { parseCredentialId } from "./credential-id-utils";
 import { isValidRpId } from "./domain-utils";
 import { algorithmById } from "./fido2-algorithms";
 import { Fido2Utils } from "./fido2-utils";
-import { guidToRawFormat } from "./guid-utils";
 
 const NoSupportedAlgorithms = "No supported key algorithms were found";
 
@@ -366,9 +366,7 @@ export class Fido2ClientService<
       );
     }
     if (picked !== undefined) {
-      params.allowedCredentials = [
-        { id: Fido2Utils.arrayToString(guidToRawFormat(picked.credentialId)) },
-      ];
+      params.allowedCredentials = [{ id: encodeCredentialId(picked.credentialId) }];
       assumeUserPresence = true;
       masterPasswordVerified = picked.masterPasswordVerified === true;
     }
@@ -465,7 +463,7 @@ export class Fido2ClientService<
         const allowed = new Set(params.allowedCredentials.map((c) => c.id));
         credentials = credentials.filter((credential) => {
           try {
-            return allowed.has(Fido2Utils.arrayToString(guidToRawFormat(credential.credentialId)));
+            return allowed.has(encodeCredentialId(credential.credentialId));
           } catch {
             // Not an id in the vault's own format: the window knows how to match it.
             return false;
@@ -517,9 +515,7 @@ export class Fido2ClientService<
         break;
       }
 
-      params.allowedCredentials = [
-        { id: Fido2Utils.arrayToString(guidToRawFormat(requestResult.credentialId)) },
-      ];
+      params.allowedCredentials = [{ id: encodeCredentialId(requestResult.credentialId) }];
       assumeUserPresence = true;
 
       const clientDataHash = await crypto.subtle.digest({ name: "SHA-256" }, clientDataJSONBytes);
@@ -636,6 +632,19 @@ function mapToMakeCredentialParams({
     },
     fallbackSupported: params.fallbackSupported,
   };
+}
+
+/**
+ * The id a site knows a vault passkey by, from the id the vault stores. The vault stores a GUID
+ * for a passkey it created and a `b64.` id for one that came from elsewhere (an import), so the
+ * GUID form alone does not do.
+ */
+function encodeCredentialId(credentialId: string): string {
+  const raw = parseCredentialId(credentialId);
+  if (raw == null) {
+    throw new Error("The passkey's id cannot be read.");
+  }
+  return Fido2Utils.arrayToString(raw);
 }
 
 /**

@@ -733,6 +733,36 @@ describe("FidoAuthenticatorService", () => {
         );
       });
 
+      it("signs in with a passkey whose id is not a GUID, as an imported one has", async () => {
+        // 20 bytes: what another authenticator made, kept by the vault as `b64.` text.
+        const rawId = Fido2Utils.arrayToString(randomBytes(20));
+        const importedId = `b64.${rawId}`;
+        authenticator.silentCredentialDiscovery.mockResolvedValue([
+          { credentialId: importedId } as Fido2CredentialView,
+        ]);
+        pick.mockResolvedValue({ credentialId: importedId });
+
+        await client.assertCredential(
+          createParams({ allowedCredentials: [{ id: rawId }] }),
+          windowReference,
+        );
+
+        expect(pick).toHaveBeenCalledWith(
+          windowReference,
+          [expect.objectContaining({ credentialId: importedId })],
+          expect.any(AbortController),
+        );
+        expect(authenticator.getAssertion).toHaveBeenCalledWith(
+          expect.objectContaining({
+            allowCredentialDescriptorList: [
+              { id: Fido2Utils.stringToArray(rawId), type: "public-key" },
+            ],
+          }),
+          windowReference,
+          expect.anything(),
+        );
+      });
+
       it("passes on that the user already gave the item's master password", async () => {
         pick.mockResolvedValue({ credentialId, masterPasswordVerified: true });
 
@@ -892,6 +922,25 @@ describe("FidoAuthenticatorService", () => {
           expect.objectContaining({
             assumeUserPresence: true,
             rpId: RpId,
+          }),
+          windowReference,
+        );
+      });
+
+      it("signs in with a passkey whose id is not a GUID, as an imported one has", async () => {
+        const rawId = Fido2Utils.arrayToString(randomBytes(20));
+        requestManager.newActiveRequest.mockResolvedValue({
+          type: Fido2ActiveRequestEvents.Continue,
+          credentialId: `b64.${rawId}`,
+        });
+
+        await client.assertCredential(params, windowReference);
+
+        expect(authenticator.getAssertion).toHaveBeenCalledWith(
+          expect.objectContaining({
+            allowCredentialDescriptorList: [
+              { id: Fido2Utils.stringToArray(rawId), type: "public-key" },
+            ],
           }),
           windowReference,
         );
