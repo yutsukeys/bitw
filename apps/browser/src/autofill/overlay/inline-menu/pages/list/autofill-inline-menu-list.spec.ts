@@ -977,6 +977,67 @@ describe("AutofillInlineMenuList", () => {
       });
     });
 
+    describe("a notice about a passkey request", () => {
+      const open = async (notice: Record<string, unknown>) => {
+        const now = jest.spyOn(globalThis.performance, "now").mockReturnValue(0);
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            authStatus: AuthenticationStatus.Unlocked,
+            portKey,
+            passkeyNotice: notice,
+          }),
+        );
+        await flushPromises();
+        now.mockReturnValue(1000);
+        return [
+          ...autofillInlineMenuList["inlineMenuListContainer"].querySelectorAll<HTMLButtonElement>(
+            ".inline-menu-passkey-notice button",
+          ),
+        ];
+      };
+
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      it("says what happened, names the item, and offers the device or Close", async () => {
+        const buttons = await open({
+          messageKey: "passkeyAlreadyExists",
+          detail: "Example · me",
+          canUseDevice: true,
+        });
+        const container = autofillInlineMenuList["inlineMenuListContainer"];
+
+        expect(container.querySelector(".inline-menu-fill-confirm-title").textContent).toBe(
+          "passkeyAlreadyExists",
+        );
+        expect(container.querySelector(".inline-menu-fill-confirm-subtitle").textContent).toBe(
+          "Example · me",
+        );
+        expect(buttons.map((b) => b.textContent)).toEqual(["useDeviceOrHardwareKey", "close"]);
+
+        buttons[0].dispatchEvent(new Event("click"));
+        expect(globalThis.parent.postMessage).toHaveBeenLastCalledWith(
+          expect.objectContaining({ command: "answerInlineMenuPasskeyNotice", useDevice: true }),
+          expectedOrigin,
+        );
+        buttons[1].dispatchEvent(new Event("click"));
+        expect(globalThis.parent.postMessage).toHaveBeenLastCalledWith(
+          expect.objectContaining({ command: "answerInlineMenuPasskeyNotice", useDevice: false }),
+          expectedOrigin,
+        );
+      });
+
+      it("only offers Close when the browser cannot take the request", async () => {
+        const buttons = await open({
+          messageKey: "noPasskeysFoundForThisApplication",
+          canUseDevice: false,
+        });
+
+        expect(buttons.map((b) => b.textContent)).toEqual(["close"]);
+      });
+    });
+
     describe("a list that is already open when a registration starts", () => {
       it("turns into the question", async () => {
         postWindowMessage(

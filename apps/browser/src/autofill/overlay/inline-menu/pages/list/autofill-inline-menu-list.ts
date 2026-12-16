@@ -43,6 +43,7 @@ import {
 } from "../../../../utils/svg-icons";
 import {
   AutofillInlineMenuListWindowMessageHandlers,
+  InlineMenuPasskeyNotice,
   InlineMenuPasskeyRegistration,
   ShowInlineMenuMasterPasswordPromptMessage,
   InitAutofillInlineMenuListMessage,
@@ -161,6 +162,12 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       showInlineMenuMasterPasswordPrompt: ({ message }) =>
         this.handleShowMasterPasswordPrompt(message),
       inlineMenuMasterPasswordRejected: () => this.handleMasterPasswordRejected(),
+      showInlineMenuPasskeyNotice: ({ message }) => {
+        if (this.isInitialized && message.passkeyNotice && !this.passkeyRegistrationShown) {
+          this.resetInlineMenuContainer();
+          this.buildPasskeyNoticePanel(message.passkeyNotice);
+        }
+      },
       showInlineMenuPasskeyRegistration: ({ message }) => {
         if (this.isInitialized && message.passkeyRegistration && !this.passkeyRegistrationShown) {
           this.resetInlineMenuContainer();
@@ -202,6 +209,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       showAnimations = true,
       useLitComponents = false,
       passkeyRegistration,
+      passkeyNotice,
     } = message;
     const linkElement = await this.initAutofillInlineMenuPage(
       "list",
@@ -239,6 +247,11 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     if (passkeyRegistration) {
       this.buildPasskeyRegistrationPanel(passkeyRegistration);
+      return;
+    }
+
+    if (passkeyNotice) {
+      this.buildPasskeyNoticePanel(passkeyNotice);
       return;
     }
 
@@ -298,6 +311,61 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     panel.classList.add("locked-inline-menu");
 
     this.inlineMenuListContainer.append(panel);
+  }
+
+  /**
+   * The vault cannot meet the page's passkey request: says why, and offers the browser's own
+   * passkeys where the request can be handed to them.
+   *
+   * @param notice - The message, the item it is about, and whether the browser can take over
+   */
+  private buildPasskeyNoticePanel(notice: InlineMenuPasskeyNotice) {
+    // Like the registration question, the notice stays until it is answered.
+    this.passkeyRegistrationShown = true;
+
+    const panel = globalThis.document.createElement("div");
+    panel.classList.add("inline-menu-fill-confirm", "inline-menu-passkey-notice");
+    panel.setAttribute("role", "group");
+    panel.setAttribute("aria-labelledby", "inline-menu-passkey-notice-title");
+
+    const title = globalThis.document.createElement("div");
+    title.id = "inline-menu-passkey-notice-title";
+    title.classList.add("inline-menu-fill-confirm-title");
+    title.textContent = this.getTranslation(notice.messageKey);
+    panel.appendChild(title);
+
+    if (notice.detail) {
+      const detail = globalThis.document.createElement("div");
+      detail.classList.add("inline-menu-fill-confirm-subtitle");
+      detail.textContent = notice.detail;
+      detail.setAttribute("title", notice.detail);
+      panel.appendChild(detail);
+    }
+
+    this.fillConfirmationShownAt = globalThis.performance.now();
+    const answer = (useDevice: boolean) =>
+      this.postMessageToParent({ command: "answerInlineMenuPasskeyNotice", useDevice });
+
+    const row = globalThis.document.createElement("div");
+    row.classList.add("inline-menu-fill-confirm-row");
+    const close = this.buildFillConfirmationButton("close", () => answer(false));
+    if (notice.canUseDevice) {
+      const useDevice = this.buildFillConfirmationButton("useDeviceOrHardwareKey", () =>
+        answer(true),
+      );
+      useDevice.classList.add("inline-menu-fill-confirm-button--primary");
+      close.classList.add("inline-menu-fill-confirm-button--text");
+      row.append(useDevice, close);
+    } else {
+      close.classList.add("inline-menu-fill-confirm-button--primary");
+      row.appendChild(close);
+    }
+    const actions = globalThis.document.createElement("div");
+    actions.classList.add("inline-menu-fill-confirm-actions");
+    actions.appendChild(row);
+    panel.appendChild(actions);
+
+    this.inlineMenuListContainer.appendChild(panel);
   }
 
   /**

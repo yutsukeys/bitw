@@ -139,6 +139,22 @@ export interface Fido2InPageUserInterface {
     tab: chrome.tabs.Tab,
     abortController: AbortController,
   ): Promise<boolean | typeof FIDO2_IN_PAGE_DECLINED>;
+  /**
+   * Tells the user that the vault already holds the passkey the site wants to create.
+   * `"useDevice"`: they want the browser's own passkeys instead; `"closed"`: they dismissed
+   * it; `undefined`: the page cannot show it.
+   */
+  informExcludedCredential(
+    tab: chrome.tabs.Tab,
+    existingCipherIds: string[],
+    canUseDevice: boolean,
+    abortController: AbortController,
+  ): Promise<"useDevice" | "closed" | undefined>;
+  /** Tells the user that the vault has no passkey for the site's sign-in. Same answers. */
+  informCredentialNotFound(
+    tab: chrome.tabs.Tab,
+    abortController: AbortController,
+  ): Promise<"useDevice" | "closed" | undefined>;
   /** Where to save a new passkey; `undefined` when the page cannot ask. */
   confirmNewCredential(
     tab: chrome.tabs.Tab,
@@ -337,6 +353,22 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
   }
 
   async informExcludedCredential(existingCipherIds: string[]): Promise<void> {
+    const onPage = await this.inPage
+      ?.informExcludedCredential(
+        this.tab,
+        existingCipherIds,
+        this.fallbackSupported,
+        this.abortController,
+      )
+      .catch((): undefined => undefined);
+    if (onPage === "useDevice") {
+      await this.abort(true);
+      return;
+    }
+    if (onPage === "closed") {
+      return;
+    }
+
     const data: BrowserFido2Message = {
       type: BrowserFido2MessageTypes.InformExcludedCredentialRequest,
       sessionId: this.sessionId,
@@ -369,6 +401,22 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
   }
 
   async informCredentialNotFound(): Promise<void> {
+    if (this.inPage) {
+      if (this.fallbackSupported) {
+        // Nothing in the vault for this site: the passkey is somewhere else (the device, a
+        // hardware key, a phone). Step aside for the browser's own passkeys without making the
+        // user confirm that first.
+        await this.abort(true);
+        return;
+      }
+      const onPage = await this.inPage
+        .informCredentialNotFound(this.tab, this.abortController)
+        .catch((): undefined => undefined);
+      if (onPage !== undefined) {
+        return;
+      }
+    }
+
     const data: BrowserFido2Message = {
       type: BrowserFido2MessageTypes.InformCredentialNotFoundRequest,
       sessionId: this.sessionId,

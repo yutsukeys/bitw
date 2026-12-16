@@ -24,8 +24,8 @@ describe("BrowserFido2UserInterfaceService, asking on the page before the popout
   let inPage: jest.Mocked<Fido2InPageUserInterface>;
   let service: BrowserFido2UserInterfaceService;
 
-  const session = async (abortController = new AbortController()) => {
-    const created = await service.newSession(false, tab, abortController);
+  const session = async (abortController = new AbortController(), fallbackSupported = false) => {
+    const created = await service.newSession(fallbackSupported, tab, abortController);
     // The popout is not what these tests are about: reaching for it is the observable outcome.
     jest.spyOn(created as any, "connect").mockRejectedValue(new Error("popout"));
     return created;
@@ -34,7 +34,12 @@ describe("BrowserFido2UserInterfaceService, asking on the page before the popout
   beforeEach(() => {
     authService = mock<AuthService>();
     authService.getAuthStatus.mockResolvedValue(AuthenticationStatus.Unlocked);
-    inPage = { unlock: jest.fn(), confirmNewCredential: jest.fn() };
+    inPage = {
+      unlock: jest.fn(),
+      confirmNewCredential: jest.fn(),
+      informExcludedCredential: jest.fn(),
+      informCredentialNotFound: jest.fn(),
+    };
     service = new BrowserFido2UserInterfaceService(authService);
     service.inPage = inPage;
   });
@@ -76,6 +81,68 @@ describe("BrowserFido2UserInterfaceService, asking on the page before the popout
       service.inPage = undefined;
 
       await expect((await session()).confirmNewCredential(newCredential)).rejects.toThrow("popout");
+    });
+  });
+
+  describe("the passkey the site wants to create already exists", () => {
+    it("tells the user on the page and hands over to the browser when they ask for that", async () => {
+      inPage.informExcludedCredential.mockResolvedValue("useDevice");
+      const abortController = new AbortController();
+
+      await (await session(abortController, true)).informExcludedCredential(["cipher-1"]);
+
+      expect(inPage.informExcludedCredential).toHaveBeenCalledWith(
+        tab,
+        ["cipher-1"],
+        true,
+        abortController,
+      );
+      expect(abortController.signal.aborted).toBe(true);
+      expect(abortController.signal.reason).toBe("UserRequestedFallback");
+    });
+
+    it("leaves the request to end as it does when the user closes the notice", async () => {
+      inPage.informExcludedCredential.mockResolvedValue("closed");
+      const abortController = new AbortController();
+
+      await (await session(abortController)).informExcludedCredential(["cipher-1"]);
+
+      expect(abortController.signal.aborted).toBe(false);
+    });
+
+    it("uses the popout when the page cannot show the notice", async () => {
+      inPage.informExcludedCredential.mockResolvedValue(undefined);
+
+      await expect((await session()).informExcludedCredential(["cipher-1"])).rejects.toThrow(
+        "popout",
+      );
+    });
+  });
+
+  describe("the vault has no passkey for the site's sign-in", () => {
+    it("steps aside for the browser's own passkeys without asking the user first", async () => {
+      const abortController = new AbortController();
+
+      await (await session(abortController, true)).informCredentialNotFound();
+
+      expect(abortController.signal.reason).toBe("UserRequestedFallback");
+      expect(inPage.informCredentialNotFound).not.toHaveBeenCalled();
+    });
+
+    it("tells the user on the page when the browser cannot take over", async () => {
+      inPage.informCredentialNotFound.mockResolvedValue("closed");
+      const abortController = new AbortController();
+
+      await (await session(abortController, false)).informCredentialNotFound();
+
+      expect(inPage.informCredentialNotFound).toHaveBeenCalledWith(tab, abortController);
+      expect(abortController.signal.aborted).toBe(false);
+    });
+
+    it("uses the popout when the page cannot show the notice either", async () => {
+      inPage.informCredentialNotFound.mockResolvedValue(undefined);
+
+      await expect((await session()).informCredentialNotFound()).rejects.toThrow("popout");
     });
   });
 

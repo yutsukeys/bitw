@@ -54,6 +54,18 @@ export type InitAutofillInlineMenuListMessage = AutofillInlineMenuListMessage & 
   useLitComponents?: boolean;
   /** The page is registering a passkey: the list asks where to save it instead of offering logins. */
   passkeyRegistration?: InlineMenuPasskeyRegistration;
+  /** The page's passkey request cannot be met from the vault: the list says why. */
+  passkeyNotice?: InlineMenuPasskeyNotice;
+};
+
+/** What the list says about a passkey request of the page that the vault cannot meet. */
+export type InlineMenuPasskeyNotice = {
+  /** The translation key of the message. */
+  messageKey: string;
+  /** The item the message is about, when there is one. */
+  detail?: string;
+  /** Whether the user can hand the request to the browser's own passkeys. */
+  canUseDevice: boolean;
 };
 
 /** What the list shows while the page waits for a new passkey to be saved. */
@@ -103,6 +115,11 @@ export type AutofillInlineMenuListWindowMessageHandlers = {
     message: ShowInlineMenuMasterPasswordPromptMessage;
   }) => void;
   inlineMenuMasterPasswordRejected: () => void;
+  showInlineMenuPasskeyNotice: ({
+    message,
+  }: {
+    message: AutofillInlineMenuListMessage & { passkeyNotice?: InlineMenuPasskeyNotice };
+  }) => void;
   showInlineMenuPasskeyRegistration: ({
     message,
   }: {

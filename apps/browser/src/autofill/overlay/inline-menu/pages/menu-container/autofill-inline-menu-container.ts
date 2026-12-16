@@ -37,6 +37,7 @@ const ALLOWED_BG_COMMANDS = new Set<string>([
   "confirmInlineMenuMasterPassword",
   "saveInlineMenuPasskey",
   "cancelInlineMenuPasskeyRegistration",
+  "answerInlineMenuPasskeyNotice",
   "viewSelectedCipher",
 ]);
 

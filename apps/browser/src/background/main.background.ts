@@ -2428,6 +2428,20 @@ export default class MainBackground {
         unlock: (tab, abortController) => this.overlayBackground.unlockInPage(tab, abortController),
         confirmNewCredential: (tab, params, abortController) =>
           this.overlayBackground.confirmNewPasskeyInPage(tab, params, abortController),
+        informExcludedCredential: (tab, cipherIds, canUseDevice, abortController) =>
+          this.overlayBackground.showPasskeyNoticeInPage(
+            tab,
+            { kind: "exists", cipherIds },
+            canUseDevice,
+            abortController,
+          ),
+        informCredentialNotFound: (tab, abortController) =>
+          this.overlayBackground.showPasskeyNoticeInPage(
+            tab,
+            { kind: "notFound" },
+            false,
+            abortController,
+          ),
       };
     }
     // A page's request for a passkey is answered in the inline menu where it can be, not in a

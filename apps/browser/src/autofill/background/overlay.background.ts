@@ -97,7 +97,10 @@ import {
 } from "../enums/autofill-overlay.enum";
 import AutofillField from "../models/autofill-field";
 import { AutofillOrchestrator, didFillOccur, shouldAutoCopyTotp } from "../orchestration";
-import { InlineMenuPasskeyRegistration } from "../overlay/inline-menu/abstractions/autofill-inline-menu-list";
+import {
+  InlineMenuPasskeyNotice,
+  InlineMenuPasskeyRegistration,
+} from "../overlay/inline-menu/abstractions/autofill-inline-menu-list";
 import { AutofillService, PageDetail } from "../services/abstractions/autofill.service";
 import { CipherUse, FillCipherPolicy } from "../services/abstractions/fill-cipher-policy";
 import { InlineMenuFieldQualificationService } from "../services/abstractions/inline-menu-field-qualifications.service";
@@ -173,6 +176,13 @@ const INLINE_MENU_FILL_CONFIRMATION_GUARD_MS = 400;
 const INLINE_MENU_FILL_CONFIRMATION_TTL_MS = 5 * 60 * 1000;
 /** How many saved logins the "Save passkey" panel offers besides a new login. */
 const PASSKEY_REGISTRATION_LOGINS_SHOWN = 4;
+
+/** A notice about a page's passkey request, shown in the list until the user answers it. */
+type PendingPasskeyNotice = {
+  tabId: number;
+  notice: InlineMenuPasskeyNotice;
+  settle: (answer: "useDevice" | "closed" | undefined) => void;
+};
 
 /** A passkey registration waiting for the user to say where the passkey goes. */
 type PendingPasskeyRegistration = {
@@ -282,6 +292,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * background's composition root; without it the menu falls back to the extension's windows.
    */
   masterPassword?: InlineMenuMasterPassword;
+  /** The notice about a page's passkey request that the inline menu is showing. */
+  private pendingPasskeyNotice: PendingPasskeyNotice | null = null;
   /**
    * The passkey registration a page is waiting on while the inline menu asks the user where to
    * save it.
@@ -384,6 +396,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     saveInlineMenuPasskey: ({ message, port }) => this.saveInlineMenuPasskey(message, port),
     cancelInlineMenuPasskeyRegistration: ({ port }) =>
       this.cancelInlineMenuPasskeyRegistration(port),
+    answerInlineMenuPasskeyNotice: ({ message, port }) =>
+      this.answerInlineMenuPasskeyNotice(message, port),
     fillAutofillInlineMenuCipher: ({ message, port }) => this.fillInlineMenuCipher(message, port),
     addNewVaultItem: ({ message, port }) => this.getNewVaultItemDetails(message, port),
     viewSelectedCipher: ({ message, port }) => this.viewSelectedCipher(message, port),
@@ -2567,6 +2581,119 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   }
 
   /**
+   * Tells the user, in the inline menu, that the vault cannot meet the page's passkey request:
+   * the passkey the site wants to create is already saved, or there is none for its sign-in.
+   * See `Fido2InPageUserInterface` for the answers.
+   *
+   * @param tab - The tab whose page asked
+   * @param notice - What to say: the kind, and for an existing passkey the items that hold it
+   * @param canUseDevice - Whether the request can be handed to the browser's own passkeys
+   * @param abortController - Aborts when the page gives up on the request
+   */
+  async showPasskeyNoticeInPage(
+    tab: chrome.tabs.Tab,
+    notice: { kind: "exists"; cipherIds: string[] } | { kind: "notFound" },
+    canUseDevice: boolean,
+    abortController: AbortController,
+  ): Promise<"useDevice" | "closed" | undefined> {
+    const tabId = tab?.id;
+    if (
+      tabId == null ||
+      this.pendingPasskeyNotice != null ||
+      (await this.getInlineMenuVisibility()) === AutofillOverlayVisibility.Off
+    ) {
+      return undefined;
+    }
+
+    let detail: string | undefined;
+    if (notice.kind === "exists") {
+      // The name is a help, not a need: without it the notice still says what happened.
+      try {
+        const userId = await firstValueFrom(
+          this.accountService.activeAccount$.pipe(getOptionalUserId),
+        );
+        const [cipher] = userId
+          ? await this.fillCipherPolicy.ciphersForIds(
+              userId,
+              notice.cipherIds.slice(0, 1),
+              CipherUse.PasskeyRegistration,
+            )
+          : [];
+        detail = cipher
+          ? [cipher.name, cipher.login?.username].filter(Boolean).join(" · ")
+          : undefined;
+      } catch (error) {
+        this.logService.error(error);
+      }
+    }
+    const forList: InlineMenuPasskeyNotice = {
+      messageKey:
+        notice.kind === "exists" ? "passkeyAlreadyExists" : "noPasskeysFoundForThisApplication",
+      detail,
+      canUseDevice,
+    };
+
+    return await new Promise<"useDevice" | "closed" | undefined>((resolve) => {
+      const pending: PendingPasskeyNotice = {
+        tabId,
+        notice: forList,
+        settle: (answer) => {
+          if (this.pendingPasskeyNotice !== pending) {
+            return;
+          }
+          this.pendingPasskeyNotice = null;
+          stopWatching();
+          abortController.signal.removeEventListener("abort", onAbort);
+          resolve(answer);
+        },
+      };
+      const onAbort = () => pending.settle(undefined);
+      this.pendingPasskeyNotice = pending;
+      // A notice that went away unanswered was read: the same as closing it.
+      const stopWatching = this.watchListOfTab(tabId, (wasShown) =>
+        pending.settle(wasShown ? "closed" : undefined),
+      );
+      abortController.signal.addEventListener("abort", onAbort, { once: true });
+      BrowserApi.tabSendMessage(
+        tab,
+        // A registration was started with a click on some button; a sign-in may also have a field.
+        { command: notice.kind === "exists" ? "offerPasskeyRegistration" : "offerPasskeySignIn" },
+        { frameId: 0 },
+      ).then(
+        (offered) => {
+          if (offered !== true) {
+            pending.settle(undefined);
+            return;
+          }
+          this.postMessageToPort(this.inlineMenuListPort, {
+            command: "showInlineMenuPasskeyNotice",
+            passkeyNotice: forList,
+          });
+        },
+        () => pending.settle(undefined),
+      );
+    });
+  }
+
+  /**
+   * The user answered the passkey notice in the list.
+   *
+   * @param message - The port message: whether to use the browser's own passkeys
+   * @param port - The inline menu list port
+   */
+  private answerInlineMenuPasskeyNotice(
+    { useDevice }: OverlayPortMessage,
+    port: chrome.runtime.Port,
+  ) {
+    const pending = this.pendingPasskeyNotice;
+    if (!pending || !port.sender?.tab || port.sender.tab.id !== pending.tabId) {
+      return;
+    }
+    pending.settle(useDevice === true && pending.notice.canUseDevice ? "useDevice" : "closed");
+    this.closeInlineMenu(port.sender, { forceCloseInlineMenu: true });
+  }
+
+  /**
    * What the list shows for the registration its tab is waiting on, if any.
    *
    * @param tabId - The tab the list belongs to
@@ -4181,6 +4308,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         "newLogin",
         "noItemsToShow",
         "opensInANewTab",
+        // the notices about a passkey request the vault cannot meet
+        "passkeyAlreadyExists",
+        "noPasskeysFoundForThisApplication",
+        "useDeviceOrHardwareKey",
+        "close",
         // the "Save passkey" panel of a passkey registration
         "savePasskey",
         "savePasskeyNewLogin",
@@ -5097,6 +5229,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       passkeyRegistration: isInlineMenuListPort
         ? this.passkeyRegistrationForList(port.sender.tab.id)
         : undefined,
+      passkeyNotice:
+        isInlineMenuListPort && this.pendingPasskeyNotice?.tabId === port.sender.tab.id
+          ? this.pendingPasskeyNotice.notice
+          : undefined,
       // Always this build's own list. The server's `lit-inline-menu-components` flag would swap in
       // the upstream Lit list, which has no search and none of this build's row layout.
       useLitComponents: isInlineMenuListPort ? false : undefined,

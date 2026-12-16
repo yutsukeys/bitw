@@ -3454,6 +3454,119 @@ describe("OverlayBackground", () => {
       });
     });
 
+    describe("showPasskeyNoticeInPage", () => {
+      const tabId = 7;
+      const tab = createChromeTabMock({ id: tabId, url: "https://example.com/account" });
+      let pageOffers: boolean;
+      let asked: string[];
+      let listPort: jest.Mock;
+      const listSender = () => ({ sender: { tab } }) as unknown as chrome.runtime.Port;
+      const notices = () =>
+        listPort.mock.calls
+          .map(([message]) => message)
+          .filter((message) => message?.command === "showInlineMenuPasskeyNotice")
+          .map((message) => message.passkeyNotice);
+
+      beforeEach(() => {
+        pageOffers = true;
+        asked = [];
+        jest.spyOn(overlayBackground["fillCipherPolicy"], "ciphersForIds").mockResolvedValue([
+          mock<CipherView>({
+            id: "cipher-1",
+            name: "Example",
+            type: CipherType.Login,
+            login: { username: "me" },
+          }),
+        ]);
+        jest.spyOn(BrowserApi, "tabSendMessage").mockImplementation(async (_tab, message: any) => {
+          asked.push(message?.command);
+          return pageOffers;
+        });
+        listPort = jest.fn();
+        overlayBackground["inlineMenuListPort"] = mock<chrome.runtime.Port>({
+          postMessage: listPort,
+        });
+      });
+
+      it("says the passkey already exists, names the item, and offers the device", async () => {
+        const answer = overlayBackground.showPasskeyNoticeInPage(
+          tab,
+          { kind: "exists", cipherIds: ["cipher-1"] },
+          true,
+          new AbortController(),
+        );
+        await flushPromises();
+
+        expect(asked).toEqual(["offerPasskeyRegistration"]);
+        expect(notices()).toEqual([
+          { messageKey: "passkeyAlreadyExists", detail: "Example · me", canUseDevice: true },
+        ]);
+
+        overlayBackground["answerInlineMenuPasskeyNotice"](
+          { command: "fillCipher", useDevice: true },
+          listSender(),
+        );
+        expect(await answer).toBe("useDevice");
+      });
+
+      it("still shows the notice when the item's name cannot be read", async () => {
+        jest
+          .spyOn(overlayBackground["fillCipherPolicy"], "ciphersForIds")
+          .mockRejectedValue(new Error("no vault"));
+
+        void overlayBackground.showPasskeyNoticeInPage(
+          tab,
+          { kind: "exists", cipherIds: ["cipher-1"] },
+          false,
+          new AbortController(),
+        );
+        await flushPromises();
+
+        expect(notices()).toEqual([
+          { messageKey: "passkeyAlreadyExists", detail: undefined, canUseDevice: false },
+        ]);
+      });
+
+      it("takes Close, and a device answer where the device was not offered, as closed", async () => {
+        const answer = overlayBackground.showPasskeyNoticeInPage(
+          tab,
+          { kind: "notFound" },
+          false,
+          new AbortController(),
+        );
+        await flushPromises();
+
+        expect(asked).toEqual(["offerPasskeySignIn"]);
+        expect(notices()).toEqual([
+          {
+            messageKey: "noPasskeysFoundForThisApplication",
+            detail: undefined,
+            canUseDevice: false,
+          },
+        ]);
+
+        overlayBackground["answerInlineMenuPasskeyNotice"](
+          { command: "fillCipher", useDevice: true },
+          listSender(),
+        );
+        expect(await answer).toBe("closed");
+      });
+
+      it("leaves it to the window when the page has nowhere to show the notice", async () => {
+        pageOffers = false;
+
+        expect(
+          await overlayBackground.showPasskeyNoticeInPage(
+            tab,
+            { kind: "notFound" },
+            false,
+            new AbortController(),
+          ),
+        ).toBeUndefined();
+        expect(overlayBackground["pendingPasskeyNotice"]).toBeNull();
+      });
+    });
+
     describe("passkeys in the list", () => {
       const passkeyCipher = (rpId: string) =>
         mock<CipherView>({

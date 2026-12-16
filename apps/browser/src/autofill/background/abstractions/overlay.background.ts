@@ -220,6 +220,8 @@ export type OverlayPortMessage = {
   query?: string;
   /** The master password typed into the inline menu. Never leaves the extension frames. */
   masterPassword?: string;
+  /** The answer to a passkey notice: hand the request to the browser's own passkeys. */
+  useDevice?: boolean;
   /** Inline menu search: increases with each query, so a stale response can be dropped. */
   requestId?: number;
   /** Fill confirmation: also save the page origin to the item before filling. */
@@ -378,6 +380,7 @@ export type InlineMenuListPortMessageHandlers = {
   confirmInlineMenuMasterPassword: ({ message, port }: PortOnMessageHandlerParams) => void;
   saveInlineMenuPasskey: ({ message, port }: PortOnMessageHandlerParams) => void;
   cancelInlineMenuPasskeyRegistration: ({ port }: PortConnectionParam) => void;
+  answerInlineMenuPasskeyNotice: ({ message, port }: PortOnMessageHandlerParams) => void;
   fillAutofillInlineMenuCipher: ({ message, port }: PortOnMessageHandlerParams) => void;
   addNewVaultItem: ({ message, port }: PortOnMessageHandlerParams) => void;
   viewSelectedCipher: ({ message, port }: PortOnMessageHandlerParams) => void;
@@ -420,7 +423,15 @@ export interface OverlayBackground {
   unlockInPage(
     tab: chrome.tabs.Tab,
     abortController: AbortController,
-  ): Promise<boolean | "declined">; /** See `Fido2InPageUserInterface.confirmNewCredential`. */
+  ): Promise<boolean | "declined">;
+  /** See `Fido2InPageUserInterface.informExcludedCredential` and `informCredentialNotFound`. */
+  showPasskeyNoticeInPage(
+    tab: chrome.tabs.Tab,
+    notice: { kind: "exists"; cipherIds: string[] } | { kind: "notFound" },
+    canUseDevice: boolean,
+    abortController: AbortController,
+  ): Promise<"useDevice" | "closed" | undefined>;
+  /** See `Fido2InPageUserInterface.confirmNewCredential`. */
   confirmNewPasskeyInPage(
     tab: chrome.tabs.Tab,
     params: { credentialName: string; userName: string; rpId: string; userVerification: boolean },
