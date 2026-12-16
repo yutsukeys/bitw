@@ -2286,10 +2286,7 @@ export default class MainBackground {
   }
 
   private async fullSync(override = false) {
-    // How long the vault may go without asking the server whether it changed. Asking is one small
-    // request, and the download only follows when something did change. Upstream waits 6 hours,
-    // which is how long a missed push stayed unnoticed.
-    const syncInternal = 15 * 60 * 1000;
+    const syncInternal = 6 * 60 * 60 * 1000; // 6 hours
     const lastSync = await this.syncService.getLastSync();
 
     let lastSyncAgo = syncInternal + 1;
