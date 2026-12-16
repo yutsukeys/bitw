@@ -7,6 +7,8 @@ import {
 } from "../../../background/abstractions/overlay.background";
 import { InlineMenuFillType } from "../../../enums/autofill-overlay.enum";
 
+export const INLINE_MENU_LIST_MAX_HEIGHT = 222;
+
 type AutofillInlineMenuListMessage = { command: string };
 
 export type UpdateAutofillInlineMenuListCiphersParams = {

@@ -21,6 +21,7 @@ export type RequestResult =
     };
 
 export interface ActiveRequest {
+  readonly signal: AbortSignal;
   credentials: Fido2CredentialView[];
   subject: Subject<RequestResult>;
 }

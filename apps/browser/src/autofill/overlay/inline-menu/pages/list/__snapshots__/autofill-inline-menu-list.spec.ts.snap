@@ -406,7 +406,7 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
         class="cipher-container"
       >
         <button
-          aria-label="fillCredentialsFor "
+          aria-label="fillCredentialsFor Login"
           class="fill-cipher-button inline-menu-list-action"
           tabindex="-1"
         >
@@ -416,10 +416,17 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           />
           <span
             class="cipher-details"
-          />
+          >
+            <span
+              class="cipher-name"
+              title="Login"
+            >
+              Login
+            </span>
+          </span>
         </button>
         <button
-          aria-label="view , opensInANewTab"
+          aria-label="view Login, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
@@ -883,7 +890,7 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
         class="cipher-container"
       >
         <button
-          aria-label="fillCredentialsFor "
+          aria-label="fillCredentialsFor Login"
           class="fill-cipher-button inline-menu-list-action"
           tabindex="-1"
         >
@@ -893,10 +900,17 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           />
           <span
             class="cipher-details"
-          />
+          >
+            <span
+              class="cipher-name"
+              title="Login"
+            >
+              Login
+            </span>
+          </span>
         </button>
         <button
-          aria-label="view , opensInANewTab"
+          aria-label="view Login, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >
@@ -1248,7 +1262,7 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
         class="cipher-container"
       >
         <button
-          aria-label="fillCredentialsFor "
+          aria-label="fillCredentialsFor Login"
           class="fill-cipher-button inline-menu-list-action"
           tabindex="-1"
         >
@@ -1258,10 +1272,17 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
           />
           <span
             class="cipher-details"
-          />
+          >
+            <span
+              class="cipher-name"
+              title="Login"
+            >
+              Login
+            </span>
+          </span>
         </button>
         <button
-          aria-label="view , opensInANewTab"
+          aria-label="view Login, opensInANewTab"
           class="view-cipher-button"
           tabindex="-1"
         >

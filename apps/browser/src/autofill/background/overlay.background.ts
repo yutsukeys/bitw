@@ -38,10 +38,12 @@ import {
   Fido2ActiveRequestEvents,
   Fido2ActiveRequestManager,
 } from "@bitwarden/common/platform/abstractions/fido2/fido2-active-request-manager.abstraction";
+import { DiscoveredCredential } from "@bitwarden/common/platform/abstractions/fido2/fido2-authenticator.service.abstraction";
 import {
   FIDO2_IN_PAGE_PICK_DECLINED,
   Fido2InPagePick,
 } from "@bitwarden/common/platform/abstractions/fido2/fido2-client.service.abstraction";
+import { NewCredentialConfirmation } from "@bitwarden/common/platform/abstractions/fido2/fido2-user-interface.service.abstraction";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
@@ -192,12 +194,20 @@ type PendingPasskeyRegistration = {
   credentialName: string;
   userName: string;
   /** The offered logins, by the id the list knows them under. */
-  logins: Map<string, CipherView>;
+  logins: Map<
+    string,
+    {
+      id: string;
+      name: string;
+      username: string;
+      hasPasskey: boolean;
+      expected: NonNullable<NewCredentialConfirmation["expected"]>;
+    }
+  >;
+  saving: boolean;
+  userVerification: boolean;
   settle: (
-    answer:
-      | { cipherId: string; masterPasswordVerified?: boolean }
-      | typeof FIDO2_IN_PAGE_PICK_DECLINED
-      | undefined,
+    answer: NewCredentialConfirmation | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined,
   ) => void;
 };
 
@@ -211,6 +221,15 @@ const PASSKEY_LIST_OPEN_MAX_MS = 2500;
 const FILL_IN_PROGRESS_MAX_MS = 3000;
 /** How many tabs are remembered as already offered their logins on page open. */
 const OFFERED_LOGINS_TABS_KEPT = 200;
+/** How a page was reached when the user asked the browser for it, not the page before it. */
+const FRESH_VISIT_TRANSITIONS: ReadonlySet<string> = new Set([
+  "typed",
+  "auto_bookmark",
+  "generated",
+  "keyword",
+  "keyword_generated",
+  "start_page",
+]);
 
 // Non-login cipher types that are fetched and cached for the inline menu regardless of URL match.
 const nonLoginInlineCipherType: CipherType[] = [
@@ -290,7 +309,17 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   private inlineMenuSearchSequence = 0;
   /** The fill the user was last asked to confirm in the inline menu. Single use. */
   private pendingInlineMenuFillConfirmation: PendingInlineMenuFillConfirmation | null = null;
-  private passkeyAuthTabId: number | null = null;
+  private pendingMasterPassword: {
+    port: chrome.runtime.Port;
+    tabId: number;
+    userId: UserId;
+    row: string;
+    cipherId: string;
+    usePasskey: boolean;
+    credentialId?: string;
+    request?: AbortSignal;
+  } | null = null;
+  private passkeyAuth: { tabId: number; signal: AbortSignal } | null = null;
   /**
    * What the inline menu does with a master password the user types into it. Set by the
    * background's composition root; without it the menu falls back to the extension's windows.
@@ -306,7 +335,12 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   /** Tabs whose page asked for a passkey while locked and waits for the user to unlock in the list. */
   private readonly unlockingForPasskeyTabs = new Set<number>();
   /** Tabs whose page asked for a passkey and waits for the user to choose one in the inline menu. */
-  private readonly passkeyRequestTabs = new Set<number>();
+  private readonly passkeyRequestTabs = new Map<number, Map<string, CipherView>>();
+
+  private get requestedPasskeys() {
+    const tabId = this.focusedFieldData?.tabId;
+    return tabId != null ? this.passkeyRequestTabs.get(tabId) : undefined;
+  }
   /**
    * The passkey the user chose in the inline menu on a page that had not asked for one yet. The
    * page's own sign-in is started for them, and the request it makes is answered with this
@@ -314,6 +348,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    */
   private preselectedPasskey: {
     tabId: number;
+    origin: string;
+    frameId: number;
     credentialId: string;
     masterPasswordVerified?: boolean;
     until: number;
@@ -377,8 +413,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         this.triggerDestroyInlineMenuListeners(tab, message.subFrameData?.frameId),
       ),
     collectPageDetailsResponse: ({ message, sender }) => this.storePageDetails(message, sender),
-    fido2AbortRequest: ({ sender }) =>
-      void this.withSenderTab(sender, (tab) => this.abortFido2ActiveRequest(tab.id)),
+    // The FIDO2 background aborts the matching controller by request ID.
+    fido2AbortRequest: () => void this.updateOverlayCiphers(false),
     routeTargetedFieldsToFrame: ({ message, sender }) =>
       void this.withSenderTab(sender, (tab) => this.routeTargetedFieldsToFrame(tab, message)),
   };
@@ -837,6 +873,14 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       firstValueFrom(this.environmentService.environment$),
     ]);
     const iconsServerUrl: string | null = env.getIconsUrl() ?? null;
+    const requested = this.requestedPasskeys;
+    if (requested) {
+      // An RP match permits a passkey assertion only. Keep these rows out of the password map.
+      this.inlineMenuFilterIsActive = false;
+      const rows = await this.buildInlineMenuCiphers([...requested], showFavicons, iconsServerUrl);
+      this.currentInlineMenuCiphersCount = rows.length;
+      return rows;
+    }
     const unfilteredInlineMenuCiphersArray = Array.from(this.inlineMenuCiphers);
     const inlineMenuCiphersArray = await this.filterInlineMenuCiphersByFieldValue(
       unfilteredInlineMenuCiphersArray,
@@ -965,7 +1009,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * card and identity fields only when the list is long.
    */
   private isInlineMenuSearchEnabled(): boolean {
-    return this.getInlineMenuSearchCipherTypes().length > 0;
+    return !this.requestedPasskeys && this.getInlineMenuSearchCipherTypes().length > 0;
   }
 
   /**
@@ -1397,6 +1441,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   ) {
     const inlineMenuCipherData: InlineMenuCipherData[] = [];
     const passkeyCipherData: InlineMenuCipherData[] = [];
+    const passkeysOnly = !!this.requestedPasskeys;
     const domainExclusions = await this.getExcludedDomains();
     let domainExclusionsSet: Set<string> | null = null;
     if (domainExclusions) {
@@ -1434,11 +1479,14 @@ export class OverlayBackground implements OverlayBackgroundInterface {
           }
           break;
       }
-      if (!this.focusedFieldMatchesFillType(cipher.type)) {
+      if (!passkeysOnly && !this.focusedFieldMatchesFillType(cipher.type)) {
         continue;
       }
 
       if (!passkeysEnabled || !(await this.showCipherAsPasskey(cipher, domainExclusionsSet))) {
+        if (passkeysOnly) {
+          continue;
+        }
         inlineMenuCipherData.push(
           await this.buildCipherData({ inlineMenuCipherId, cipher, iconsServerUrl, showFavicons }),
         );
@@ -1455,7 +1503,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         }),
       );
 
-      if (cipher.login?.password && cipher.login.username) {
+      if (!passkeysOnly && cipher.login?.password && cipher.login.username) {
         inlineMenuCipherData.push(
           await this.buildCipherData({ inlineMenuCipherId, cipher, iconsServerUrl, showFavicons }),
         );
@@ -1510,13 +1558,20 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     if (credentialId === null || credentialId === undefined) {
       return false;
     }
+    if (requested) {
+      return (
+        this.fido2ActiveRequestManager
+          .getActiveRequest(focusedTabId)
+          ?.credentials.some((c) => c.credentialId === credentialId) ?? false
+      );
+    }
     if (this.inlineMenuFido2Credentials.has(credentialId)) {
       return true;
     }
 
     // No request is waiting. The passkey is still offered when the page has a passkey sign-in of
     // its own to start, and the passkey belongs to this site.
-    if (requested || !this.focusedFieldData?.canStartPasskeySignIn || focusedTabId == null) {
+    if (!this.focusedFieldData?.canStartPasskeySignIn || focusedTabId == null) {
       return false;
     }
     const pageUrl = (await BrowserApi.getTab(focusedTabId))?.url;
@@ -1585,16 +1640,18 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         : undefined;
 
       const fido2Cred = cipher.login.fido2Credentials?.[0];
-      const rpName = typeof fido2Cred?.rpName === "string" ? fido2Cred.rpName : undefined;
-      const userName = typeof fido2Cred?.userName === "string" ? fido2Cred.userName : undefined;
+      if (!cipher.name?.trim()) {
+        const uri = cipher.login.uri;
+        inlineMenuData.name = (uri && Utils.getHostname(uri)) || fido2Cred?.rpId || "";
+      }
       inlineMenuData.login = {
         username: cipher.login.username,
         totp: totpResponse?.code,
         totpField: this.isTotpFieldForCurrentField(),
         totpCodeTimeInterval: totpResponse?.period,
         passkey:
-          hasPasskey && rpName !== undefined && userName !== undefined
-            ? { rpName, userName }
+          hasPasskey && fido2Cred
+            ? { rpName: fido2Cred.rpName || fido2Cred.rpId, userName: fido2Cred.userName ?? "" }
             : null,
       };
       const rank = this.inlineMenuCipherRanks.get(cipher);
@@ -1702,6 +1759,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * Identifies whether the inline menu is being shown on an account creation field.
    */
   private shouldShowInlineMenuAccountCreation(): boolean {
+    if (this.requestedPasskeys) {
+      return false;
+    }
     if (this.focusedFieldMatchesFillType(InlineMenuFillTypes.AccountCreationUsername)) {
       return true;
     }
@@ -2144,7 +2204,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   private async fillInlineMenuCipher(
     { inlineMenuCipherId, usePasskey }: OverlayPortMessage,
     port: chrome.runtime.Port,
-    { masterPasswordVerified = false }: { masterPasswordVerified?: boolean } = {},
+    confirmation?: NonNullable<OverlayBackground["pendingMasterPassword"]>,
   ) {
     const { sender } = port;
     if (!sender || !this.senderHasValidTab(sender)) {
@@ -2155,15 +2215,15 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     // The user takes logins from the list here: what they turned down before no longer counts,
     // and the click on "Sign in" that follows a fill is not a "no" either.
     this.loginOffers.delete(tabId);
-    // awaiting `collectPageDetails` lets the frames' responses settle into `pageDetailsForTab`
-    // (via `storePageDetails`) before the read.
-    await this.autofillOrchestrator.collectPageDetails(tab, this.focusedFieldData?.frameId);
-
-    const pageDetailsForTab = this.pageDetailsForTab[tabId];
-    if (!inlineMenuCipherId || !pageDetailsForTab?.size) {
+    if (!inlineMenuCipherId) {
       return;
     }
-    const pageCipher = this.inlineMenuCiphers.get(inlineMenuCipherId);
+    const field = this.focusedFieldData;
+    const requested = this.passkeyRequestTabs.get(tabId);
+    const pageCipher = (requested ?? this.inlineMenuCiphers).get(inlineMenuCipherId);
+    if (requested && (!usePasskey || !pageCipher)) {
+      return;
+    }
     // A search result fills here only when it matches the page by its own URIs. Any other search
     // result needs the in-menu confirmation (fillConfirmedInlineMenuCipher).
     const searchCipher = pageCipher
@@ -2177,25 +2237,60 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     if (!cipher) {
       return;
     }
-    // An item that requires the master password asks for it in the list itself, when the list
-    // can take it; then this runs again with `masterPasswordVerified`.
-    const askInList =
-      cipher.reprompt !== CipherRepromptType.None &&
-      !masterPasswordVerified &&
-      this.masterPassword != null;
-
-    if (usePasskey && pageCipher && cipher.login?.hasFido2Credentials) {
-      if (askInList) {
+    if (usePasskey && (!pageCipher || !cipher.login?.hasFido2Credentials)) {
+      return;
+    }
+    const credential = usePasskey ? cipher.login.fido2Credentials[0]?.credentialId : undefined;
+    const request = usePasskey
+      ? this.fido2ActiveRequestManager.getActiveRequest(tabId)?.signal
+      : undefined;
+    const masterPasswordVerified = !!confirmation;
+    if (confirmation || (cipher.reprompt !== CipherRepromptType.None && this.masterPassword)) {
+      const userId = await firstValueFrom(
+        this.accountService.activeAccount$.pipe(getOptionalUserId),
+      );
+      if (!userId) {
+        return;
+      }
+      if (!confirmation) {
+        this.pendingMasterPassword = {
+          port,
+          tabId,
+          userId,
+          row: inlineMenuCipherId,
+          cipherId: cipher.id,
+          usePasskey: !!usePasskey,
+          credentialId: credential,
+          request,
+        };
         this.postMessageToPort(this.inlineMenuListPort, {
           command: "showInlineMenuMasterPasswordPrompt",
           inlineMenuCipherId,
-          usePasskey: true,
+          ...(usePasskey ? { usePasskey: true } : {}),
         });
         return;
       }
-      const credentialId = cipher.login.fido2Credentials[0]?.credentialId;
-      if (credentialId) {
-        await this.authenticatePasskeyCredential(sender, credentialId, masterPasswordVerified);
+      // A refresh may reuse the row number for another item while verification is running.
+      if (
+        (await this.getAuthStatus()) !== AuthenticationStatus.Unlocked ||
+        confirmation !== this.pendingMasterPassword ||
+        confirmation.userId !== userId ||
+        confirmation.cipherId !== cipher.id ||
+        confirmation.credentialId !== credential ||
+        confirmation.request !==
+          (usePasskey ? this.fido2ActiveRequestManager.getActiveRequest(tabId)?.signal : undefined)
+      ) {
+        return;
+      }
+      this.pendingMasterPassword = null;
+    }
+
+    if (usePasskey) {
+      if (credential) {
+        await this.authenticatePasskeyCredential(sender, credential, masterPasswordVerified);
+      }
+      if (requested) {
+        return;
       }
       this.updateLastUsedInlineMenuCipher(inlineMenuCipherId, cipher);
 
@@ -2211,11 +2306,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return;
     }
 
-    if (askInList) {
-      this.postMessageToPort(this.inlineMenuListPort, {
-        command: "showInlineMenuMasterPasswordPrompt",
-        inlineMenuCipherId,
-      });
+    await this.autofillOrchestrator.collectPageDetails(tab, field?.frameId);
+    const pageDetailsForTab = this.pageDetailsForTab[tabId];
+    if (!pageDetailsForTab?.size) {
       return;
     }
     if (
@@ -2226,22 +2319,31 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
 
     let pageDetails: PageDetail[] = Array.from(pageDetailsForTab.values());
-    if (this.focusedFieldMatchesFillType(InlineMenuFillTypes.CurrentPasswordUpdate)) {
+    if (field?.inlineMenuFillType === InlineMenuFillTypes.CurrentPasswordUpdate) {
       pageDetails = this.getFilteredPageDetails(
         pageDetails,
         this.inlineMenuFieldQualificationService.isUpdateCurrentPasswordField,
       );
     }
 
+    // The page may submit only the password actually placed by this fill in this frame.
+    const fillId =
+      cipher.type === CipherType.Login &&
+      field?.inlineMenuFillType === CipherType.Login &&
+      field.accountCreationFieldType !== InlineMenuAccountCreationFieldType.Totp &&
+      (await firstValueFrom(this.autofillSettingsService.submitLoginAfterFill$))
+        ? Utils.newGuid()
+        : undefined;
     const result = await this.autofillOrchestrator.fillCipher({
+      fillId,
       tab,
       cipher,
       pageDetails,
       fillNewPassword: true,
       allowTotpAutofill: true,
-      focusedFieldForm: this.focusedFieldData?.focusedFieldForm,
-      focusedFieldOpid: this.focusedFieldData?.focusedFieldOpid,
-      inlineMenuFillType: this.focusedFieldData?.inlineMenuFillType,
+      focusedFieldForm: field?.focusedFieldForm,
+      focusedFieldOpid: field?.focusedFieldOpid,
+      inlineMenuFillType: field?.inlineMenuFillType,
     });
 
     // A denial terminates the request.
@@ -2257,9 +2359,22 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return;
     }
 
-    // Every cipher that fills here is saved for this page (see above), so the user's choice is
-    // also a choice to log in with it. A fill the user had to confirm for another site is not.
-    void this.submitFilledLoginForm(tab, cipher).catch((error) => this.logService.error(error));
+    // The fill itself moves the focus from field to field, so the focused field is no longer the
+    // one the list was opened under. The form is: the request goes ahead while the focus is still
+    // in the same form of the same frame of the same tab.
+    const focused = this.focusedFieldData;
+    if (
+      fillId &&
+      focused?.tabId === field?.tabId &&
+      focused?.frameId === field?.frameId &&
+      focused?.focusedFieldForm === field?.focusedFieldForm
+    ) {
+      void BrowserApi.tabSendMessage(
+        tab,
+        { command: "submitFilledLoginForm", fillId },
+        { frameId: field?.frameId ?? 0 },
+      ).catch((error) => this.logService.error(error));
+    }
 
     // Last-used records a credential the user actually placed, so an attempt that filled nothing
     // leaves the ordering alone. A search result is not one of the page ciphers.
@@ -2327,7 +2442,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     const tabUrl = sender.tab.url;
     const hasTabUrl = typeof tabUrl === "string" && tabUrl !== "";
     if (hasTabUrl) {
-      this.passkeyAuthTabId = sender.tab.id;
+      this.passkeyAuth = { tabId: sender.tab.id, signal: request.signal };
       chrome.webRequest.onCompleted.addListener(this.handlePasskeyAuthenticationOnCompleted, {
         urls: generateDomainMatchPatterns(tabUrl),
       });
@@ -2356,20 +2471,27 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     if (tab?.id == null) {
       return;
     }
-    this.preselectedPasskey = {
+    if (!tab.url) {
+      return;
+    }
+    const frameId = this.focusedFieldData?.frameId ?? 0;
+    const selection = {
       tabId: tab.id,
+      origin: new URL(tab.url).origin,
+      frameId,
       credentialId,
       masterPasswordVerified,
       until: Date.now() + PRESELECTED_PASSKEY_TTL_MS,
     };
+    this.preselectedPasskey = selection;
     this.closeInlineMenu(sender, { forceCloseInlineMenu: true });
 
     const started = await BrowserApi.tabSendMessage(
       tab,
       { command: "startPasskeySignIn" },
-      { frameId: this.focusedFieldData?.frameId ?? 0 },
+      { frameId },
     );
-    if (started !== true) {
+    if (started !== true && this.preselectedPasskey === selection) {
       this.preselectedPasskey = null;
       this.logService.info("The page has no passkey sign-in to start");
     }
@@ -2389,20 +2511,26 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * @param abortController - Aborts when the page gives up on the request
    */
   async pickPasskeyInPage(
-    tab: chrome.tabs.Tab,
-    credentials: Fido2CredentialView[],
+    tab: chrome.tabs.Tab & { requestFrameId?: number; requestFrameUrl?: string },
+    credentials: DiscoveredCredential[],
     abortController: AbortController,
   ): Promise<Fido2InPagePick | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined> {
     const tabId = tab?.id;
-    if (tabId == null) {
+    if (tabId == null || abortController.signal.aborted) {
       return undefined;
     }
 
     const preselected = this.preselectedPasskey;
-    this.preselectedPasskey = null;
+    if (preselected?.tabId === tabId) {
+      this.preselectedPasskey = null;
+    }
+    const requestUrl = tab.requestFrameUrl ?? tab.url;
     if (
       preselected != null &&
       preselected.tabId === tabId &&
+      preselected.frameId === (tab.requestFrameId ?? 0) &&
+      requestUrl &&
+      new URL(requestUrl).origin === preselected.origin &&
       preselected.until >= Date.now() &&
       credentials.some((credential) => credential.credentialId === preselected.credentialId)
     ) {
@@ -2419,9 +2547,41 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return undefined;
     }
 
-    this.passkeyRequestTabs.add(tabId);
+    const ids = credentials.flatMap((credential) =>
+      credential.cipherId ? [credential.cipherId] : [],
+    );
+    const userId = await firstValueFrom(this.accountService.activeAccount$.pipe(getOptionalUserId));
+    if (!userId) {
+      return undefined;
+    }
+    const ciphers = ids.length
+      ? await this.fillCipherPolicy.ciphersForIds(userId, ids, CipherUse.PasskeySignIn)
+      : [];
+    if (abortController.signal.aborted || this.passkeyRequestTabs.has(tabId)) {
+      return FIDO2_IN_PAGE_PICK_DECLINED;
+    }
+    const rows = new Map<string, CipherView>();
+    for (const cipher of ciphers) {
+      if (
+        !cipher.isDeleted &&
+        credentials.some(
+          (c) =>
+            c.cipherId === cipher.id &&
+            c.credentialId === cipher.login?.fido2Credentials?.[0]?.credentialId,
+        )
+      ) {
+        rows.set(`passkey-${generateRandomChars(12)}`, cipher);
+      }
+    }
+    this.passkeyRequestTabs.set(tabId, rows);
     let shown = false;
-    const giveUp = () => this.fido2ActiveRequestManager.removeActiveRequest(tabId);
+    const ownsRequest = () =>
+      this.fido2ActiveRequestManager.getActiveRequest(tabId)?.signal === abortController.signal;
+    const giveUp = () => {
+      if (ownsRequest()) {
+        this.fido2ActiveRequestManager.removeActiveRequest(tabId);
+      }
+    };
     const stopWatching = this.watchListOfTab(tabId, (wasShown) => {
       shown = wasShown;
       giveUp();
@@ -2440,7 +2600,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
           // With the request registered, the list knows its passkeys; then the page opens it.
           void this.updateOverlayCiphers(false)
             .then(() =>
-              BrowserApi.tabSendMessage(tab, { command: "offerPasskeySignIn" }, { frameId: 0 }),
+              ownsRequest()
+                ? BrowserApi.tabSendMessage(tab, { command: "offerPasskeySignIn" }, { frameId: 0 })
+                : undefined,
             )
             .then((offered) => {
               if (offered !== true) {
@@ -2451,6 +2613,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         }
 
         const result = await pending;
+        if (!ownsRequest() && this.fido2ActiveRequestManager.getActiveRequest(tabId)) {
+          return FIDO2_IN_PAGE_PICK_DECLINED;
+        }
         if (result.type === Fido2ActiveRequestEvents.Refresh) {
           continue;
         }
@@ -2465,12 +2630,12 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     } catch {
       return shown ? FIDO2_IN_PAGE_PICK_DECLINED : undefined;
     } finally {
-      shown ||= stopWatching();
+      stopWatching();
       this.passkeyRequestTabs.delete(tabId);
-      if (this.fido2ActiveRequestManager.getActiveRequest(tabId)) {
-        this.fido2ActiveRequestManager.removeActiveRequest(tabId);
+      giveUp();
+      if (!this.fido2ActiveRequestManager.getActiveRequest(tabId)) {
+        void this.updateOverlayCiphers(false).catch((error) => this.logService.error(error));
       }
-      void this.updateOverlayCiphers(false).catch((error) => this.logService.error(error));
     }
   }
 
@@ -2479,8 +2644,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * under the button they started the registration with, in place of a separate window. See
    * `Fido2InPageUserInterface.confirmNewCredential` for the answers.
    *
-   * The choices are a new login, or a login already saved for the site that has no passkey and
-   * no master password re-prompt; anything else is done in the vault.
+   * The authenticator needs the item state shown here to detect changes before saving.
    *
    * @param tab - The tab whose page asked
    * @param params - What the passkey is for
@@ -2490,9 +2654,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     tab: chrome.tabs.Tab,
     params: { credentialName: string; userName: string; rpId: string; userVerification: boolean },
     abortController: AbortController,
-  ): Promise<
-    { cipherId: string; userVerified: boolean } | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined
-  > {
+  ): Promise<NewCredentialConfirmation | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined> {
     const tabId = tab?.id;
     const pageUrl = tab?.url;
     if (
@@ -2524,13 +2686,31 @@ export class OverlayBackground implements OverlayBackgroundInterface {
             (cipher.reprompt === CipherRepromptType.None || this.masterPassword != null),
         )
         .slice(0, PASSKEY_REGISTRATION_LOGINS_SHOWN)
-        .map((cipher, index): [string, CipherView] => [`passkey-login-${index}`, cipher]),
+        .map(
+          (cipher, index) =>
+            [
+              `passkey-login-${index}`,
+              {
+                id: cipher.id,
+                name: cipher.name,
+                username: cipher.login?.username ?? "",
+                hasPasskey: cipher.login?.hasFido2Credentials === true,
+                expected: {
+                  userId,
+                  revision: cipher.revisionDate.getTime(),
+                  reprompt: cipher.reprompt,
+                  credentialId: cipher.login?.fido2Credentials?.[0]?.credentialId,
+                },
+              },
+            ] as const,
+        ),
     );
 
-    const choice = await new Promise<
-      | { cipherId: string; masterPasswordVerified?: boolean }
-      | typeof FIDO2_IN_PAGE_PICK_DECLINED
-      | undefined
+    if (abortController.signal.aborted || this.pendingPasskeyRegistration) {
+      return FIDO2_IN_PAGE_PICK_DECLINED;
+    }
+    return await new Promise<
+      NewCredentialConfirmation | typeof FIDO2_IN_PAGE_PICK_DECLINED | undefined
     >((resolve) => {
       const pending: PendingPasskeyRegistration = {
         tabId,
@@ -2539,6 +2719,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         credentialName: params.credentialName || params.rpId,
         userName: params.userName,
         logins,
+        saving: false,
+        userVerification: params.userVerification,
         settle: (answer) => {
           if (this.pendingPasskeyRegistration !== pending) {
             return;
@@ -2571,19 +2753,6 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         () => pending.settle(undefined),
       );
     });
-
-    if (choice === undefined) {
-      return undefined;
-    }
-    if (choice === FIDO2_IN_PAGE_PICK_DECLINED) {
-      return FIDO2_IN_PAGE_PICK_DECLINED;
-    }
-    // The window reports the user as verified exactly when the site asks for it, on the strength
-    // of the same one click, and always once the master password of the chosen login was given.
-    return {
-      cipherId: choice.cipherId,
-      userVerified: params.userVerification || choice.masterPasswordVerified === true,
-    };
   }
 
   /**
@@ -2715,16 +2884,15 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       logins: [...pending.logins].map(([inlineMenuCipherId, cipher]) => ({
         inlineMenuCipherId,
         name: cipher.name,
-        username: cipher.login?.username ?? "",
-        hasPasskey: cipher.login?.hasFido2Credentials === true,
-        masterPasswordRequired: cipher.reprompt !== CipherRepromptType.None,
+        username: cipher.username,
+        hasPasskey: cipher.hasPasskey,
+        masterPasswordRequired: cipher.expected.reprompt !== CipherRepromptType.None,
       })),
     };
   }
 
   /**
-   * The user chose where the new passkey goes: an offered login, or a new one that is created
-   * here the way the window creates it.
+   * An existing login needs the approval shown in the list. A new login stays a draft.
    *
    * @param message - The port message; without an id the passkey goes to a new login
    * @param port - The inline menu list port
@@ -2739,37 +2907,49 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return;
     }
 
-    let cipherId: string | undefined;
-    let masterPasswordVerified = false;
+    if (pending.saving) {
+      return;
+    }
+    pending.saving = true;
+
     if (inlineMenuCipherId) {
       const login = pending.logins.get(inlineMenuCipherId);
-      if (login && login.reprompt !== CipherRepromptType.None) {
-        // The list asked for the master password before sending this; nothing is saved without it.
-        if (!masterPassword || !(await this.masterPassword?.verify(masterPassword))) {
+      if (!login) {
+        pending.saving = false;
+        return;
+      }
+      const needsPassword = login.expected.reprompt !== CipherRepromptType.None;
+      if (
+        needsPassword &&
+        (!masterPassword || !(await this.masterPassword?.verify(masterPassword)))
+      ) {
+        pending.saving = false;
+        if (this.pendingPasskeyRegistration === pending) {
           this.postMessageToPort(this.inlineMenuListPort, {
             command: "inlineMenuMasterPasswordRejected",
           });
-          return;
         }
-        masterPasswordVerified = true;
+        return;
       }
-      cipherId = login?.id;
+      if (this.pendingPasskeyRegistration !== pending) {
+        return;
+      }
+      pending.settle({
+        cipherId: login.id,
+        userVerified: pending.userVerification || needsPassword,
+        expected: login.expected,
+      });
     } else {
-      try {
-        const login = this.buildLoginCipherView({
-          uri: pending.pageUrl,
-          hostname: Utils.getHostname(pending.pageUrl),
-          username: pending.userName,
-          password: "",
-        });
-        login.name = pending.credentialName;
-        cipherId = (await this.cipherService.createWithServer(login, pending.userId)).id;
-      } catch (error) {
-        this.logService.error(error);
-      }
+      // Only the authenticator can save the login and its passkey together.
+      const newLogin = this.buildLoginCipherView({
+        uri: pending.pageUrl,
+        hostname: Utils.getHostname(pending.pageUrl),
+        username: pending.userName,
+        password: "",
+      });
+      newLogin.name = pending.credentialName;
+      pending.settle({ newLogin, userId: pending.userId, userVerified: pending.userVerification });
     }
-
-    pending.settle(cipherId ? { cipherId, masterPasswordVerified } : undefined);
     this.closeInlineMenu(sender, { forceCloseInlineMenu: true });
   }
 
@@ -2840,7 +3020,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       { command: "offerPasskeySignIn" },
       { frameId: 0 },
     );
-    if (offered !== true) {
+    if (offered !== true || abortController.signal.aborted) {
       return false;
     }
 
@@ -2858,13 +3038,16 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       const stopWatching = this.watchListOfTab(tabId, (wasShown) =>
         finish(wasShown ? FIDO2_IN_PAGE_PICK_DECLINED : false),
       );
-      const unlocked = this.authService.activeAccountStatus$
-        .pipe(
-          filter((status) => status === AuthenticationStatus.Unlocked),
-          take(1),
-        )
-        .subscribe(() => finish(true));
+      const unlocked = new Subscription();
       abortController.signal.addEventListener("abort", onAbort, { once: true });
+      unlocked.add(
+        this.authService.activeAccountStatus$
+          .pipe(
+            filter((status) => status === AuthenticationStatus.Unlocked),
+            take(1),
+          )
+          .subscribe(() => finish(true)),
+      );
     });
   }
 
@@ -2879,21 +3062,32 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     details: chrome.webRequest.OnCompletedDetails,
   ) => {
     chrome.webRequest.onCompleted.removeListener(this.handlePasskeyAuthenticationOnCompleted);
-    const tabId = details.tabId ?? this.passkeyAuthTabId;
-    this.passkeyAuthTabId = null;
+    const auth = this.passkeyAuth;
+    this.passkeyAuth = null;
+    if (!auth) {
+      return;
+    }
+    const { tabId, signal } = auth;
+    const stillCurrent = () =>
+      this.fido2ActiveRequestManager.getActiveRequest(tabId)?.signal === signal;
 
     if (isInvalidResponseStatusCode(details.statusCode)) {
-      if (tabId !== null && tabId !== undefined) {
-        const resolvedTab = await BrowserApi.getTab(tabId);
-        if (resolvedTab) {
-          this.closeInlineMenu({ tab: resolvedTab }, { forceCloseInlineMenu: true });
-        }
-        this.abortFido2ActiveRequest(tabId).catch((error) => this.logService.error(error));
+      const resolvedTab = await BrowserApi.getTab(tabId);
+      if (!stillCurrent()) {
+        return;
       }
+      if (resolvedTab) {
+        this.closeInlineMenu({ tab: resolvedTab }, { forceCloseInlineMenu: true });
+      }
+      await this.abortFido2ActiveRequest(tabId);
       return;
     }
 
-    globalThis.setTimeout(() => this.triggerDelayedInlineMenuClosure(), 3000);
+    globalThis.setTimeout(() => {
+      if (stillCurrent()) {
+        void this.triggerDelayedInlineMenuClosure();
+      }
+    }, 3000);
   };
 
   /**
@@ -3057,6 +3251,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * its search request ids from 1 again.
    */
   private resetInlineMenuSearch() {
+    this.pendingMasterPassword = null;
     this.inlineMenuSearchCiphers = new Map();
     this.latestInlineMenuSearchRequestId = 0;
     this.pendingInlineMenuFillConfirmation = null;
@@ -4066,28 +4261,6 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   }
 
   /**
-   * Asks the frame the user filled a login in to submit its login form, when the user has that
-   * setting on. The frame decides whether the form is ready: nothing else to fill in, no CAPTCHA.
-   *
-   * @param tab - The tab that was filled
-   * @param cipher - The cipher the user chose
-   */
-  private async submitFilledLoginForm(tab: chrome.tabs.Tab, cipher: CipherView) {
-    if (
-      cipher.type !== CipherType.Login ||
-      !(await firstValueFrom(this.autofillSettingsService.submitLoginAfterFill$))
-    ) {
-      return;
-    }
-
-    await BrowserApi.tabSendMessage(
-      tab,
-      { command: "submitFilledLoginForm" },
-      { frameId: this.focusedFieldData?.frameId ?? 0 },
-    );
-  }
-
-  /**
    * Gets the inline menu's visibility setting from the settings service.
    */
   private async getInlineMenuVisibility(): Promise<InlineMenuVisibilitySetting> {
@@ -4208,6 +4381,16 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return;
     }
 
+    const pending = this.pendingMasterPassword;
+    if (
+      !pending ||
+      pending.port !== port ||
+      pending.tabId !== port.sender.tab.id ||
+      pending.row !== inlineMenuCipherId ||
+      pending.usePasskey !== !!usePasskey
+    ) {
+      return;
+    }
     if (!(await this.masterPassword.verify(masterPassword))) {
       this.postMessageToPort(this.inlineMenuListPort, {
         command: "inlineMenuMasterPasswordRejected",
@@ -4218,9 +4401,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     await this.fillInlineMenuCipher(
       { command: "fillCipher", inlineMenuCipherId, usePasskey },
       port,
-      {
-        masterPasswordVerified: true,
-      },
+      pending,
     );
   }
 
@@ -5170,8 +5351,22 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     details: chrome.webNavigation.WebNavigationTransitionCallbackDetails,
   ) => {
     const { frameId, tabId } = details;
+    if (
+      this.preselectedPasskey?.tabId === tabId &&
+      (frameId === 0 || this.preselectedPasskey.frameId === frameId)
+    ) {
+      this.preselectedPasskey = null;
+    }
+    if (frameId === 0 && this.pendingMasterPassword?.tabId === tabId) {
+      this.pendingMasterPassword = null;
+    }
     const subFrames = this.subFrameOffsetsForTab[tabId];
     if (frameId === 0) {
+      // An address typed into the address bar, or a bookmark, is the user coming to the site
+      // anew: what they turned down on an earlier visit in this tab no longer says anything.
+      if (FRESH_VISIT_TRANSITIONS.has(details.transitionType)) {
+        this.loginOffers.delete(tabId);
+      }
       this.removePageDetails(tabId);
       if (subFrames) {
         subFrames.clear();

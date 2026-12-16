@@ -291,6 +291,80 @@ describe("FidoAuthenticatorService", () => {
         });
       }
 
+      it.each(["credential", "revision", "reprompt"])(
+        "rejects a changed %s after inline confirmation",
+        async (change) => {
+          existingCipher.edit = true;
+          const expected = {
+            userId,
+            revision: existingCipher.revisionDate.getTime(),
+            reprompt: existingCipher.reprompt,
+            credentialId: existingCipher.login.fido2Credentials[0].credentialId,
+          };
+          userInterfaceSession.confirmNewCredential.mockResolvedValue({
+            cipherId: existingCipher.id,
+            userVerified: true,
+            expected,
+          });
+          if (change === "credential") {
+            existingCipher.login.fido2Credentials[0].credentialId = Utils.newGuid();
+          } else if (change === "revision") {
+            existingCipher.revisionDate = new Date(expected.revision + 1);
+          } else {
+            existingCipher.reprompt = CipherRepromptType.Password;
+          }
+
+          await expect(authenticator.makeCredential(params, windowReference)).rejects.toThrow();
+          expect(cipherService.updateWithServer).not.toHaveBeenCalled();
+        },
+      );
+
+      it("replaces the passkey when the confirmed login still matches", async () => {
+        existingCipher.edit = true;
+        userInterfaceSession.confirmNewCredential.mockResolvedValue({
+          cipherId: existingCipher.id,
+          userVerified: true,
+          expected: {
+            userId,
+            revision: existingCipher.revisionDate.getTime(),
+            reprompt: existingCipher.reprompt,
+            credentialId: existingCipher.login.fido2Credentials[0].credentialId,
+          },
+        });
+
+        await authenticator.makeCredential(params, windowReference);
+        expect(cipherService.updateWithServer).toHaveBeenCalledTimes(1);
+      });
+
+      it("discards a new login if the request was cancelled before saving", async () => {
+        const controller = new AbortController();
+        userInterfaceSession.confirmNewCredential.mockImplementation(async () => {
+          controller.abort();
+          return { newLogin: new CipherView(), userId, userVerified: true };
+        });
+        await expect(
+          authenticator.makeCredential(params, windowReference, controller),
+        ).rejects.toThrow();
+        expect(cipherService.createWithServer).not.toHaveBeenCalled();
+      });
+
+      it("creates a new login with its passkey in a single write", async () => {
+        const newLogin = new CipherView();
+        newLogin.type = CipherType.Login;
+        newLogin.login = new LoginView();
+        userInterfaceSession.confirmNewCredential.mockResolvedValue({
+          newLogin,
+          userId,
+          userVerified: true,
+        });
+
+        await authenticator.makeCredential(params, windowReference);
+
+        expect(cipherService.createWithServer).toHaveBeenCalledWith(newLogin, userId);
+        expect(newLogin.login.fido2Credentials).toHaveLength(1);
+        expect(cipherService.updateWithServer).not.toHaveBeenCalled();
+      });
+
       it("should save credential to vault if request confirmed by user", async () => {
         userInterfaceSession.confirmNewCredential.mockResolvedValue({
           cipherId: existingCipher.id,
@@ -1214,7 +1288,7 @@ describe("FidoAuthenticatorService", () => {
 
         const result = await authenticator.silentCredentialDiscovery(RpId);
 
-        expect(result).toEqual([cipher.login.fido2Credentials[0]]);
+        expect(result).toEqual([{ ...cipher.login.fido2Credentials[0], cipherId: cipher.id }]);
       });
     });
 

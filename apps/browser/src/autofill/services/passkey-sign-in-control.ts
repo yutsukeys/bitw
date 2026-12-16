@@ -10,7 +10,7 @@ const PASSKEY_WORDS =
 
 /** Words that mark a control which manages passkeys instead of signing in with one. */
 const NOT_SIGN_IN_WORDS =
-  /\b(register|registration|create|add|new|manage|remove|delete|learn|what is)\b|登记|注册|添加|新增|管理|删除|了解|登録|追加|등록/i;
+  /\b(register|registration|create|add|new|manage|remove|delete|learn|what is|how to|faqs?|help|support|docs|guide|about)\b|常见问题|常見問題|帮助|幫助|如何|ヘルプ|登记|注册|添加|新增|管理|删除|了解|登録|追加|등록/i;
 
 const CONTROL_SELECTOR =
   'button, a[href], [role="button"], input[type="button"], input[type="submit"]';
@@ -51,6 +51,10 @@ export function findPasskeySignInControl(
     if (
       PASSKEY_WORDS.test(words) &&
       !NOT_SIGN_IN_WORDS.test(words) &&
+      // A link may simply navigate to documentation about passkeys.
+      (!(control instanceof HTMLAnchorElement) ||
+        (!NOT_SIGN_IN_WORDS.test(control.getAttribute("href") ?? "") &&
+          /sign[ -]?in|log[ -]?in|\b(use|continue)\b|登录|登入|ログイン|로그인/i.test(words))) &&
       !(control as HTMLButtonElement).disabled &&
       control.getAttribute("aria-disabled") !== "true" &&
       isShown(control)

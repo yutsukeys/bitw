@@ -532,7 +532,11 @@ describe("Fido2Background", () => {
         expect(getSenderFrameUrlSpy).toHaveBeenCalledWith(subFrameSender);
         expect(fido2ClientService.createCredential).toHaveBeenCalledWith(
           message.data,
-          expect.objectContaining({ id: tabMock.id, requestFrameUrl: frameUrl }),
+          expect.objectContaining({
+            id: tabMock.id,
+            requestFrameUrl: frameUrl,
+            requestFrameId: subFrameSender.frameId,
+          }),
           abortController,
         );
       });

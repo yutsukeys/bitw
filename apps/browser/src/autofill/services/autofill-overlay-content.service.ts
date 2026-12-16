@@ -8,6 +8,7 @@ import {
   AUTOFILL_OVERLAY_HANDLE_SCROLL,
   AUTOFILL_TRIGGER_FORM_FIELD_SUBMIT,
   EVENTS,
+  FormPurposeCategories,
 } from "@bitwarden/common/autofill/constants";
 import { AutofillTargetingRuleType } from "@bitwarden/common/autofill/types";
 import { CipherType } from "@bitwarden/common/vault/enums";
@@ -59,6 +60,7 @@ import {
 import { DomElementVisibilityService } from "./abstractions/dom-element-visibility.service";
 import { DomQueryService } from "./abstractions/dom-query.service";
 import { InlineMenuFieldQualificationService } from "./abstractions/inline-menu-field-qualifications.service";
+import { FilledPassword } from "./abstractions/insert-autofill-content.service";
 import {
   AutoFillConstants,
   loginQualifiers,
@@ -66,12 +68,7 @@ import {
   identityQualifiers,
   targetedFormCategoryFillTypes,
 } from "./autofill-constants";
-import {
-  commonContainer,
-  isSubmitControlDisabled,
-  LoginSubmitBlocker,
-  loginSubmitBlocker,
-} from "./login-form-submit";
+import { loginSubmitTarget } from "./login-form-submit";
 import { findPasskeySignInControl } from "./passkey-sign-in-control";
 
 /** How long after a click a passkey request still counts as started by it. */
@@ -86,9 +83,8 @@ const UNTOUCHED_FIELD_WAIT_MS = 600;
 const PASSKEY_ANCHOR_OPID = "__bw_passkey_anchor__";
 /** How often the invisible passkey field checks whether its list is still open. */
 const PASSKEY_ANCHOR_CHECK_MS = 400;
-/** How long, and how many times, a filled login form is given to be completely filled. */
-const SUBMIT_AFTER_FILL_WAIT_MS = 150;
-const SUBMIT_AFTER_FILL_ATTEMPTS = 5;
+/** Bound how long a fill can authorize a submit in this document. */
+const LOGIN_FILL_LIFETIME_MS = 1500;
 
 export class AutofillOverlayContentService implements AutofillOverlayContentServiceInterface {
   pageDetailsUpdateRequired = false;
@@ -144,7 +140,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     getInlineMenuFormFieldData: ({ message }) =>
       this.handleGetInlineMenuFormFieldDataMessage(message),
     generatedPasswordModifyLogin: () => this.sendGeneratedPasswordModifyLogin(),
-    submitFilledLoginForm: () => this.submitFilledLoginForm(),
+    submitFilledLoginForm: ({ message }) => this.submitFilledLoginForm(message.fillId),
     offerPasskeySignIn: () => this.offerPasskeySignIn(),
     offerPasskeyRegistration: () => this.offerPasskeyRegistration(),
     startPasskeySignIn: () => this.startPasskeySignIn(),
@@ -208,6 +204,15 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
   };
 
   private isMonitoring = false;
+  private loginFill?: {
+    fill: Promise<FilledPassword | undefined>;
+    fillId: string;
+    field: ElementWithOpId<HTMLInputElement>;
+    form: HTMLFormElement | null;
+    url: string;
+    used: boolean;
+  };
+  private loginFillTimeout?: ReturnType<typeof setTimeout>;
 
   constructor(
     private domQueryService: DomQueryService,
@@ -246,6 +251,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
    */
   stopMonitoring(): void {
     this.isMonitoring = false;
+    this.clearLoginFill();
     globalThis.document.removeEventListener(
       EVENTS.DOMCONTENTLOADED,
       this.setupGlobalEventListeners,
@@ -1801,11 +1807,12 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     if (globalThis.self !== globalThis.top || globalThis.document.visibilityState !== "visible") {
       return false;
     }
-    const field = [...this.formFieldElements.entries()]
+    const fields = [...this.formFieldElements.entries()]
       .filter(([element, data]) => {
         const rect = element.getBoundingClientRect();
         return (
           this.isSignInField(data) &&
+          elementIsFillableFormField(element) &&
           element.isConnected &&
           rect.width > 0 &&
           rect.height > 0 &&
@@ -1815,9 +1822,11 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       .map(([element]) => element)
       .sort((a, b) =>
         a.compareDocumentPosition(b) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
-      )[0];
+      );
+    // A field with a remembered value opens only the icon. Use an empty anchor if necessary.
+    const field = fields.find((element) => elementIsFillableFormField(element) && !element.value);
     if (!field) {
-      return this.offerPasskeySignInAtControl();
+      return fields.length ? this.openListAtControl(fields[0]) : this.offerPasskeySignInAtControl();
     }
 
     if (this.getRootNodeActiveElement(field) === field && globalThis.document.hasFocus()) {
@@ -1878,7 +1887,12 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
   private handleDocumentClick = (event: MouseEvent) => {
     if (EventSecurity.isEventTrusted(event) && event.target instanceof HTMLElement) {
       this.lastTrustedClick = { target: event.target, at: globalThis.performance.now() };
-      this.turnDownLoginOffer();
+      // A click into a field is the user turning to the form, where the list is: only a click
+      // somewhere else says they are doing without it.
+      const field = event.target.closest("input, textarea, select");
+      if (!field && !event.target.isContentEditable) {
+        this.turnDownLoginOffer();
+      }
     }
   };
 
@@ -1974,56 +1988,97 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     return control != null;
   }
 
-  /**
-   * Submits the login form the user just filled from the inline menu, the way a click on its
-   * login button would, unless something is left for the user: see {@link loginSubmitBlocker}.
-   * The background only asks for this after the user chose a login saved for this page.
-   */
-  private async submitFilledLoginForm() {
+  private clearLoginFill() {
+    clearTimeout(this.loginFillTimeout);
+    this.loginFill = undefined;
+  }
+
+  private isLoginSubmitField(field: ElementWithOpId<HTMLInputElement>) {
+    const data = this.formFieldElements.get(field);
+    return (
+      data &&
+      this.isSignInField(data) &&
+      (!data.formCategory || data.formCategory === FormPurposeCategories.AccountLogin)
+    );
+  }
+
+  /** A cancelled or skipped fill must also invalidate the preceding choice. */
+  trackLoginFill(fill: Promise<FilledPassword | undefined>, fillId?: string) {
+    this.clearLoginFill();
     const field = this.mostRecentlyFocusedField;
-    if (!field || !elementIsFillableFormField(field)) {
+    if (!fillId || !(field instanceof HTMLInputElement) || !this.isLoginSubmitField(field)) {
       return;
     }
 
-    for (let attempt = 0; attempt < SUBMIT_AFTER_FILL_ATTEMPTS; attempt++) {
-      // The fill types into the fields one after another: give it time to finish.
-      await new Promise((resolve) => globalThis.setTimeout(resolve, SUBMIT_AFTER_FILL_WAIT_MS));
-      if (!field.isConnected) {
-        return;
-      }
+    this.loginFill = {
+      fill,
+      fillId,
+      field,
+      form: field.form,
+      url: globalThis.location.href,
+      used: false,
+    };
+    this.loginFillTimeout = globalThis.setTimeout(
+      () => this.clearLoginFill(),
+      LOGIN_FILL_LIFETIME_MS,
+    );
+  }
 
-      const form = field.form;
-      const button =
-        (form ? await this.findSubmitButton(form) : null) ??
-        this.fieldsWithSubmitElements.get(field) ??
-        (await this.findClosestFormlessSubmitButton(field));
-      const scope = form ?? (button ? commonContainer(field, button) : null);
-      if (!scope) {
-        return;
-      }
-
-      const blocker = loginSubmitBlocker(scope);
-      if (blocker === LoginSubmitBlocker.NoPassword) {
-        // Still filling, or a username-only step: look again, then leave it to the user.
-        continue;
-      }
-      if (blocker != null) {
-        return;
-      }
-
-      if (button && isSubmitControlDisabled(button)) {
-        return;
-      }
-      // The page is about to navigate, which would keep the fill from being reported as done.
-      await this.sendExtensionMessage("updateIsFieldCurrentlyFilling", {
-        isFieldCurrentlyFilling: false,
-      });
-      if (button) {
-        button.click();
-      } else if (form instanceof HTMLFormElement) {
-        form.requestSubmit();
-      }
+  private async submitFilledLoginForm(fillId?: string) {
+    const pending = this.loginFill;
+    if (!pending || pending.fillId !== fillId || pending.used) {
       return;
+    }
+    pending.used = true;
+    const password = await pending.fill;
+    if (!password || pending !== this.loginFill) {
+      return;
+    }
+
+    const { field, form, url } = pending;
+    const target = loginSubmitTarget(field, password.element);
+    if (
+      !target ||
+      (!(target instanceof HTMLFormElement) &&
+        !(await this.domElementVisibilityService.isElementViewable(target)))
+    ) {
+      return;
+    }
+
+    // Navigation can prevent the background from hearing that the fill finished.
+    await this.sendExtensionMessage("updateIsFieldCurrentlyFilling", {
+      isFieldCurrentlyFilling: false,
+    });
+    if (pending !== this.loginFill) {
+      return;
+    }
+    this.clearLoginFill();
+    // The page can replace or reassign controls while the background answers.
+    // The field the list was under need not be the focused one any more: filling moves the focus
+    // on to the password field. What must still hold is that the focus has not left the form.
+    const focusedNow = this.mostRecentlyFocusedField;
+    if (
+      (focusedNow !== field &&
+        focusedNow !== password.element &&
+        (!(focusedNow instanceof HTMLInputElement) || focusedNow.form !== form || !form)) ||
+      !this.isLoginSubmitField(field) ||
+      !this.isLoginSubmitField(password.element as ElementWithOpId<HTMLInputElement>) ||
+      !field.isConnected ||
+      field.form !== form ||
+      globalThis.location.href !== url ||
+      !password.element.isConnected ||
+      password.element.ownerDocument !== document ||
+      password.element.value !== password.value ||
+      isReadonlyOrDisabledFormFieldElement(password.element) ||
+      target !== loginSubmitTarget(field, password.element)
+    ) {
+      return;
+    }
+
+    if (target instanceof HTMLFormElement) {
+      target.requestSubmit();
+    } else {
+      target.click();
     }
   }
 

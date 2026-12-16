@@ -1,5 +1,8 @@
 import { Fido2CredentialView } from "../../../vault/models/view/fido2-credential.view";
 
+/** Discovery matches a relying party even when the login has no saved URL. */
+export type DiscoveredCredential = Fido2CredentialView & { cipherId?: string };
+
 /**
  * This class represents an abstraction of the WebAuthn Authenticator model as described by W3C:
  * https://www.w3.org/TR/webauthn-3/#sctn-authenticator-model
@@ -41,7 +44,7 @@ export abstract class Fido2AuthenticatorService<ParentWindowReference> {
    * @param rpId The Relying Party's ID
    * @returns A promise that resolves with an array of discoverable credentials
    */
-  abstract silentCredentialDiscovery(rpId: string): Promise<Fido2CredentialView[]>;
+  abstract silentCredentialDiscovery(rpId: string): Promise<DiscoveredCredential[]>;
 }
 
 // FIXME: update to use a const object instead of a typescript enum

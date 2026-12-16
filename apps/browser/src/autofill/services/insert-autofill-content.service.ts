@@ -14,15 +14,18 @@ import {
 } from "../utils";
 
 import { DomElementVisibilityService } from "./abstractions/dom-element-visibility.service";
-import { InsertAutofillContentService as InsertAutofillContentServiceInterface } from "./abstractions/insert-autofill-content.service";
+import {
+  FilledPassword,
+  InsertAutofillContentService as InsertAutofillContentServiceInterface,
+} from "./abstractions/insert-autofill-content.service";
 import { CollectAutofillContentService } from "./collect-autofill-content.service";
 
 class InsertAutofillContentService implements InsertAutofillContentServiceInterface {
-  private readonly autofillInsertActions: AutofillInsertActions = {
+  private readonly autofillInsertActions = {
     fill_by_opid: ({ opid, value }) => this.handleFillFieldByOpidAction(opid, value),
     click_on_opid: ({ opid }) => this.handleClickOnFieldByOpidAction(opid),
     focus_by_opid: ({ opid }) => this.handleFocusOnFieldByOpidAction(opid),
-  };
+  } satisfies AutofillInsertActions;
   private showAnimations: boolean = true;
 
   /**
@@ -39,7 +42,7 @@ class InsertAutofillContentService implements InsertAutofillContentServiceInterf
    * data within the passed fill script object.
    * @param {AutofillScript} fillScript
    * @param {boolean} showAnimations
-   * @returns {Promise<void>}
+   * @returns The password written by this script, if there was exactly one.
    * @public
    */
   async fillForm(fillScript: AutofillScript, showAnimations: boolean = true) {
@@ -53,9 +56,16 @@ class InsertAutofillContentService implements InsertAutofillContentServiceInterf
       return;
     }
 
-    for (let index = 0; index < fillScript.script.length; index++) {
-      await this.runFillScriptAction(fillScript.script[index]);
+    let password: FilledPassword | undefined;
+    let multiplePasswords = false;
+    for (const action of fillScript.script) {
+      const written = await this.runFillScriptAction(action);
+      if (written) {
+        multiplePasswords ||= !!password;
+        password = written;
+      }
     }
+    return multiplePasswords ? undefined : password;
   }
 
   /**
@@ -122,26 +132,28 @@ class InsertAutofillContentService implements InsertAutofillContentServiceInterf
    * Runs the autofill action based on the action type and the opid.
    * Each action is subsequently delayed by 20 milliseconds.
    * @param {FillScript} [action, opid, value]
-   * @returns {Promise<void>}
    * @private
    */
-  private runFillScriptAction = ([action, opid, value]: FillScript): Promise<void> => {
+  private runFillScriptAction = ([action, opid, value]: FillScript): Promise<
+    FilledPassword | undefined
+  > => {
     if (!opid || !this.autofillInsertActions[action]) {
-      return Promise.resolve();
+      return Promise.resolve(undefined);
     }
 
     const delayActionsInMilliseconds = 20;
     return new Promise((resolve) =>
       setTimeout(() => {
         if (action === FillScriptActionTypes.fill_by_opid && !!value?.length) {
-          this.autofillInsertActions.fill_by_opid({ opid, value });
+          resolve(this.autofillInsertActions.fill_by_opid({ opid, value }));
+          return;
         } else if (action === FillScriptActionTypes.click_on_opid) {
           this.autofillInsertActions.click_on_opid({ opid });
         } else if (action === FillScriptActionTypes.focus_by_opid) {
           this.autofillInsertActions.focus_by_opid({ opid });
         }
 
-        resolve();
+        resolve(undefined);
       }, delayActionsInMilliseconds),
     );
   };
@@ -154,7 +166,7 @@ class InsertAutofillContentService implements InsertAutofillContentServiceInterf
    */
   private handleFillFieldByOpidAction(opid: string, value: string) {
     const element = this.collectAutofillContentService.getAutofillFieldElementByOpid(opid);
-    this.insertValueIntoField(element, value);
+    return this.insertValueIntoField(element, value);
   }
 
   /**
@@ -226,6 +238,13 @@ class InsertAutofillContentService implements InsertAutofillContentServiceInterf
     }
 
     this.handleInsertValueAndTriggerSimulatedEvents(element, () => (element.value = value));
+    if (
+      element instanceof HTMLInputElement &&
+      element.type === "password" &&
+      element.value === value
+    ) {
+      return { element, value };
+    }
   }
 
   /**

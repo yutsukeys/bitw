@@ -25,6 +25,25 @@ describe("findPasskeySignInControl", () => {
     expect(findPasskeySignInControl()?.id).toBe("x");
   });
 
+  it("skips passkey help and support links before the sign-in action", () => {
+    page(
+      '<a href="/faq">Passkey FAQ</a><a href="/help">How to sign in with a passkey</a><button id="go">Sign in with a passkey</button>',
+    );
+    expect(findPasskeySignInControl()?.id).toBe("go");
+  });
+
+  it("leaves informational links alone even when they are the only match", () => {
+    page(
+      '<a href="/docs">Passkey</a><button>Passkey help</button><a href="/faq">通行密钥常见问题</a>',
+    );
+    expect(findPasskeySignInControl()).toBeNull();
+  });
+
+  it("does not infer a passkey action from a link destination alone", () => {
+    page('<a href="/login?next=/passkeys">Log in</a>');
+    expect(findPasskeySignInControl()).toBeNull();
+  });
+
   it("does not take a control that registers or manages passkeys", () => {
     page(
       '<button>登记新 passkey</button><button>Add a passkey</button><a href="/help">Learn about passkeys</a><button>Manage passkeys</button>',

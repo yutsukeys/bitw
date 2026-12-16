@@ -7,7 +7,7 @@ import { FocusableElement } from "tabbable";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 import { EVENTS } from "@bitwarden/common/autofill/constants";
 import { Theme, ThemeTypes } from "@bitwarden/common/platform/enums";
-import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
+import { CipherRepromptType, CipherType, toCipherTypeName } from "@bitwarden/common/vault/enums";
 
 import {
   InlineMenuCipherData,
@@ -43,6 +43,7 @@ import {
 } from "../../../../utils/svg-icons";
 import {
   AutofillInlineMenuListWindowMessageHandlers,
+  INLINE_MENU_LIST_MAX_HEIGHT,
   InlineMenuPasskeyNotice,
   InlineMenuPasskeyRegistration,
   InlineMenuPasskeyRegistrationLogin,
@@ -125,7 +126,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   private ciphersListHeight = 0;
   /** The height the top frame can fit the list into when the field lacks room (0: no cap). */
   private listMaxHeight = 0;
-  private isPasskeyAuthInProgress = false;
+  private passkeyAuthTimeout?: ReturnType<typeof setTimeout>;
   private authStatus: AuthenticationStatus = AuthenticationStatus.Locked;
   private isInitialized = false;
   private useLitComponents = false;
@@ -384,13 +385,13 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     panel.append(title, subtitle);
 
     this.fillConfirmationShownAt = globalThis.performance.now();
-    const save = (inlineMenuCipherId?: string) =>
-      this.postMessageToParent({ command: "saveInlineMenuPasskey", inlineMenuCipherId });
 
     const actions = globalThis.document.createElement("div");
     actions.classList.add("inline-menu-fill-confirm-actions");
 
-    const asNewLogin = this.buildFillConfirmationButton("savePasskeyNewLogin", () => save());
+    const asNewLogin = this.buildFillConfirmationButton("savePasskeyNewLogin", () =>
+      this.savePasskey(),
+    );
     asNewLogin.classList.add("inline-menu-fill-confirm-button--primary");
     actions.appendChild(asNewLogin);
 
@@ -406,7 +407,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
         this.choosePasskeyRegistrationLogin(registration, login),
       );
       toLogin.classList.add("inline-menu-fill-confirm-button--secondary");
-      toLogin.textContent = [login.name, login.username].filter(Boolean).join(" · ");
+      toLogin.textContent = this.registrationLoginLabel(registration, login);
       toLogin.setAttribute("title", toLogin.textContent);
       actions.appendChild(toLogin);
     }
@@ -419,6 +420,33 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     panel.appendChild(actions);
     this.inlineMenuListContainer.appendChild(panel);
+    this.sizeRegistrationPanel(panel);
+  }
+
+  private registrationLoginLabel(
+    registration: InlineMenuPasskeyRegistration,
+    login: InlineMenuPasskeyRegistrationLogin,
+  ) {
+    return (
+      [login.name, login.username].filter((part) => part?.trim()).join(" · ") ||
+      registration.credentialName?.trim() ||
+      this.getTranslation("typePasskey") ||
+      "Passkey"
+    );
+  }
+
+  private sizeRegistrationPanel(panel: HTMLElement) {
+    // The iframe hides overflow, so the last account and Cancel must scroll into view here.
+    panel.style.overflowY = "auto";
+    panel.style.maxHeight = `${this.listMaxHeight || INLINE_MENU_LIST_MAX_HEIGHT}px`;
+  }
+
+  private savePasskey(inlineMenuCipherId?: string) {
+    // All choices answer the same request, even while a new login is still being saved.
+    for (const button of this.inlineMenuListContainer.querySelectorAll("button")) {
+      button.disabled = true;
+    }
+    this.postMessageToParent({ command: "saveInlineMenuPasskey", inlineMenuCipherId });
   }
 
   /**
@@ -439,7 +467,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       this.resetInlineMenuContainer();
       this.buildPasskeyRegistrationPanel(registration);
     };
-    const label = [login.name, login.username].filter(Boolean).join(" · ");
+    const label = this.registrationLoginLabel(registration, login);
     const { inlineMenuCipherId } = login;
 
     if (login.hasPasskey && !overwriteConfirmed) {
@@ -476,6 +504,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
       panel.append(title, subtitle, note, actions);
       this.inlineMenuListContainer.appendChild(panel);
+      this.sizeRegistrationPanel(panel);
       return;
     }
 
@@ -493,14 +522,19 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
             masterPassword,
           }),
         secondaryLabelKey: "back",
-        onSecondary: back,
+        onSecondary: () => {
+          // A rejected password re-enables the choice once verification has finished.
+          if (!this.masterPasswordPanel?.submit.disabled) {
+            back();
+          }
+        },
       });
       this.inlineMenuListContainer.appendChild(panel);
       this.masterPasswordPanel?.input.focus();
       return;
     }
 
-    this.postMessageToParent({ command: "saveInlineMenuPasskey", inlineMenuCipherId });
+    this.savePasskey(inlineMenuCipherId);
   }
 
   /**
@@ -644,7 +678,14 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
           masterPassword,
         }),
       secondaryLabelKey: "back",
-      onSecondary: () => this.postMessageToParent({ command: "refreshOverlayCiphers" }),
+      onSecondary: () => {
+        if (this.searchMode) {
+          this.restoreSearchResults();
+          return;
+        }
+        this.masterPasswordPanel = undefined;
+        this.postMessageToParent({ command: "refreshOverlayCiphers" });
+      },
     });
     this.inlineMenuListContainer.appendChild(panel);
     this.masterPasswordPanel?.input.focus();
@@ -1288,7 +1329,10 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return;
     }
 
-    if (this.isPasskeyAuthInProgress) {
+    if (
+      this.passkeyAuthTimeout !== undefined ||
+      (this.masterPasswordPanel && this.authStatus === AuthenticationStatus.Unlocked)
+    ) {
       return;
     }
 
@@ -1303,7 +1347,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     this.searchInputElement = undefined;
     this.searchClearButtonElement = undefined;
 
-    this.ciphers = this.getFilteredCiphersForTotpField(ciphers);
+    this.ciphers = this.getFilteredCiphersForTotpField(ciphers).map(this.withRowLabel);
     this.currentCipherIndex = 0;
     this.otherSitesHeading = otherSitesHeading;
     this.otherSitesHeadingElement = undefined;
@@ -1349,6 +1393,32 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     this.inlineMenuListContainer.classList.add("inline-menu-list-container--with-new-item-button");
     this.newItemButtonElement!.addEventListener(EVENTS.KEYUP, this.handleNewItemButtonKeyUpEvent);
   }
+
+  /** Both renderers need a readable label even when the site supplies no passkey names. */
+  private withRowLabel = (cipher: InlineMenuCipherData): InlineMenuCipherData => {
+    const { login } = cipher;
+    if (
+      cipher.name?.trim() ||
+      login?.username?.trim() ||
+      login?.passkey?.userName?.trim() ||
+      login?.passkey?.rpName?.trim() ||
+      cipher.card?.trim() ||
+      cipher.identity?.fullName?.trim() ||
+      cipher.identity?.username?.trim()
+    ) {
+      return cipher;
+    }
+
+    // The icon service puts the saved site's hostname just before /icon.png.
+    const host =
+      cipher.searchResult?.savedHost?.trim() ||
+      login?.otherSite?.host?.trim() ||
+      cipher.icon?.image?.match(/\/([\w.-]+)\/icon\.png$/)?.[1];
+    const label = login?.passkey
+      ? this.getTranslation("typePasskey") || "Passkey"
+      : toCipherTypeName(cipher.type);
+    return { ...cipher, name: host || label || "Item" };
+  };
 
   private renderLitCipherList() {
     this.renderLit(
@@ -1459,6 +1529,8 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    * Disconnect Lit first so ref cleanups run before the host
    */
   private resetInlineMenuContainer() {
+    clearTimeout(this.passkeyAuthTimeout);
+    this.passkeyAuthTimeout = undefined;
     if (this.inlineMenuListContainer) {
       if (this.litCipherListScrollElement) {
         this.litCipherListScrollElement.removeEventListener(
@@ -2296,7 +2368,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     // A login with a username leads with the username: on a login form it is what tells the
     // accounts for one site apart. The item name (and the saved host, when shown) follows.
-    const leadingUsername = cipher.login?.username;
+    const leadingUsername = cipher.login?.username?.trim() ? cipher.login.username : "";
     if (
       cipher.type === CipherType.Login &&
       leadingUsername &&
@@ -2454,13 +2526,14 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return cipherDetailsElement;
     }
 
-    const rpName = cipher.name !== passkey.rpName ? passkey.rpName : "";
-    const username = login.username || passkey.userName;
+    const rpName = cipher.name !== passkey.rpName ? passkey.rpName?.trim() : "";
+    const username = login.username?.trim() || passkey.userName;
 
     // The icon must stay visible even when the site name repeats and there is no username.
     const subtitle = globalThis.document.createElement("span");
     subtitle.classList.add("cipher-subtitle", "cipher-subtitle--passkey");
-    subtitle.title = rpName || username || this.getTranslation("typePasskey");
+    const passkeyLabel = this.getTranslation("typePasskey");
+    subtitle.title = rpName || username || (cipher.name === passkeyLabel ? "" : passkeyLabel);
     subtitle.append(buildSvgDomElement(passkeyIcon), subtitle.title);
     cipherDetailsElement.appendChild(subtitle);
 
@@ -2476,7 +2549,6 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    * Creates an indicator for the user that the passkey is being authenticated.
    */
   private createPasskeyAuthenticatingLoader() {
-    this.isPasskeyAuthInProgress = true;
     this.resetInlineMenuContainer();
 
     if (this.useLitComponents) {
@@ -2502,8 +2574,8 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       this.inlineMenuListContainer.append(passkeyAuthenticatingLoader);
     }
 
-    globalThis.setTimeout(() => {
-      this.isPasskeyAuthInProgress = false;
+    this.passkeyAuthTimeout = globalThis.setTimeout(() => {
+      this.passkeyAuthTimeout = undefined;
       this.postMessageToParent({ command: "checkAutofillInlineMenuButtonFocused" });
     }, 4000);
   }
@@ -3013,7 +3085,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     }
 
     this.latestSearchResults = message;
-    if (this.fillConfirmationElement) {
+    if (this.fillConfirmationElement || this.masterPasswordPanel) {
       return;
     }
 
@@ -3034,7 +3106,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     hasMore,
   }: UpdateAutofillInlineMenuListSearchResultsMessage) {
     this.removeElementsAfterSearchRow();
-    this.ciphers = Array.isArray(ciphers) ? ciphers : [];
+    this.ciphers = Array.isArray(ciphers) ? ciphers.map(this.withRowLabel) : [];
     this.currentCipherIndex = 0;
     this.searchHasMore = !!hasMore;
     this.otherSitesHeadingElement = undefined;
@@ -3200,6 +3272,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     button.addEventListener(EVENTS.CLICK, (event: MouseEvent) => {
       if (
         !EventSecurity.isEventTrusted(event) ||
+        button.disabled ||
         globalThis.performance.now() - this.fillConfirmationShownAt <
           FILL_CONFIRMATION_CLICK_GUARD_MS
       ) {
@@ -3235,6 +3308,10 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return;
     }
 
+    this.restoreSearchResults();
+  }
+
+  private restoreSearchResults() {
     this.resetInlineMenuContainer();
     if (this.searchRowElement) {
       this.inlineMenuListContainer.appendChild(this.searchRowElement);
@@ -3394,6 +3471,13 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    */
   private handleUpdateListMaxHeight({ maxHeight }: UpdateAutofillInlineMenuListMaxHeightMessage) {
     this.listMaxHeight = maxHeight > 0 ? maxHeight : 0;
+    const panel = this.inlineMenuListContainer?.querySelector<HTMLElement>(
+      ".inline-menu-passkey-registration",
+    );
+    if (panel) {
+      this.sizeRegistrationPanel(panel);
+      return;
+    }
     const scrollElement = this.ciphersList;
     if (!scrollElement?.isConnected) {
       return;
@@ -3420,6 +3504,12 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    * @param height - The list container's current height
    */
   private getListHeightWithoutMaxHeight(height: number) {
+    const panel = this.inlineMenuListContainer.querySelector<HTMLElement>(
+      ".inline-menu-passkey-registration",
+    );
+    if (panel) {
+      return Math.min(panel.scrollHeight, INLINE_MENU_LIST_MAX_HEIGHT);
+    }
     const scrollElement = this.ciphersList;
     if (!scrollElement?.isConnected || !scrollElement.style.maxHeight) {
       return height;

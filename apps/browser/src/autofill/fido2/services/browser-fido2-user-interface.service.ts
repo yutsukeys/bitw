@@ -20,6 +20,7 @@ import { UserRequestedFallbackAbortReason } from "@bitwarden/common/platform/abs
 import {
   Fido2UserInterfaceService as Fido2UserInterfaceServiceAbstraction,
   Fido2UserInterfaceSession,
+  NewCredentialConfirmation,
   NewCredentialParams,
   PickCredentialParams,
 } from "@bitwarden/common/platform/abstractions/fido2/fido2-user-interface.service.abstraction";
@@ -119,6 +120,7 @@ export type BrowserFido2Message = { sessionId: string } & (
  */
 export type BrowserFido2ParentWindowReference = chrome.tabs.Tab & {
   requestFrameUrl: string | undefined;
+  requestFrameId?: number;
 };
 
 /**
@@ -160,9 +162,7 @@ export interface Fido2InPageUserInterface {
     tab: chrome.tabs.Tab,
     params: NewCredentialParams,
     abortController: AbortController,
-  ): Promise<
-    { cipherId: string; userVerified: boolean } | typeof FIDO2_IN_PAGE_DECLINED | undefined
-  >;
+  ): Promise<NewCredentialConfirmation | typeof FIDO2_IN_PAGE_DECLINED | undefined>;
 }
 
 export class BrowserFido2UserInterfaceService implements Fido2UserInterfaceServiceAbstraction<BrowserFido2ParentWindowReference> {
@@ -319,7 +319,7 @@ export class BrowserFido2UserInterfaceSession implements Fido2UserInterfaceSessi
     userHandle,
     userVerification,
     rpId,
-  }: NewCredentialParams): Promise<{ cipherId: string; userVerified: boolean }> {
+  }: NewCredentialParams): Promise<NewCredentialConfirmation> {
     const onPage = await this.inPage
       ?.confirmNewCredential(
         this.tab,

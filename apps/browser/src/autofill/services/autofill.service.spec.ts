@@ -923,6 +923,21 @@ describe("AutofillService", () => {
       expect(autofillResult).toEqual({ outcome: AutofillOutcome.Filled });
     });
 
+    it("passes the inline login fill id to the document applying the script", async () => {
+      jest
+        .spyOn(billingAccountProfileStateService, "hasPremiumFromAnySource$")
+        .mockReturnValue(of(true));
+      await autofillService.doAutoFill({ ...autofillOptions, fillId: "selection" });
+
+      const page = autofillOptions.pageDetails[0];
+      expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(
+        page.tab.id,
+        expect.objectContaining({ command: "fillForm", fillId: "selection" }),
+        { frameId: page.frameId },
+        expect.any(Function),
+      );
+    });
+
     it("sends showAnimations as false when enableAutofillAnimation$ emits false", async () => {
       enableAutofillAnimationMock$.next(false);
 

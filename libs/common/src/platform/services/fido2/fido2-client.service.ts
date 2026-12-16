@@ -352,82 +352,74 @@ export class Fido2ClientService<
       throw new FallbackRequestedError();
     }
 
-    let assumeUserPresence = false;
-    let masterPasswordVerified = false;
-    const picked = await this.pickInPage(params, window, abortController);
-    if (picked === FIDO2_IN_PAGE_PICK_DECLINED) {
-      // The user saw their passkeys and chose none: a cancelled sign-in, the same as closing
-      // the window. Handing over to the browser instead would raise its own passkey dialog on
-      // every stray click.
-      this.logService?.info(`[Fido2Client] The user chose no passkey on the page`);
-      throw new DOMException(
-        "The operation either timed out or was not allowed.",
-        "NotAllowedError",
-      );
-    }
-    if (picked !== undefined) {
-      params.allowedCredentials = [{ id: encodeCredentialId(picked.credentialId) }];
-      assumeUserPresence = true;
-      masterPasswordVerified = picked.masterPasswordVerified === true;
-    }
-
-    const getAssertionParams = mapToGetAssertionParams({
-      params,
-      clientDataHash,
-      assumeUserPresence,
-      masterPasswordVerified,
-    });
-
     if (abortController.signal.aborted) {
-      this.logService?.info(`[Fido2Client] Aborted with AbortController`);
       throw new DOMException("The operation either timed out or was not allowed.", "AbortError");
     }
-
     const timeoutSubscription = this.setAbortTimeout(
       abortController,
-      getAssertionParams.requireUserVerification,
+      requiresUserVerification(params),
       params.timeout,
     );
-
-    let getAssertionResult;
     try {
-      getAssertionResult = await this.authenticator.getAssertion(
-        getAssertionParams,
-        window,
-        abortController,
-      );
-    } catch (error) {
-      if (
-        abortController.signal.aborted &&
-        abortController.signal.reason === UserRequestedFallbackAbortReason
-      ) {
-        this.logService?.info(`[Fido2Client] Aborting because user requested fallback`);
-        throw new FallbackRequestedError();
+      const picked = await this.pickInPage(params, window, abortController);
+      if (abortController.signal.aborted) {
+        throw new DOMException("The operation either timed out or was not allowed.", "AbortError");
+      }
+      if (picked === FIDO2_IN_PAGE_PICK_DECLINED) {
+        throw new DOMException(
+          "The operation either timed out or was not allowed.",
+          "NotAllowedError",
+        );
+      }
+      if (picked !== undefined) {
+        params.allowedCredentials = [{ id: encodeCredentialId(picked.credentialId) }];
+      }
+      const getAssertionParams = mapToGetAssertionParams({
+        params,
+        clientDataHash,
+        assumeUserPresence: picked !== undefined,
+        masterPasswordVerified: picked?.masterPasswordVerified === true,
+      });
+      let getAssertionResult;
+      try {
+        getAssertionResult = await this.authenticator.getAssertion(
+          getAssertionParams,
+          window,
+          abortController,
+        );
+      } catch (error) {
+        if (
+          abortController.signal.aborted &&
+          abortController.signal.reason === UserRequestedFallbackAbortReason
+        ) {
+          this.logService?.info(`[Fido2Client] Aborting because user requested fallback`);
+          throw new FallbackRequestedError();
+        }
+
+        if (
+          error instanceof Fido2AuthenticatorError &&
+          error.errorCode === Fido2AuthenticatorErrorCode.InvalidState
+        ) {
+          this.logService?.warning(`[Fido2Client] Unknown error: ${error}`);
+          throw new DOMException("Unknown error occured.", "InvalidStateError");
+        }
+
+        this.logService?.info(`[Fido2Client] Aborted by user: ${error}`);
+        throw new DOMException(
+          "The operation either timed out or was not allowed.",
+          "NotAllowedError",
+        );
       }
 
-      if (
-        error instanceof Fido2AuthenticatorError &&
-        error.errorCode === Fido2AuthenticatorErrorCode.InvalidState
-      ) {
-        this.logService?.warning(`[Fido2Client] Unknown error: ${error}`);
-        throw new DOMException("Unknown error occured.", "InvalidStateError");
+      if (abortController.signal.aborted) {
+        this.logService?.info(`[Fido2Client] Aborted with AbortController`);
+        throw new DOMException("The operation either timed out or was not allowed.", "AbortError");
       }
 
-      this.logService?.info(`[Fido2Client] Aborted by user: ${error}`);
-      throw new DOMException(
-        "The operation either timed out or was not allowed.",
-        "NotAllowedError",
-      );
+      return this.generateAssertCredentialResult(getAssertionResult, clientDataJSONBytes);
+    } finally {
+      timeoutSubscription?.unsubscribe();
     }
-
-    if (abortController.signal.aborted) {
-      this.logService?.info(`[Fido2Client] Aborted with AbortController`);
-      throw new DOMException("The operation either timed out or was not allowed.", "AbortError");
-    }
-
-    timeoutSubscription?.unsubscribe();
-
-    return this.generateAssertCredentialResult(getAssertionResult, clientDataJSONBytes);
   }
 
   /**
@@ -489,6 +481,9 @@ export class Fido2ClientService<
   ): Promise<AssertCredentialResult> {
     let getAssertionResult;
     let assumeUserPresence = false;
+    // A refresh can outlive its request while discovery is reading the vault.
+    const tabId = (tab as { id: number }).id;
+    let retrying = false;
     while (!getAssertionResult) {
       const authStatus = await firstValueFrom(this.authService.activeAccountStatus$);
       const availableCredentials =
@@ -498,11 +493,15 @@ export class Fido2ClientService<
       this.logService?.info(
         `[Fido2Client] started mediated request, available credentials: ${availableCredentials.length}`,
       );
+      if (
+        retrying &&
+        this.requestManager.getActiveRequest(tabId)?.signal !== abortController.signal
+      ) {
+        throw new DOMException("The operation either timed out or was not allowed.", "AbortError");
+      }
+      retrying = true;
       const requestResult = await this.requestManager.newActiveRequest(
-        // TODO: This isn't correct, but this.requestManager.newActiveRequest expects a number,
-        // while this class is currently generic over ParentWindowReference.
-        // Consider moving requestManager into browser and adding support for ParentWindowReference => tab.id
-        (tab as any).id,
+        tabId,
         availableCredentials,
         abortController,
       );
@@ -512,7 +511,7 @@ export class Fido2ClientService<
       }
 
       if (requestResult.type === Fido2ActiveRequestEvents.Abort) {
-        break;
+        throw new DOMException("The operation either timed out or was not allowed.", "AbortError");
       }
 
       params.allowedCredentials = [{ id: encodeCredentialId(requestResult.credentialId) }];
@@ -647,6 +646,14 @@ function encodeCredentialId(credentialId: string): string {
   return Fido2Utils.arrayToString(raw);
 }
 
+function requiresUserVerification(params: AssertCredentialParams) {
+  return (
+    params.userVerification === "required" ||
+    params.userVerification === "preferred" ||
+    params.userVerification === undefined
+  );
+}
+
 /**
  * Convert data gathered by the WebAuthn Client to a format that can be used by the authenticator.
  */
@@ -667,10 +674,7 @@ function mapToGetAssertionParams({
       type: "public-key",
     }));
 
-  const requireUserVerification =
-    params.userVerification === "required" ||
-    params.userVerification === "preferred" ||
-    params.userVerification === undefined;
+  const requireUserVerification = requiresUserVerification(params);
 
   return {
     rpId: params.rpId,

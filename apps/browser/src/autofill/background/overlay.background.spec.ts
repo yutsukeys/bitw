@@ -2700,6 +2700,7 @@ describe("OverlayBackground", () => {
             "inline-menu-cipher-0",
             mock<CipherView>({
               type: CipherType.Login,
+              name: "",
               login: {
                 username: "username1",
                 password: "password1",
@@ -3075,6 +3076,43 @@ describe("OverlayBackground", () => {
         expect(await ask(page("https://other.example.org/"))).toBe(true);
       });
 
+      it.each(["typed", "auto_bookmark"])(
+        "offers again when the user comes back to the site by a %s visit in the same tab",
+        async (transitionType) => {
+          expect(await ask(page("https://example.com/login"))).toBe(true);
+          await turnDown(page("https://example.com/login"));
+          expect(await ask(page("https://example.com/login"))).toBe(false);
+
+          triggerWebNavigationOnCommittedEvent(
+            mock<chrome.webNavigation.WebNavigationTransitionCallbackDetails>({
+              tabId: 7,
+              frameId: 0,
+              transitionType,
+            }),
+          );
+
+          expect(await ask(page("https://example.com/login"))).toBe(true);
+        },
+      );
+
+      it.each(["reload", "link", "form_submit"])(
+        "keeps the no through a %s in the same tab",
+        async (transitionType) => {
+          expect(await ask(page("https://example.com/login"))).toBe(true);
+          await turnDown(page("https://example.com/login"));
+
+          triggerWebNavigationOnCommittedEvent(
+            mock<chrome.webNavigation.WebNavigationTransitionCallbackDetails>({
+              tabId: 7,
+              frameId: 0,
+              transitionType,
+            }),
+          );
+
+          expect(await ask(page("https://example.com/login"))).toBe(false);
+        },
+      );
+
       it("takes a no only from the page that was offered the logins", async () => {
         expect(await ask(page("https://example.com/login"))).toBe(true);
         await turnDown(page("https://example.com/login", 7, 3));
@@ -3173,15 +3211,24 @@ describe("OverlayBackground", () => {
       const tabId = 7;
       const tab = createChromeTabMock({ id: tabId, url: "https://example.com/login" });
       const credentials = [
-        mock<Fido2CredentialView>({ credentialId: "credential-a" }),
-        mock<Fido2CredentialView>({ credentialId: "credential-b" }),
+        Object.assign(new Fido2CredentialView(), { credentialId: "credential-a" }),
+        Object.assign(new Fido2CredentialView(), { credentialId: "credential-b" }),
       ];
       let pageOffers: boolean;
       let offered: number;
-      const preselect = (over: Partial<{ tabId: number; credentialId: string; until: number }>) =>
+      const preselect = (
+        over: Partial<{
+          tabId: number;
+          credentialId: string;
+          until: number;
+          masterPasswordVerified: boolean;
+        }>,
+      ) =>
         (overlayBackground["preselectedPasskey"] = {
           tabId,
           credentialId: "credential-b",
+          origin: "https://example.com",
+          frameId: 0,
           until: Date.now() + 10_000,
           ...over,
         });
@@ -3225,6 +3272,87 @@ describe("OverlayBackground", () => {
         expect(offered).toBe(1);
       });
 
+      it("forgets a verified choice on a same-origin reload", async () => {
+        preselect({ masterPasswordVerified: true });
+        overlayBackground["handleWebNavigationOnCommitted"](
+          mock<chrome.webNavigation.WebNavigationTransitionCallbackDetails>({ tabId, frameId: 0 }),
+        );
+        pageOffers = false;
+        expect(await pick()).toBeUndefined();
+      });
+
+      it("does not reuse a selection from another origin", async () => {
+        preselect({});
+        pageOffers = false;
+        expect(
+          await overlayBackground.pickPasskeyInPage(
+            { ...tab, url: "https://other.example.com" },
+            credentials,
+            new AbortController(),
+          ),
+        ).toBeUndefined();
+      });
+
+      it("stops waiting when the page aborts with the list open", async () => {
+        const controller = new AbortController();
+        const answer = overlayBackground.pickPasskeyInPage(tab, credentials, controller);
+        await flushPromises();
+        controller.abort();
+        await flushPromises();
+        expect(fido2ActiveRequestManager.getActiveRequest(tabId)).toBeUndefined();
+        await expect(answer).resolves.toBeUndefined();
+      });
+
+      it("leaves a replacement request alone when the picker closes", async () => {
+        const answer = pick();
+        await flushPromises();
+        const next = fido2ActiveRequestManager.newActiveRequest(tabId, [], new AbortController());
+        await flushPromises();
+        expect(fido2ActiveRequestManager.getActiveRequest(tabId)?.credentials).toEqual([]);
+        fido2ActiveRequestManager.removeActiveRequest(tabId);
+        await next;
+        await expect(answer).resolves.toBe("declined");
+      });
+
+      it("offers a discovered passkey without a matching address only as a passkey", async () => {
+        const cipher = new CipherView();
+        cipher.id = "imported";
+        cipher.type = CipherType.Login;
+        cipher.name = "";
+        cipher.login = new LoginView();
+        cipher.login.password = "password";
+        const credential = Object.assign(new Fido2CredentialView(), {
+          credentialId: "credential-a",
+          rpId: "example.com",
+          cipherId: cipher.id,
+        });
+        cipher.login.fido2Credentials = [credential];
+        cipherService.getAllDecryptedForIds.mockResolvedValue([cipher]);
+        overlayBackground["focusedFieldData"] = createFocusedFieldDataMock({ tabId });
+        const answer = overlayBackground.pickPasskeyInPage(
+          tab,
+          [credential],
+          new AbortController(),
+        );
+        await flushPromises();
+        const rows = await overlayBackground["getInlineMenuCipherData"]();
+        const port = mock<chrome.runtime.Port>({ sender: { tab } });
+        await overlayBackground["fillInlineMenuCipher"](
+          { command: "fillCipher", inlineMenuCipherId: rows[0].id, usePasskey: false },
+          port,
+        );
+        expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+        await overlayBackground["fillInlineMenuCipher"](
+          { command: "fillCipher", inlineMenuCipherId: rows[0].id, usePasskey: true },
+          port,
+        );
+        expect(await answer).toMatchObject({ credentialId: credential.credentialId });
+        expect(rows).toMatchObject([
+          { name: "example.com", login: { passkey: { rpName: "example.com", userName: "" } } },
+        ]);
+        expect(overlayBackground["inlineMenuCiphers"].size).toBe(0);
+      });
+
       it("puts the request's passkeys in the list and answers with the one the user clicks", async () => {
         const answer = pick();
         await flushPromises();
@@ -3260,7 +3388,7 @@ describe("OverlayBackground", () => {
       });
 
       it("passes on that the user gave the item's master password when choosing", async () => {
-        preselect({ masterPasswordVerified: true } as any);
+        preselect({ masterPasswordVerified: true });
 
         expect(await pick()).toEqual({
           credentialId: "credential-b",
@@ -3373,6 +3501,7 @@ describe("OverlayBackground", () => {
         mock<CipherView>({
           id,
           name: `Login ${id}`,
+          revisionDate: new Date(1234),
           type: CipherType.Login,
           edit: true,
           isDeleted: false,
@@ -3398,7 +3527,6 @@ describe("OverlayBackground", () => {
           login("with-passkey", { login: { username: "u", hasFido2Credentials: true } }),
           login("protected", { reprompt: CipherRepromptType.Password }),
         ]);
-        cipherService.createWithServer.mockResolvedValue(mock<CipherView>({ id: "new-login" }));
         jest
           .spyOn(BrowserApi, "tabSendMessage")
           .mockImplementation(async (_tab, message: any) =>
@@ -3473,7 +3601,11 @@ describe("OverlayBackground", () => {
             listSender(),
           );
 
-          expect(await answer).toEqual({ cipherId: "protected", userVerified: true });
+          expect(await answer).toMatchObject({
+            cipherId: "protected",
+            userVerified: true,
+            expected: { reprompt: CipherRepromptType.Password },
+          });
         });
 
         it.each([["wrong"], [undefined]])(
@@ -3497,17 +3629,53 @@ describe("OverlayBackground", () => {
         );
       });
 
+      it("accepts a double click once and leaves the draft unsaved until it has a passkey", async () => {
+        const answer = ask();
+        await flushPromises();
+        await Promise.all(
+          [1, 2].map(() =>
+            overlayBackground["saveInlineMenuPasskey"]({ command: "fillCipher" }, listSender()),
+          ),
+        );
+        expect(cipherService.createWithServer).not.toHaveBeenCalled();
+        expect(await answer).toMatchObject({ newLogin: { name: "Example" }, userId: mockUserId });
+      });
+
       it("creates a new login for the passkey when the user chooses that", async () => {
         const answer = ask();
         await flushPromises();
 
         await overlayBackground["saveInlineMenuPasskey"]({ command: "fillCipher" }, listSender());
 
-        expect(await answer).toEqual({ cipherId: "new-login", userVerified: true });
-        const [created] = cipherService.createWithServer.mock.calls[0];
+        const result = await answer;
+        expect(result).toMatchObject({ userId: mockUserId, userVerified: true });
+        if (!result || result === "declined") {
+          throw new Error("Expected a new login");
+        }
+        const created = result.newLogin;
         expect(created).toMatchObject({ name: "Example", type: CipherType.Login });
         expect(created.login).toMatchObject({ username: "me" });
         expect(created.login.uris[0].uri).toBe("https://example.com/account");
+      });
+
+      it("keeps the registration approval tied to the item as displayed", async () => {
+        const offered = login("a");
+        cipherService.getAllDecryptedForUrl.mockResolvedValue([offered]);
+        const answer = ask();
+        await flushPromises();
+        offered.revisionDate = new Date(5678);
+        offered.login.fido2Credentials = [
+          Object.assign(new Fido2CredentialView(), { credentialId: "new" }),
+        ];
+
+        await overlayBackground["saveInlineMenuPasskey"](
+          { command: "fillCipher", inlineMenuCipherId: "passkey-login-0" },
+          listSender(),
+        );
+
+        expect(await answer).toMatchObject({
+          expected: { revision: 1234, credentialId: undefined },
+        });
       });
 
       it("adds the passkey to the login the user chooses", async () => {
@@ -3519,7 +3687,11 @@ describe("OverlayBackground", () => {
           listSender(),
         );
 
-        expect(await answer).toEqual({ cipherId: "a", userVerified: true });
+        expect(await answer).toMatchObject({
+          cipherId: "a",
+          userVerified: true,
+          expected: { userId: mockUserId, revision: 1234, reprompt: CipherRepromptType.None },
+        });
         expect(cipherService.createWithServer).not.toHaveBeenCalled();
       });
 
@@ -3687,6 +3859,31 @@ describe("OverlayBackground", () => {
           .mockResolvedValue(createChromeTabMock({ id: 7, url: "https://login.example.com/" }));
       });
 
+      it.each([
+        ["", "https://accounts.example.com/sign-in", "accounts.example.com"],
+        ["  ", undefined, "example.com"],
+        ["My login", "https://example.com", "My login"],
+      ])("names the passkey row for %p and %p", async (name, uri, expected) => {
+        const cipher = new CipherView();
+        cipher.type = CipherType.Login;
+        cipher.name = name;
+        cipher.login = new LoginView();
+        if (uri) {
+          cipher.login.uris = [Object.assign(new LoginUriView(), { uri })];
+        }
+        cipher.login.fido2Credentials = [
+          Object.assign(new Fido2CredentialView(), { rpId: "example.com" }),
+        ];
+        const row = await overlayBackground["buildCipherData"]({
+          inlineMenuCipherId: "row",
+          cipher,
+          iconsServerUrl: null,
+          hasPasskey: true,
+        });
+        expect(row.name).toBe(expected);
+        expect(row.login.passkey).toEqual({ rpName: "example.com", userName: "" });
+      });
+
       it("offers the site's passkey before the page asks, when the page has a passkey sign-in", async () => {
         overlayBackground["focusedFieldData"] = { tabId: 7, canStartPasskeySignIn: true } as any;
 
@@ -3709,8 +3906,12 @@ describe("OverlayBackground", () => {
 
       it("offers the passkeys of a request the page made, whatever the field says", async () => {
         overlayBackground["focusedFieldData"] = { tabId: 7 } as any;
-        overlayBackground["passkeyRequestTabs"].add(7);
-        overlayBackground["inlineMenuFido2Credentials"].add("c1");
+        overlayBackground["passkeyRequestTabs"].set(7, new Map());
+        void fido2ActiveRequestManager.newActiveRequest(
+          7,
+          [mock<Fido2CredentialView>({ credentialId: "c1" })],
+          new AbortController(),
+        );
 
         expect(await shows(passkeyCipher("example.com"))).toBe(true);
         overlayBackground["passkeyRequestTabs"].delete(7);
@@ -3718,7 +3919,7 @@ describe("OverlayBackground", () => {
 
       it("offers only the request's passkeys while the page waits", async () => {
         overlayBackground["focusedFieldData"] = { tabId: 7, canStartPasskeySignIn: true } as any;
-        overlayBackground["passkeyRequestTabs"].add(7);
+        overlayBackground["passkeyRequestTabs"].set(7, new Map());
 
         expect(await shows(passkeyCipher("example.com"))).toBe(false);
         overlayBackground["passkeyRequestTabs"].delete(7);
@@ -4384,12 +4585,12 @@ describe("OverlayBackground", () => {
 
     describe("fido2AbortRequest", () => {
       const sender = mock<chrome.runtime.MessageSender>({ tab: { id: 1 } });
-      it("removes an active request associated with the sender tab", () => {
+      it("leaves cancellation to the controller for the aborted request", () => {
         const removeActiveRequestSpy = jest.spyOn(fido2ActiveRequestManager, "removeActiveRequest");
 
         sendMockExtensionMessage({ command: "fido2AbortRequest" }, sender);
 
-        expect(removeActiveRequestSpy).toHaveBeenCalledWith(sender.tab.id);
+        expect(removeActiveRequestSpy).not.toHaveBeenCalled();
       });
 
       it("updates the overlay ciphers after removing the active request", () => {
@@ -5533,7 +5734,53 @@ describe("OverlayBackground", () => {
           expect(autofillService.isPasswordRepromptRequired).not.toHaveBeenCalled();
         });
 
+        const prompt = () =>
+          send({
+            command: "fillAutofillInlineMenuCipher",
+            inlineMenuCipherId: "inline-menu-cipher-1",
+          });
+
+        it("rejects a changed row while verifying the master password", async () => {
+          await prompt();
+          overlayBackground.masterPassword.verify = jest.fn(async () => {
+            overlayBackground["inlineMenuCiphers"].set(
+              "inline-menu-cipher-1",
+              mock<CipherView>({ id: "other", type: CipherType.Login }),
+            );
+            return true;
+          });
+          await send({
+            command: "confirmInlineMenuMasterPassword",
+            inlineMenuCipherId: "inline-menu-cipher-1",
+            masterPassword: "right",
+          });
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+        });
+
+        it("rejects a confirmation after the account changes", async () => {
+          await prompt();
+          accountService.activeAccountSubject.next(null);
+          await send({
+            command: "confirmInlineMenuMasterPassword",
+            inlineMenuCipherId: "inline-menu-cipher-1",
+            masterPassword: "right",
+          });
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+        });
+
+        it("rejects changing a password confirmation to a passkey action", async () => {
+          await prompt();
+          await send({
+            command: "confirmInlineMenuMasterPassword",
+            inlineMenuCipherId: "inline-menu-cipher-1",
+            usePasskey: true,
+            masterPassword: "right",
+          });
+          expect(overlayBackground.masterPassword.verify).not.toHaveBeenCalled();
+        });
+
         it("fills once the right master password is given", async () => {
+          await prompt();
           await send({
             command: "confirmInlineMenuMasterPassword",
             inlineMenuCipherId: "inline-menu-cipher-1",
@@ -5547,6 +5794,7 @@ describe("OverlayBackground", () => {
         });
 
         it("does not fill for a wrong master password, and tells the list", async () => {
+          await prompt();
           await send({
             command: "confirmInlineMenuMasterPassword",
             inlineMenuCipherId: "inline-menu-cipher-1",
@@ -5648,12 +5896,55 @@ describe("OverlayBackground", () => {
             ([, message]) => message?.command === "submitFilledLoginForm",
           );
 
+        beforeEach(() => {
+          overlayBackground["focusedFieldData"] = createFocusedFieldDataMock({
+            tabId: sender.tab.id,
+            frameId: 0,
+          });
+        });
+
+        it.each([
+          InlineMenuFillTypes.CurrentPasswordUpdate,
+          InlineMenuFillTypes.AccountCreationUsername,
+          InlineMenuFillTypes.PasswordGeneration,
+        ])("does not submit a non-sign-in fill (%s)", async (inlineMenuFillType) => {
+          globalThis.structuredClone = jest.fn((value) => JSON.parse(JSON.stringify(value)));
+          overlayBackground["focusedFieldData"].inlineMenuFillType = inlineMenuFillType;
+          await fill(mock<CipherView>({ id: "login", type: CipherType.Login }));
+          expect(autofillOrchestrator.fillCipher).toHaveBeenCalled();
+          expect(submitRequests()).toEqual([]);
+        });
+
+        it("does not send a submit request to a different field after the fill", async () => {
+          autofillOrchestrator.fillCipher.mockImplementationOnce(async () => {
+            overlayBackground["focusedFieldData"] = createFocusedFieldDataMock({ frameId: 5 });
+            return { outcome: AutofillOutcome.Filled };
+          });
+          await fill(mock<CipherView>({ id: "login", type: CipherType.Login }));
+          expect(submitRequests()).toEqual([]);
+        });
+
         it("asks the filled frame to submit its login form", async () => {
           await fill(mock<CipherView>({ id: "inline-menu-cipher-1", type: CipherType.Login }));
 
           expect(submitRequests()).toEqual([
-            [sender.tab, { command: "submitFilledLoginForm" }, { frameId: 0 }],
+            [
+              sender.tab,
+              { command: "submitFilledLoginForm", fillId: expect.any(String) },
+              { frameId: 0 },
+            ],
           ]);
+        });
+
+        it("pairs each submit request with just its own fill", async () => {
+          const cipher = mock<CipherView>({ id: "login", type: CipherType.Login });
+          await fill(cipher);
+          await fill(cipher);
+          const ids = submitRequests().map(([, message]) => message.fillId);
+          expect(new Set(ids).size).toBe(2);
+          ids.forEach((fillId, i) =>
+            expect(autofillOrchestrator.fillCipher.mock.calls[i][0]).toMatchObject({ fillId }),
+          );
         });
 
         it("does not ask when the user turned it off", async () => {
@@ -5923,7 +6214,27 @@ describe("OverlayBackground", () => {
             );
           });
 
-          it("aborts all active FIDO2 requests if the subsequent request after the authentication is invalid", async () => {
+          it("ignores a late failure after another request takes over", async () => {
+            await overlayBackground.authenticatePasskeyCredential(sender, "credential-id");
+            const controller = new AbortController();
+            const replacement = fido2ActiveRequestManager.newActiveRequest(
+              sender.tab.id,
+              [],
+              controller,
+            );
+            getTabSpy.mockResolvedValue(sender.tab);
+            triggerWebRequestOnCompletedEvent(
+              mock<chrome.webRequest.OnCompletedDetails>({ statusCode: 401, tabId: sender.tab.id }),
+            );
+            await flushPromises();
+            expect(fido2ActiveRequestManager.getActiveRequest(sender.tab.id)?.signal).toBe(
+              controller.signal,
+            );
+            controller.abort();
+            await replacement;
+          });
+
+          it("aborts the active FIDO2 request if the subsequent request after the authentication is invalid", async () => {
             jest.spyOn(fido2ActiveRequestManager, "removeActiveRequest");
             getTabSpy.mockResolvedValue(sender.tab);
 

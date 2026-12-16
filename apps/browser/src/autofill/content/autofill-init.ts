@@ -204,7 +204,18 @@ class AutofillInit implements AutofillInitInterface {
    *
    * @param {AutofillExtensionMessage} message
    */
-  private async fillForm({ fillScript, pageDetailsUrl, showAnimations }: AutofillExtensionMessage) {
+  private async fillForm(message: AutofillExtensionMessage) {
+    // A submit request can arrive while the script is still running or awaiting confirmation.
+    const fill = this.applyFill(message);
+    this.autofillOverlayContentService?.trackLoginFill(fill, message.fillId);
+    await fill;
+  }
+
+  private async applyFill({
+    fillScript,
+    pageDetailsUrl,
+    showAnimations,
+  }: AutofillExtensionMessage) {
     if ((document.defaultView || window).location.href !== pageDetailsUrl || !fillScript) {
       return;
     }
@@ -213,7 +224,10 @@ class AutofillInit implements AutofillInitInterface {
     await this.sendExtensionMessage("updateIsFieldCurrentlyFilling", {
       isFieldCurrentlyFilling: true,
     });
-    await this.insertAutofillContentService.fillForm(fillScript, showAnimations ?? true);
+    const password = await this.insertAutofillContentService.fillForm(
+      fillScript,
+      showAnimations ?? true,
+    );
 
     setTimeout(
       () =>
@@ -222,6 +236,7 @@ class AutofillInit implements AutofillInitInterface {
         }),
       250,
     );
+    return password;
   }
 
   /**

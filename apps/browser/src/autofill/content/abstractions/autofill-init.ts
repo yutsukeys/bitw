@@ -11,6 +11,7 @@ export type AutofillExtensionMessage = {
   tab?: chrome.tabs.Tab;
   sender?: string;
   fillScript?: AutofillScript;
+  fillId?: string;
   url?: string;
   subFrameUrl?: string;
   subFrameId?: string;

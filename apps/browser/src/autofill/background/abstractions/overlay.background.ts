@@ -1,9 +1,10 @@
+import { DiscoveredCredential } from "@bitwarden/common/platform/abstractions/fido2/fido2-authenticator.service.abstraction";
 import { Fido2InPagePick } from "@bitwarden/common/platform/abstractions/fido2/fido2-client.service.abstraction";
+import { NewCredentialConfirmation } from "@bitwarden/common/platform/abstractions/fido2/fido2-user-interface.service.abstraction";
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherRepromptType } from "@bitwarden/common/vault/enums/cipher-reprompt-type";
 import { CipherIconDetails } from "@bitwarden/common/vault/icon/build-cipher-icon";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
-import { Fido2CredentialView } from "@bitwarden/common/vault/models/view/fido2-credential.view";
 
 import { InlineMenuFillType } from "../../enums/autofill-overlay.enum";
 import AutofillField from "../../models/autofill-field";
@@ -417,7 +418,7 @@ export interface OverlayBackground {
   /** See `Fido2InPagePicker.pick`: the user chooses the passkey for a page's request in the inline menu. */
   pickPasskeyInPage(
     tab: chrome.tabs.Tab,
-    credentials: Fido2CredentialView[],
+    credentials: DiscoveredCredential[],
     abortController: AbortController,
   ): Promise<Fido2InPagePick | "declined" | undefined>;
   /** See `Fido2InPagePicker.unlock`: the user unlocks in the inline menu for a page's request. */
@@ -437,5 +438,5 @@ export interface OverlayBackground {
     tab: chrome.tabs.Tab,
     params: { credentialName: string; userName: string; rpId: string; userVerification: boolean },
     abortController: AbortController,
-  ): Promise<{ cipherId: string; userVerified: boolean } | "declined" | undefined>;
+  ): Promise<NewCredentialConfirmation | "declined" | undefined>;
 }

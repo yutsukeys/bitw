@@ -369,7 +369,7 @@ export class Fido2Background implements Fido2BackgroundInterface {
     const tab = sender.tab!;
     const requestFrameUrl = (await BrowserApi.getSenderFrameUrl(sender)) ?? tab.url;
 
-    return { ...tab, requestFrameUrl };
+    return { ...tab, requestFrameUrl, requestFrameId: sender.frameId };
   }
 
   /**

@@ -558,6 +558,7 @@ export default class AutofillService implements AutofillServiceInterface {
           {
             command: options.autoSubmitLogin ? "triggerAutoSubmitLogin" : "fillForm",
             fillScript: fillScript,
+            ...(options.fillId ? { fillId: options.fillId } : {}),
             url: tab.url,
             pageDetailsUrl: pd.details.url,
             showAnimations,

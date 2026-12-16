@@ -1,3 +1,22 @@
+import { UserId } from "../../../types/guid";
+import { CipherRepromptType } from "../../../vault/enums/cipher-reprompt-type";
+import { CipherView } from "../../../vault/models/view/cipher.view";
+
+export interface NewCredentialConfirmation {
+  userVerified: boolean;
+  cipherId?: string;
+  /** The state the user approved before the authenticator reopens the item. */
+  expected?: {
+    userId: UserId;
+    revision: number;
+    reprompt: CipherRepromptType;
+    credentialId?: string;
+  };
+  /** A draft stays in memory until the passkey can be saved with it. */
+  newLogin?: CipherView;
+  userId?: UserId;
+}
+
 /**
  * Parameters used to ask the user to confirm the creation of a new credential.
  */
@@ -93,9 +112,7 @@ export abstract class Fido2UserInterfaceSession {
    * @param abortController An abort controller that can be used to cancel/close the session.
    * @returns The ID of the cipher where the new credential should be saved.
    */
-  abstract confirmNewCredential(
-    params: NewCredentialParams,
-  ): Promise<{ cipherId?: string; userVerified: boolean }>;
+  abstract confirmNewCredential(params: NewCredentialParams): Promise<NewCredentialConfirmation>;
 
   /**
    * Make sure that the vault is unlocked.

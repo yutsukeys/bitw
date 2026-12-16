@@ -68,7 +68,7 @@ describe("FidoAuthenticatorService", () => {
     });
     requestManager = mock<Fido2ActiveRequestManager>({
       getActiveRequest$: (tabId: number) => new BehaviorSubject(activeRequest),
-      getActiveRequest: (tabId: number) => activeRequest,
+      getActiveRequest: jest.fn().mockReturnValue(activeRequest),
     });
 
     isValidRpId = jest.spyOn(DomainUtils, "isValidRpId");
@@ -708,6 +708,23 @@ describe("FidoAuthenticatorService", () => {
         authenticator.getAssertion.mockResolvedValue(createAuthenticatorAssertResult());
       });
 
+      it("counts the time spent choosing a passkey against the request timeout", async () => {
+        const controller = new AbortController();
+        const deadline = taskSchedulerService.registerTaskHandler.mock.calls[0][1];
+        pick.mockImplementation(async () => {
+          if (taskSchedulerService.setTimeout.mock.calls.length) {
+            await deadline();
+          }
+          return { credentialId };
+        });
+
+        await expect(
+          client.assertCredential(createParams({ timeout: 30000 }), windowReference, controller),
+        ).rejects.toMatchObject({ name: "AbortError" });
+        expect(controller.signal.aborted).toBe(true);
+        expect(authenticator.getAssertion).not.toHaveBeenCalled();
+      });
+
       it("signs in with the passkey the user chose, as their consent, without the window's choice", async () => {
         pick.mockResolvedValue({ credentialId });
 
@@ -907,11 +924,41 @@ describe("FidoAuthenticatorService", () => {
       });
 
       beforeEach(() => {
-        requestManager.newActiveRequest.mockResolvedValue({
-          type: Fido2ActiveRequestEvents.Continue,
-          credentialId: crypto.randomUUID(),
-        });
+        requestManager.newActiveRequest.mockImplementation(
+          async (_tabId, _credentials, controller) => {
+            requestManager.getActiveRequest.mockReturnValue({
+              ...activeRequest,
+              signal: controller.signal,
+            });
+            return {
+              type: Fido2ActiveRequestEvents.Continue,
+              credentialId: crypto.randomUUID(),
+            };
+          },
+        );
         authenticator.getAssertion.mockResolvedValue(createAuthenticatorAssertResult());
+      });
+
+      it("does not reclaim the tab after another request arrives during a refresh", async () => {
+        requestManager.newActiveRequest.mockResolvedValueOnce({
+          type: Fido2ActiveRequestEvents.Refresh,
+        });
+        requestManager.getActiveRequest.mockReturnValue({
+          ...activeRequest,
+          signal: new AbortController().signal,
+        });
+        await expect(client.assertCredential(params, windowReference)).rejects.toMatchObject({
+          name: "AbortError",
+        });
+        expect(requestManager.newActiveRequest).toHaveBeenCalledTimes(1);
+      });
+
+      it("ends a displaced conditional request with an abort error", async () => {
+        requestManager.newActiveRequest.mockResolvedValue({ type: Fido2ActiveRequestEvents.Abort });
+        await expect(client.assertCredential(params, windowReference)).rejects.toMatchObject({
+          name: "AbortError",
+        });
+        expect(authenticator.getAssertion).not.toHaveBeenCalled();
       });
 
       it("creates an active mediated conditional request", async () => {

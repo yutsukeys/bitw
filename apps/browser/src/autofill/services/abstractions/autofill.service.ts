@@ -18,6 +18,8 @@ export interface PageDetail {
 }
 
 export interface AutoFillOptions {
+  /** Matches an inline login fill to its one-time submit request in the chosen frame. */
+  fillId?: string;
   cipher: CipherView;
   pageDetails: PageDetail[];
   doc?: typeof self.document;

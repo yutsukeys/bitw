@@ -20,6 +20,7 @@ import {
 import AutofillField from "../models/autofill-field";
 import AutofillForm from "../models/autofill-form";
 import AutofillPageDetails from "../models/autofill-page-details";
+import AutofillScript from "../models/autofill-script";
 import { AutofillInlineMenuContentService } from "../overlay/inline-menu/abstractions/autofill-inline-menu-content.service";
 import { createAutofillFieldMock } from "../spec/autofill-mocks";
 import {
@@ -3380,6 +3381,21 @@ describe("AutofillOverlayContentService", () => {
         expect(turnedDown()).toBe(1);
       });
 
+      it.each(["u", "p", "search"])(
+        "does not take a click into a field (#%s) for a no",
+        async (id) => {
+          await offer();
+
+          autofillOverlayContentService["handleDocumentClick"](
+            Object.defineProperty(new MouseEvent("click"), "target", {
+              value: document.getElementById(id),
+            }),
+          );
+
+          expect(turnedDown()).toBe(0);
+        },
+      );
+
       it.each([["ArrowDown"], ["Tab"], ["Enter"], ["Shift"]])(
         "does not take %s for a no: it moves through the list or the form",
         async (key) => {
@@ -3515,6 +3531,24 @@ describe("AutofillOverlayContentService", () => {
       expect(password.focus).not.toHaveBeenCalled();
     });
 
+    it("opens under an empty password field when the username is remembered", async () => {
+      const username = register("u") as HTMLInputElement;
+      username.value = "remembered";
+      const password = register("p");
+      jest.spyOn(password, "focus");
+
+      expect(await autofillOverlayContentService["offerPasskeySignIn"]()).toBe(true);
+      expect(password.focus).toHaveBeenCalled();
+    });
+
+    it("uses an empty anchor when the only field is already filled", async () => {
+      (register("u") as HTMLInputElement).value = "remembered";
+      document.getElementById("pk")!.remove();
+
+      expect(await autofillOverlayContentService["offerPasskeySignIn"]()).toBe(true);
+      expect(document.querySelector("input[data-bwignore]")).not.toBeNull();
+    });
+
     it("opens the list directly when that field already has the focus", async () => {
       const username = register("u");
       (document as any).activeElement = username;
@@ -3644,17 +3678,37 @@ describe("AutofillOverlayContentService", () => {
       for (const node of document.body.querySelectorAll("*")) {
         jest.spyOn(node, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
       }
-      autofillOverlayContentService["mostRecentlyFocusedField"] = document.getElementById(
-        "u",
-      ) as ElementWithOpId<FormFieldElement>;
+      const field = document.getElementById("u") as ElementWithOpId<FormFieldElement>;
+      autofillOverlayContentService["mostRecentlyFocusedField"] = field;
+      for (const input of document.querySelectorAll("input")) {
+        autofillOverlayContentService["formFieldElements"].set(
+          input as ElementWithOpId<HTMLInputElement>,
+          createAutofillFieldMock({ inlineMenuFillType: CipherType.Login }),
+        );
+      }
     };
     const clicks = (id: string) => {
       const clicked = jest.fn((e: Event) => e.preventDefault());
       document.getElementById(id)!.addEventListener("click", clicked);
       return clicked;
     };
-    const run = async () => {
-      const done = autofillOverlayContentService["submitFilledLoginForm"]();
+    const fill = (overrides: Partial<AutofillScript> = {}, fillId = "selection") =>
+      autofillInit["fillForm"]({
+        command: "fillForm",
+        pageDetailsUrl: window.location.href,
+        fillId,
+        fillScript: {
+          ...new AutofillScript(),
+          script: [["fill_by_opid", "p", "filled"]],
+          ...overrides,
+        },
+      });
+    const submit = (fillId = "selection") =>
+      autofillOverlayContentService.messageHandlers.submitFilledLoginForm({
+        message: { command: "submitFilledLoginForm", fillId },
+      });
+    const run = async (overrides?: Partial<AutofillScript>) => {
+      const done = Promise.all([fill(overrides), submit()]);
       await jest.advanceTimersByTimeAsync(1000);
       await done;
     };
@@ -3664,6 +3718,206 @@ describe("AutofillOverlayContentService", () => {
     beforeEach(() => {
       jest.useFakeTimers();
       jest.spyOn(domElementVisibilityService, "isElementViewable").mockResolvedValue(true);
+      jest.spyOn(autofillInit as any, "sendExtensionMessage").mockResolvedValue(undefined);
+      jest
+        .spyOn(autofillInit["collectAutofillContentService"], "getAutofillFieldElementByOpid")
+        .mockImplementation((opid) => document.getElementById(opid) as HTMLInputElement);
+    });
+
+    it("never clicks a neighboring form's button", async () => {
+      build(
+        LOGIN_FORM.replace(/<button.*<\/button>/, "") +
+          '<form><button id="other" type="submit">Save profile</button></form>',
+      );
+      const clicked = clicks("other");
+      document.querySelector("form").requestSubmit = jest.fn();
+      await run();
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("ignores a cached submit button in a neighboring form for formless inputs", async () => {
+      build(
+        '<div><input id="u" value="me"><input id="p" type="password"></div><form><button id="other" type="submit">Log in</button></form>',
+      );
+      const clicked = clicks("other");
+      autofillOverlayContentService["fieldsWithSubmitElements"].set(
+        document.querySelector("input"),
+        document.getElementById("other"),
+      );
+      await run();
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("leaves a covered login button to the user", async () => {
+      build(LOGIN_FORM);
+      jest.spyOn(domElementVisibilityService, "isElementViewable").mockResolvedValue(false);
+      const clicked = clicks("go");
+      await run();
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("leaves a password reset form with a generic action to the user", async () => {
+      build(
+        LOGIN_FORM.replace('<form id="f">', '<form action="/reset-password">').replace(
+          "Log in",
+          "Continue",
+        ),
+      );
+      const clicked = clicks("go");
+      await run();
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("rejects a button explicitly owned by another form", async () => {
+      build(LOGIN_FORM.replace('id="go"', 'id="go" form="other"') + '<form id="other"></form>');
+      const clicked = clicks("go");
+      await run();
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      '<input type="password" value="new"><input type="password" value="new"><button id="go" type="submit">Change password</button>',
+      '<button id="go" type="submit">Change password</button>',
+      '<button id="go" type="submit">Create account</button>',
+    ])("leaves non-login actions to the user: %s", async (action) => {
+      build(LOGIN_FORM.replace(/<button.*<\/button>/, action));
+      const clicked = clicks("go");
+      const form = document.querySelector("form");
+      form.requestSubmit = jest.fn();
+      await run();
+      expect(clicked).not.toHaveBeenCalled();
+      expect(form.requestSubmit).not.toHaveBeenCalled();
+    });
+
+    it("does not submit an existing password without a fill", async () => {
+      build(LOGIN_FORM);
+      const clicked = clicks("go");
+      const done = submit();
+      await jest.advanceTimersByTimeAsync(1000);
+      await done;
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("discards an in-flight submit when a later fill is cancelled", async () => {
+      build(LOGIN_FORM);
+      const clicked = clicks("go");
+      jest.spyOn(globalThis, "confirm").mockReturnValue(false);
+      const done = Promise.all([fill(), submit(), fill({ untrustedIframe: true }, "later")]);
+      await jest.advanceTimersByTimeAsync(500);
+      await done;
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("does not submit after an iframe warning is cancelled", async () => {
+      build(LOGIN_FORM);
+      const clicked = clicks("go");
+      const confirm = jest.spyOn(globalThis, "confirm").mockReturnValue(false);
+      await run({ untrustedIframe: true });
+      expect(confirm).toHaveBeenCalled();
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it.each(["readonly", "disabled", 'autocomplete="new-password"'])(
+      "does not submit a %s password",
+      async (attribute) => {
+        build(LOGIN_FORM.replace('id="p"', `id="p" ${attribute}`));
+        const clicked = clicks("go");
+        await run();
+        expect(clicked).not.toHaveBeenCalled();
+      },
+    );
+
+    it("does not submit a current-password update even with a login button", async () => {
+      build(LOGIN_FORM);
+      const field = autofillOverlayContentService["mostRecentlyFocusedField"]!;
+      autofillOverlayContentService["formFieldElements"].get(field)!.inlineMenuFillType =
+        InlineMenuFillTypes.CurrentPasswordUpdate;
+      const clicked = clicks("go");
+      await run();
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("respects a password field classified as an update even from a login username", async () => {
+      build(LOGIN_FORM);
+      const password = document.getElementById("p") as ElementWithOpId<HTMLInputElement>;
+      autofillOverlayContentService["formFieldElements"].get(password)!.inlineMenuFillType =
+        InlineMenuFillTypes.CurrentPasswordUpdate;
+      const clicked = clicks("go");
+      await run();
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("does not submit an existing password after only writing the username", async () => {
+      build(LOGIN_FORM);
+      const clicked = clicks("go");
+      await run({ script: [["fill_by_opid", "u", "changed"]] });
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("does not submit if the password was written in a different form", async () => {
+      build(
+        LOGIN_FORM.replace('id="p"', 'id="old"') + '<form><input id="p" type="password"></form>',
+      );
+      const clicked = clicks("go");
+      await run();
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("rejects a stale request and submits a matching fill only once", async () => {
+      build(LOGIN_FORM);
+      const clicked = clicks("go");
+      const filled = fill();
+      await jest.advanceTimersByTimeAsync(100);
+      await filled;
+      const stale = submit("earlier");
+      await jest.advanceTimersByTimeAsync(200);
+      await stale;
+      expect(clicked).not.toHaveBeenCalled();
+      const done = Promise.all([submit(), submit()]);
+      await jest.advanceTimersByTimeAsync(500);
+      await done;
+      expect(clicked).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not authorize a submit when both messages omit the fill id", async () => {
+      build(LOGIN_FORM);
+      const clicked = clicks("go");
+      const filled = autofillInit["fillForm"]({
+        command: "fillForm",
+        pageDetailsUrl: window.location.href,
+        fillScript: { ...new AutofillScript(), script: [["fill_by_opid", "p", "filled"]] },
+      });
+      const done = autofillOverlayContentService.messageHandlers.submitFilledLoginForm({
+        message: { command: "submitFilledLoginForm" },
+      });
+      await jest.advanceTimersByTimeAsync(500);
+      await Promise.all([filled, done]);
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("discards an old fill", async () => {
+      build(LOGIN_FORM);
+      const clicked = clicks("go");
+      const filled = fill();
+      await jest.advanceTimersByTimeAsync(10000);
+      await filled;
+      const done = submit();
+      await jest.advanceTimersByTimeAsync(1000);
+      await done;
+      expect(clicked).not.toHaveBeenCalled();
+    });
+
+    it("leaves an edited password to the user", async () => {
+      build(LOGIN_FORM);
+      const clicked = clicks("go");
+      const filled = fill();
+      await jest.advanceTimersByTimeAsync(100);
+      await filled;
+      (document.getElementById("p") as HTMLInputElement).value = "edited";
+      const done = submit();
+      await jest.advanceTimersByTimeAsync(1000);
+      await done;
+      expect(clicked).not.toHaveBeenCalled();
     });
 
     it("clicks the login button of the filled form", async () => {
@@ -3699,10 +3953,10 @@ describe("AutofillOverlayContentService", () => {
       password.value = "";
       const clicked = clicks("go");
 
-      const done = autofillOverlayContentService["submitFilledLoginForm"]();
-      await jest.advanceTimersByTimeAsync(200);
+      const done = Promise.all([fill(), submit()]);
+      await jest.advanceTimersByTimeAsync(10);
       expect(clicked).not.toHaveBeenCalled();
-      password.value = "secret";
+      expect(password.value).toBe("");
       await jest.advanceTimersByTimeAsync(800);
       await done;
 

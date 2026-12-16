@@ -56,21 +56,32 @@ export class Fido2ActiveRequestManager implements Fido2ActiveRequestManagerAbstr
     credentials: Fido2CredentialView[],
     abortController: AbortController,
   ): Promise<RequestResult> {
+    const { signal } = abortController;
+    if (signal.aborted) {
+      return { type: Fido2ActiveRequestEvents.Abort };
+    }
+    this.abortActiveRequest(tabId);
     const newRequest: ActiveRequest = {
       credentials,
+      signal,
       subject: new Subject(),
     };
+    const abortListener = () => {
+      if (this.getActiveRequest(tabId) === newRequest) {
+        this.removeActiveRequest(tabId);
+      }
+    };
+    signal.addEventListener("abort", abortListener);
+    const result = firstValueFrom(newRequest.subject);
     this.updateRequests((existingRequests) => ({
       ...existingRequests,
       [tabId]: newRequest,
     }));
-
-    const abortListener = () => this.abortActiveRequest(tabId);
-    abortController.signal.addEventListener("abort", abortListener);
-    const requestResult = firstValueFrom(newRequest.subject);
-    abortController.signal.removeEventListener("abort", abortListener);
-
-    return requestResult;
+    try {
+      return await result;
+    } finally {
+      signal.removeEventListener("abort", abortListener);
+    }
   }
 
   /**

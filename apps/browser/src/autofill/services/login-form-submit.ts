@@ -8,6 +8,7 @@
 export const LoginSubmitBlocker = Object.freeze({
   /** No password was filled: a username-only step, or the fill has not finished. */
   NoPassword: "noPassword",
+  NotLogin: "notLogin",
   /** The form has another field the user must still fill, such as a verification code. */
   EmptyField: "emptyField",
   /** The form shows a CAPTCHA. */
@@ -73,9 +74,17 @@ function asksForCaptcha(scope: Element): boolean {
  * CAPTCHA is shown.
  */
 export function loginSubmitBlocker(scope: Element): LoginSubmitBlocker | null {
-  const typed = [...scope.querySelectorAll("input")].filter(
-    (input) => isTypedInput(input) && isShown(input),
-  );
+  const inputs =
+    scope instanceof HTMLFormElement
+      ? [...scope.elements].filter(isTypedInput)
+      : [...scope.querySelectorAll("input")].filter(isTypedInput);
+  if (
+    inputs.filter((input) => input.type === "password").length > 1 ||
+    inputs.some((input) => input.matches('[autocomplete~="new-password" i]'))
+  ) {
+    return LoginSubmitBlocker.NotLogin;
+  }
+  const typed = inputs.filter(isShown);
 
   if (!typed.some((input) => input.type === "password" && input.value !== "")) {
     return LoginSubmitBlocker.NoPassword;
@@ -87,6 +96,57 @@ export function loginSubmitBlocker(scope: Element): LoginSubmitBlocker | null {
     return LoginSubmitBlocker.Captcha;
   }
   return null;
+}
+
+// Monitoring a form can accept generic submit controls. Clicking one needs a sign-in action.
+const LOGIN_ACTION =
+  /^(?:(?:log[ -]?(?:in|on)|sign[ -]?in|continue|next|verify|submit)(?: now)?|登录|登入|登錄|继续|下一步|ログイン|サインイン|로그인)$/i;
+const NON_LOGIN_FORM =
+  /(?:change|update|reset|new)[-_/ ]?password|password[-_/ ]?(?:change|update|reset)|sign[-_ ]?up|register|registration|create[-_ ]?account/i;
+const BUTTON_SELECTOR = 'button, input[type="submit"], input[type="image"], input[type="button"]';
+
+/** Keep automatic clicks inside the filled login, including when the page uses no form tag. */
+export function loginSubmitTarget(field: HTMLInputElement, password: HTMLInputElement) {
+  const form = field.form;
+  if (password.form !== form || password.type !== "password" || !isShown(password)) {
+    return null;
+  }
+  const scope = form ?? commonContainer(field, password);
+  if (
+    !scope ||
+    scope === document.body ||
+    scope === document.documentElement ||
+    (!form && scope.querySelector("form")) ||
+    NON_LOGIN_FORM.test(
+      [scope.id, scope.getAttribute("name"), scope.getAttribute("action")?.split("?")[0]].join(" "),
+    ) ||
+    loginSubmitBlocker(scope)
+  ) {
+    return null;
+  }
+
+  const buttons = [
+    ...scope.querySelectorAll<HTMLButtonElement | HTMLInputElement>(BUTTON_SELECTOR),
+  ];
+  if (
+    form &&
+    !buttons.length &&
+    ![...form.elements].some((control) => control.matches(BUTTON_SELECTOR))
+  ) {
+    return form;
+  }
+
+  const matches = buttons.filter((button) => {
+    const label = button instanceof HTMLInputElement ? button.value : button.textContent;
+    return (
+      button.form === form &&
+      button.type !== "reset" &&
+      !NON_LOGIN_FORM.test(button.getAttribute("formaction") ?? "") &&
+      isShown(button) &&
+      LOGIN_ACTION.test((label?.trim() || button.getAttribute("aria-label") || button.title).trim())
+    );
+  });
+  return matches.length === 1 && !isSubmitControlDisabled(matches[0]) ? matches[0] : null;
 }
 
 /** Whether a submit control would do nothing when clicked. */

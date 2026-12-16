@@ -91,6 +91,40 @@ describe("AutofillInlineMenuList", () => {
       expect(container.classList.contains("no-animations")).toBe(true);
     });
 
+    it.each([true, false])(
+      "labels unnamed rows before rendering (Lit %s)",
+      async (useLitComponents) => {
+        const login = { passkey: { rpName: "", userName: "" } };
+        const unnamed = createAutofillOverlayCipherDataMock(1, { name: "", login });
+        const ciphers = [
+          {
+            ...unnamed,
+            icon: { ...unnamed.icon, image: "https://icons.example/gate.com/icon.png" },
+          },
+          { ...unnamed, id: "2", name: "  " },
+          { ...unnamed, id: "3", login: { passkey: null } },
+        ];
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            ciphers,
+            useLitComponents,
+            portKey,
+            translations: { ...overlayPagesTranslations, typePasskey: "Passkey" },
+          }),
+        );
+        await flushPromises();
+        const names = useLitComponents
+          ? jest
+              .mocked(InlineMenuCipherList)
+              .mock.calls.slice(-1)[0][0]
+              .ciphers.map(({ name }) => name)
+          : [...autofillInlineMenuList["ciphersList"].querySelectorAll(".cipher-name")].map(
+              (node) => node.textContent,
+            );
+        expect(names).toEqual(["gate.com", "Passkey", "Login"]);
+      },
+    );
+
     it("stores useLitComponents from the init message when enabled", async () => {
       postWindowMessage(
         createInitAutofillInlineMenuListMessageMock({
@@ -934,8 +968,43 @@ describe("AutofillInlineMenuList", () => {
         ]);
       });
 
-      it("saves to a new login, to a chosen login, or cancels", () => {
-        const [asNew, toLogin, cancel] = buttons();
+      it.each([0, 1])("sends only the first save from button %i", (index) => {
+        const choices = buttons();
+        choices[index].click();
+        choices[index].click();
+        choices[1 - index].click();
+        const saves = (globalThis.parent.postMessage as jest.Mock).mock.calls.filter(
+          ([message]) => message.command === "saveInlineMenuPasskey",
+        );
+        expect(saves).toHaveLength(1);
+      });
+
+      it("keeps all four saved logins and Cancel in a scrollable panel within the frame", () => {
+        autofillInlineMenuList["resetInlineMenuContainer"]();
+        autofillInlineMenuList["buildPasskeyRegistrationPanel"]({
+          ...registration,
+          logins: Array(4).fill(registration.logins[0]),
+        });
+        const panel = buttons()[0].closest<HTMLElement>(".inline-menu-passkey-registration");
+        expect(buttons()).toHaveLength(6);
+        expect(panel.style.overflowY).toBe("auto");
+        expect(panel.style.maxHeight).toBe("222px");
+        postWindowMessage({
+          command: "updateAutofillInlineMenuListMaxHeight",
+          maxHeight: 150,
+          token: "test-token",
+        });
+        expect(panel.style.maxHeight).toBe("150px");
+        postWindowMessage({
+          command: "updateAutofillInlineMenuListMaxHeight",
+          maxHeight: 0,
+          token: "test-token",
+        });
+        expect(panel.style.maxHeight).toBe("222px");
+      });
+
+      it("saves to a new login", () => {
+        const [asNew] = buttons();
 
         asNew.dispatchEvent(new Event("click"));
         expect(globalThis.parent.postMessage).toHaveBeenLastCalledWith(
@@ -947,7 +1016,10 @@ describe("AutofillInlineMenuList", () => {
           },
           expectedOrigin,
         );
+      });
 
+      it("saves to a chosen login", () => {
+        const [, toLogin] = buttons();
         toLogin.dispatchEvent(new Event("click"));
         expect(globalThis.parent.postMessage).toHaveBeenLastCalledWith(
           expect.objectContaining({
@@ -956,7 +1028,10 @@ describe("AutofillInlineMenuList", () => {
           }),
           expectedOrigin,
         );
+      });
 
+      it("cancels registration", () => {
+        const [, , cancel] = buttons();
         cancel.dispatchEvent(new Event("click"));
         expect(globalThis.parent.postMessage).toHaveBeenLastCalledWith(
           expect.objectContaining({ command: "cancelInlineMenuPasskeyRegistration" }),
@@ -1013,6 +1088,13 @@ describe("AutofillInlineMenuList", () => {
         jest.restoreAllMocks();
       });
 
+      it("labels an unnamed save destination with the site", async () => {
+        await init({ name: "", username: "" });
+        expect(
+          container().querySelector(".inline-menu-fill-confirm-button--secondary").textContent,
+        ).toBe("Example");
+      });
+
       it("asks before replacing a passkey the login already holds", async () => {
         await init({ hasPasskey: true });
 
@@ -1021,6 +1103,7 @@ describe("AutofillInlineMenuList", () => {
         expect(saves()).toEqual([]);
 
         now.mockReturnValue(2000);
+        click(".inline-menu-fill-confirm-button--primary");
         click(".inline-menu-fill-confirm-button--primary");
         expect(saves()).toEqual([
           expect.objectContaining({ inlineMenuCipherId: "passkey-login-0" }),
@@ -1036,6 +1119,22 @@ describe("AutofillInlineMenuList", () => {
 
         expect(title()).toBe("savePasskey");
         expect(saves()).toEqual([]);
+      });
+
+      it("keeps the save choice fixed during verification and permits retry after rejection", async () => {
+        await init({ masterPasswordRequired: true });
+        click(".inline-menu-fill-confirm-button--secondary");
+        const input = container().querySelector<HTMLInputElement>(
+          ".inline-menu-master-password-input",
+        );
+        input.value = "attempt";
+        click(".inline-menu-fill-confirm-button--primary");
+        click(".inline-menu-fill-confirm-button--text");
+        expect(title()).toBe("Login a · user-a");
+        postWindowMessage({ command: "inlineMenuMasterPasswordRejected", token: "test-token" });
+        input.value = "retry";
+        click(".inline-menu-fill-confirm-button--primary");
+        expect(saves()).toHaveLength(2);
       });
 
       it("asks for the master password of a login that requires it, and sends it with the choice", async () => {
@@ -1184,6 +1283,27 @@ describe("AutofillInlineMenuList", () => {
           },
           expectedOrigin,
         );
+      });
+
+      it("cancels the loader focus check while the user types a master password", () => {
+        jest.useFakeTimers();
+        try {
+          const cipher = autofillInlineMenuList["ciphers"][0];
+          autofillInlineMenuList["triggerFillCipherClickEvent"](cipher, true);
+          postWindowMessage({
+            command: "showInlineMenuMasterPasswordPrompt",
+            token: "test-token",
+            inlineMenuCipherId: cipher.id,
+            usePasskey: true,
+          });
+          jest.advanceTimersByTime(5000);
+          expect(globalThis.parent.postMessage).not.toHaveBeenCalledWith(
+            expect.objectContaining({ command: "checkAutofillInlineMenuButtonFocused" }),
+            expectedOrigin,
+          );
+        } finally {
+          jest.useRealTimers();
+        }
       });
 
       it("goes back to the list on Back", () => {
@@ -1548,6 +1668,30 @@ describe("AutofillInlineMenuList", () => {
           );
           await flushPromises();
           await enterSearch();
+        });
+
+        it("restores the query and results on Back from a master password prompt", async () => {
+          searchInput().value = "user";
+          searchInput().dispatchEvent(new Event("input"));
+          jest.advanceTimersByTime(150);
+          const cipher = searchResult(2, true);
+          await sendResults([cipher]);
+          postWindowMessage({
+            command: "showInlineMenuMasterPasswordPrompt",
+            token: "test-token",
+            inlineMenuCipherId: cipher.id,
+          });
+          container()
+            .querySelector<HTMLButtonElement>(".inline-menu-fill-confirm-button--text")
+            .click();
+          postWindowMessage({
+            command: "updateAutofillInlineMenuListCiphers",
+            ciphers: [],
+            token: "test-token",
+          });
+          expect(container().querySelector(".inline-menu-master-password-input")).toBeNull();
+          expect(searchInput().value).toBe("user");
+          expect(container().querySelector(".cipher-name").textContent).toBe("username2");
         });
 
         it("asks for suggestions right away and hides the footers", () => {

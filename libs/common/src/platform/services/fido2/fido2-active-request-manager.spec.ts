@@ -2,6 +2,7 @@ import { mock } from "jest-mock-extended";
 import { firstValueFrom, Observable } from "rxjs";
 
 import { Fido2CredentialView } from "../../../vault/models/view/fido2-credential.view";
+import { Fido2ActiveRequestEvents } from "../../abstractions/fido2/fido2-active-request-manager.abstraction";
 
 import { Fido2ActiveRequestManager } from "./fido2-active-request-manager";
 
@@ -33,6 +34,20 @@ describe("Fido2ActiveRequestManager", () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  it("settles the displaced request and only removes the current one on its own abort", async () => {
+    (firstValueFrom as jest.Mock).mockImplementation(jest.requireActual("rxjs").firstValueFrom);
+    const first = new AbortController();
+    const second = new AbortController();
+    const displaced = requestManager.newActiveRequest(tabId, [], first);
+    const current = requestManager.newActiveRequest(tabId, [], second);
+    first.abort();
+    expect(requestManager.getActiveRequest(tabId)).toBeDefined();
+    second.abort();
+    expect(requestManager.getActiveRequest(tabId)).toBeUndefined();
+    await expect(displaced).resolves.toEqual({ type: Fido2ActiveRequestEvents.Abort });
+    await expect(current).resolves.toEqual({ type: Fido2ActiveRequestEvents.Abort });
   });
 
   it("creates a new active request", async () => {
@@ -74,6 +89,7 @@ describe("Fido2ActiveRequestManager", () => {
 
     expect(result).toEqual({
       credentials: credentials,
+      signal: expect.any(AbortSignal),
       subject: expect.any(Object),
     });
   });

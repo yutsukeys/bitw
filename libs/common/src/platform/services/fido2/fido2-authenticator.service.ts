@@ -20,6 +20,7 @@ import { CipherViewLike, CipherViewLikeUtils } from "../../../vault/utils/cipher
 import { filterOutNullish } from "../../../vault/utils/observable-utilities";
 import { ConfigService } from "../../abstractions/config/config.service";
 import {
+  DiscoveredCredential,
   Fido2AlgorithmIdentifier,
   Fido2AuthenticatorError,
   Fido2AuthenticatorErrorCode,
@@ -168,7 +169,7 @@ export class Fido2AuthenticatorService<
       const cipherId = response.cipherId;
       userVerified = response.userVerified;
 
-      if (cipherId === undefined) {
+      if (cipherId === undefined && !response.newLogin) {
         this.logService?.warning(
           `[Fido2Authenticator] Aborting because user confirmation was not received.`,
         );
@@ -178,28 +179,47 @@ export class Fido2AuthenticatorService<
       try {
         keyPair = await createKeyPair(algorithm);
         pubKeyDer = new Uint8Array(await crypto.subtle.exportKey("spki", keyPair.publicKey));
+        fido2Credential = await createKeyView(params, algorithm, keyPair.privateKey);
         const activeUserId = await firstValueFrom(
           this.accountService.activeAccount$.pipe(getUserId),
         );
+        if (response.newLogin) {
+          if (response.userId !== activeUserId) {
+            throw new Fido2AuthenticatorError(Fido2AuthenticatorErrorCode.NotAllowed);
+          }
+          cipher = response.newLogin;
+        } else {
+          const encrypted = await firstValueFrom(
+            this.cipherService.ciphers$(activeUserId).pipe(
+              map((ciphers) => ciphers[cipherId as CipherId]),
+              filter((c) => c !== undefined),
+              timeout({
+                first: 5000,
+                with: () => {
+                  this.logService?.error(
+                    `[Fido2Authenticator] Aborting because cipher with ID ${cipherId} could not be found within timeout.`,
+                  );
+                  throw new Fido2AuthenticatorError(Fido2AuthenticatorErrorCode.Unknown);
+                },
+              }),
+              map((c) => new Cipher(c, null)),
+            ),
+          );
 
-        const encrypted = await firstValueFrom(
-          this.cipherService.ciphers$(activeUserId).pipe(
-            map((ciphers) => ciphers[cipherId as CipherId]),
-            filter((c) => c !== undefined),
-            timeout({
-              first: 5000,
-              with: () => {
-                this.logService?.error(
-                  `[Fido2Authenticator] Aborting because cipher with ID ${cipherId} could not be found within timeout.`,
-                );
-                throw new Fido2AuthenticatorError(Fido2AuthenticatorErrorCode.Unknown);
-              },
-            }),
-            map((c) => new Cipher(c, null)),
-          ),
-        );
-
-        cipher = await this.cipherService.decrypt(encrypted, activeUserId);
+          cipher = await this.cipherService.decrypt(encrypted, activeUserId);
+          const expected = response.expected;
+          if (
+            expected &&
+            (expected.userId !== activeUserId ||
+              expected.revision !== cipher.revisionDate.getTime() ||
+              expected.reprompt !== cipher.reprompt ||
+              expected.credentialId !== cipher.login.fido2Credentials?.[0]?.credentialId ||
+              cipher.isDeleted ||
+              !cipher.edit)
+          ) {
+            throw new Fido2AuthenticatorError(Fido2AuthenticatorErrorCode.NotAllowed);
+          }
+        }
 
         if (
           !userVerified &&
@@ -211,17 +231,23 @@ export class Fido2AuthenticatorService<
           throw new Fido2AuthenticatorError(Fido2AuthenticatorErrorCode.NotAllowed);
         }
 
-        fido2Credential = await createKeyView(params, algorithm, keyPair.privateKey);
+        if (abortController?.signal.aborted) {
+          throw new Fido2AuthenticatorError(Fido2AuthenticatorErrorCode.NotAllowed);
+        }
         cipher.login.fido2Credentials = [fido2Credential];
         // update username if username is missing
         if (Utils.isNullOrEmpty(cipher.login.username)) {
           cipher.login.username = fido2Credential.userName;
         }
-        await this.cipherService.updateWithServer(cipher, activeUserId);
+        if (response.newLogin) {
+          await this.cipherService.createWithServer(cipher, activeUserId);
+        } else {
+          await this.cipherService.updateWithServer(cipher, activeUserId);
+        }
         credentialId = fido2Credential.credentialId;
-      } catch (error) {
+      } catch {
         this.logService?.error(
-          `[Fido2Authenticator] Aborting because of unknown error when creating credential: ${error}`,
+          "[Fido2Authenticator] Aborting because of unknown error when creating credential.",
         );
         throw new Fido2AuthenticatorError(Fido2AuthenticatorErrorCode.Unknown);
       }
@@ -452,9 +478,13 @@ export class Fido2AuthenticatorService<
     );
   }
 
-  async silentCredentialDiscovery(rpId: string): Promise<Fido2CredentialView[]> {
+  async silentCredentialDiscovery(rpId: string): Promise<DiscoveredCredential[]> {
     const credentials = await this.findCredentialsByRp(rpId);
-    return credentials.map((c) => c.login.fido2Credentials[0]);
+    return credentials.map((cipher) =>
+      Object.assign(new Fido2CredentialView(), cipher.login.fido2Credentials[0], {
+        cipherId: cipher.id,
+      }),
+    );
   }
 
   /** Finds existing credentials and returns the `cipherId` for each one */

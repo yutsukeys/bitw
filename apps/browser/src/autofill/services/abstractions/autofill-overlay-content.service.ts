@@ -6,6 +6,8 @@ import AutofillField from "../../models/autofill-field";
 import AutofillPageDetails from "../../models/autofill-page-details";
 import { ElementWithOpId, FormFieldElement } from "../../types";
 
+import { FilledPassword } from "./insert-autofill-content.service";
+
 /**
  * Payload posted between frames to accumulate a sub frame's offset as it is
  * relayed up the frame tree. `subFrameDepth`
@@ -44,13 +46,14 @@ export type AutofillOverlayContentExtensionMessageHandlers = {
   getInlineMenuFormFieldData: ({
     message,
   }: AutofillExtensionMessageParam) => Promise<ModifyLoginCipherFormData | void>;
-  submitFilledLoginForm: () => Promise<void>;
+  submitFilledLoginForm: ({ message }: AutofillExtensionMessageParam) => Promise<void>;
   offerPasskeySignIn: () => Promise<boolean>;
   offerPasskeyRegistration: () => boolean;
   startPasskeySignIn: () => boolean;
 };
 
 export interface AutofillOverlayContentService extends AutofillMonitor {
+  trackLoginFill(fill: Promise<FilledPassword | undefined>, fillId?: string): void;
   pageDetailsUpdateRequired: boolean;
   messageHandlers: AutofillOverlayContentExtensionMessageHandlers;
   setupOverlayListeners(
