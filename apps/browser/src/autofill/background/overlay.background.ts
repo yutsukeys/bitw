@@ -163,6 +163,10 @@ import {
 const INLINE_MENU_FILL_CONFIRMATION_GUARD_MS = 400;
 /** How long a shown fill confirmation stays valid. */
 const INLINE_MENU_FILL_CONFIRMATION_TTL_MS = 5 * 60 * 1000;
+/** Longer than a fill takes; a fill reported as started this long ago is over. */
+const FILL_IN_PROGRESS_MAX_MS = 3000;
+/** How many tabs are remembered as already offered their logins on page open. */
+const OFFERED_LOGINS_TABS_KEPT = 200;
 
 // Non-login cipher types that are fetched and cached for the inline menu regardless of URL match.
 const nonLoginInlineCipherType: CipherType[] = [
@@ -214,7 +218,19 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   private inlineMenuFilterIsActive: boolean = false;
   private allFieldData: AutofillField[] = [];
   private isFieldCurrentlyFocused: boolean = false;
-  private isFieldCurrentlyFilling: boolean = false;
+  /** When the fill in progress started; `null` when none is. */
+  private fillingSince: number | null = null;
+  /**
+   * Whether a page is being filled right now. The page reports the end of a fill a moment after
+   * it, and a page that navigates first (the user, or the automatic login, submits the form)
+   * never does: the fill then counts as over once it has lasted longer than any fill takes.
+   */
+  private get isFieldCurrentlyFilling(): boolean {
+    return this.fillingSince != null && Date.now() - this.fillingSince < FILL_IN_PROGRESS_MAX_MS;
+  }
+  private set isFieldCurrentlyFilling(filling: boolean) {
+    this.fillingSince = filling ? Date.now() : null;
+  }
   private isInlineMenuButtonVisible: boolean = false;
   private isInlineMenuListVisible: boolean = false;
   private showPasskeysLabelsWithinInlineMenu: boolean = false;
@@ -232,6 +248,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   /** The fill the user was last asked to confirm in the inline menu. Single use. */
   private pendingInlineMenuFillConfirmation: PendingInlineMenuFillConfirmation | null = null;
   private passkeyAuthTabId: number | null = null;
+  /**
+   * Tab id to the host whose logins the tab was last shown without a click. A tab is offered the
+   * logins of a site once: a list the user closed does not come back on the site's every page.
+   */
+  private readonly offeredLoginsOnPageOpen = new Map<number, string>();
   private readonly validPortConnections: Set<string> = new Set([
     AutofillOverlayPort.Button,
     AutofillOverlayPort.ButtonMessageConnector,
@@ -254,6 +275,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     checkIsFieldCurrentlyFocused: () => this.checkIsFieldCurrentlyFocused(),
     updateIsFieldCurrentlyFilling: ({ message }) => this.updateIsFieldCurrentlyFilling(message),
     checkIsFieldCurrentlyFilling: () => this.checkIsFieldCurrentlyFilling(),
+    shouldOfferLoginsOnPageOpen: ({ sender }) => this.shouldOfferLoginsOnPageOpen(sender),
     getAutofillInlineMenuVisibility: () => this.getInlineMenuVisibility(),
     openAutofillInlineMenu: ({ message, sender }) =>
       this.withSenderTab(sender, () =>
@@ -2101,9 +2123,17 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       this.platformUtilsService.copyToClipboard(result.totp);
     }
 
+    if (result.outcome !== AutofillOutcome.Filled) {
+      return;
+    }
+
+    // Every cipher that fills here is saved for this page (see above), so the user's choice is
+    // also a choice to log in with it. A fill the user had to confirm for another site is not.
+    void this.submitFilledLoginForm(tab, cipher).catch((error) => this.logService.error(error));
+
     // Last-used records a credential the user actually placed, so an attempt that filled nothing
     // leaves the ordering alone. A search result is not one of the page ciphers.
-    if (result.outcome !== AutofillOutcome.Filled || !pageCipher) {
+    if (!pageCipher) {
       return;
     }
 
@@ -3293,6 +3323,77 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       });
     }
     await this.updateInlineMenuPosition(sender, AutofillOverlayElement.Button);
+  }
+
+  /**
+   * Whether the page that asks should show its saved logins without waiting for a click on a
+   * field. The page has found an empty sign-in field in view; this adds what only the background
+   * knows.
+   *
+   * @param sender - The sender of the message
+   */
+  private async shouldOfferLoginsOnPageOpen(
+    sender: chrome.runtime.MessageSender,
+  ): Promise<boolean> {
+    const tab = sender.tab;
+    if (tab?.id == null || !tab.url || sender.frameId !== 0) {
+      return false;
+    }
+    const host = Utils.getHostname(tab.url);
+    if (!host || this.offeredLoginsOnPageOpen.get(tab.id) === host) {
+      return false;
+    }
+    if (
+      (await this.getInlineMenuVisibility()) !== AutofillOverlayVisibility.OnFieldFocus ||
+      (await this.getAuthStatus()) !== AuthenticationStatus.Unlocked ||
+      !(await firstValueFrom(this.autofillSettingsService.offerLoginsOnPageOpen$))
+    ) {
+      return false;
+    }
+
+    const activeUserId = await firstValueFrom(
+      this.accountService.activeAccount$.pipe(getOptionalUserId),
+    );
+    if (!activeUserId) {
+      return false;
+    }
+    const ciphers = await this.fillCipherPolicy.ciphersForUrl(
+      tab.url,
+      activeUserId,
+      CipherUse.UserFill,
+    );
+    if (!ciphers.some((cipher) => cipher.type === CipherType.Login)) {
+      return false;
+    }
+
+    if (this.offeredLoginsOnPageOpen.size >= OFFERED_LOGINS_TABS_KEPT) {
+      // Tab ids only grow: the oldest entry is a tab long gone or long since offered.
+      this.offeredLoginsOnPageOpen.delete(this.offeredLoginsOnPageOpen.keys().next().value);
+    }
+    this.offeredLoginsOnPageOpen.set(tab.id, host);
+    return true;
+  }
+
+  /**
+   * Asks the frame the user filled a login in to submit its login form, when the user has that
+   * setting on. The frame decides whether the form is ready: nothing else to fill in, no CAPTCHA.
+   *
+   * @param tab - The tab that was filled
+   * @param cipher - The cipher the user chose
+   */
+  private async submitFilledLoginForm(tab: chrome.tabs.Tab, cipher: CipherView) {
+    if (
+      cipher.type !== CipherType.Login ||
+      !(await firstValueFrom(this.autofillSettingsService.submitLoginAfterFill$))
+    ) {
+      return;
+    }
+
+    await BrowserApi.tabSendMessage(
+      tab,
+      { command: "submitFilledLoginForm" },
+      { frameId: this.focusedFieldData?.frameId ?? 0 },
+    );
   }
 
   /**

@@ -85,6 +85,24 @@ const SHOW_INLINE_MENU_CARDS = new UserKeyDefinition(
   },
 );
 
+const OFFER_LOGINS_ON_PAGE_OPEN = new UserKeyDefinition(
+  AUTOFILL_SETTINGS_DISK,
+  "offerLoginsOnPageOpen",
+  {
+    deserializer: (value: boolean) => value ?? true,
+    clearOn: [],
+  },
+);
+
+const SUBMIT_LOGIN_AFTER_FILL = new UserKeyDefinition(
+  AUTOFILL_SETTINGS_DISK,
+  "submitLoginAfterFill",
+  {
+    deserializer: (value: boolean) => value ?? true,
+    clearOn: [],
+  },
+);
+
 const SHOW_INLINE_MENU_SSH_KEYS = new UserKeyDefinition(
   AUTOFILL_SETTINGS_DISK,
   "showInlineMenuSshKeys",
@@ -170,6 +188,12 @@ export abstract class AutofillSettingsServiceAbstraction {
   setShowInlineMenuCards: (newValue: boolean) => Promise<void>;
   showInlineMenuSshKeys$: Observable<boolean>;
   setShowInlineMenuSshKeys: (newValue: boolean) => Promise<void>;
+  /** Whether a login page shows the saved logins for it without the user clicking a field. */
+  offerLoginsOnPageOpen$: Observable<boolean>;
+  setOfferLoginsOnPageOpen: (newValue: boolean) => Promise<void>;
+  /** Whether choosing a login in the suggestions also submits the login form. */
+  submitLoginAfterFill$: Observable<boolean>;
+  setSubmitLoginAfterFill: (newValue: boolean) => Promise<void>;
   /**
    * Whether the user has enabled filtering the inline menu by the entered field value.
    * Emits `undefined` when the feature is unavailable, per the
@@ -228,6 +252,12 @@ export class AutofillSettingsService implements AutofillSettingsServiceAbstracti
 
   private showInlineMenuSshKeysState: ActiveUserState<boolean>;
   readonly showInlineMenuSshKeys$: Observable<boolean>;
+
+  private offerLoginsOnPageOpenState: ActiveUserState<boolean>;
+  readonly offerLoginsOnPageOpen$: Observable<boolean>;
+
+  private submitLoginAfterFillState: ActiveUserState<boolean>;
+  readonly submitLoginAfterFill$: Observable<boolean>;
 
   private filterInlineMenuByFieldValueState: ActiveUserState<boolean>;
   readonly filterInlineMenuByFieldValue$: Observable<boolean | undefined>;
@@ -302,6 +332,14 @@ export class AutofillSettingsService implements AutofillSettingsServiceAbstracti
     this.showInlineMenuIdentities$ = this.showInlineMenuIdentitiesState.state$.pipe(
       map((x) => x ?? true),
     );
+
+    this.offerLoginsOnPageOpenState = this.stateProvider.getActive(OFFER_LOGINS_ON_PAGE_OPEN);
+    this.offerLoginsOnPageOpen$ = this.offerLoginsOnPageOpenState.state$.pipe(
+      map((x) => x ?? true),
+    );
+
+    this.submitLoginAfterFillState = this.stateProvider.getActive(SUBMIT_LOGIN_AFTER_FILL);
+    this.submitLoginAfterFill$ = this.submitLoginAfterFillState.state$.pipe(map((x) => x ?? true));
 
     this.showInlineMenuCardsState = this.stateProvider.getActive(SHOW_INLINE_MENU_CARDS);
     this.showInlineMenuCards$ = combineLatest([
@@ -433,6 +471,14 @@ export class AutofillSettingsService implements AutofillSettingsServiceAbstracti
 
   async setShowInlineMenuCards(newValue: boolean): Promise<void> {
     await this.showInlineMenuCardsState.update(() => newValue);
+  }
+
+  async setOfferLoginsOnPageOpen(newValue: boolean): Promise<void> {
+    await this.offerLoginsOnPageOpenState.update(() => newValue);
+  }
+
+  async setSubmitLoginAfterFill(newValue: boolean): Promise<void> {
+    await this.submitLoginAfterFillState.update(() => newValue);
   }
 
   async setShowInlineMenuSshKeys(newValue: boolean): Promise<void> {

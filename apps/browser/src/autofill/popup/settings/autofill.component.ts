@@ -177,6 +177,8 @@ export class AutofillComponent implements OnInit {
   showInlineMenuIdentities: boolean = true;
   showInlineMenuCards: boolean = true;
   showInlineMenuSshKeys: boolean = true;
+  offerLoginsOnPageOpen: boolean = true;
+  submitLoginAfterFill: boolean = true;
   /** `undefined` when the feature is unavailable. */
   protected readonly filterInlineMenuByFieldValue = toSignal(
     this.autofillSettingsService.filterInlineMenuByFieldValue$,
@@ -280,6 +282,14 @@ export class AutofillComponent implements OnInit {
 
     this.showInlineMenuSshKeys = await firstValueFrom(
       this.autofillSettingsService.showInlineMenuSshKeys$,
+    );
+
+    this.offerLoginsOnPageOpen = await firstValueFrom(
+      this.autofillSettingsService.offerLoginsOnPageOpen$,
+    );
+
+    this.submitLoginAfterFill = await firstValueFrom(
+      this.autofillSettingsService.submitLoginAfterFill$,
     );
 
     this.enableInlineMenuOnIconSelect =
@@ -720,6 +730,14 @@ export class AutofillComponent implements OnInit {
 
   async updateShowInlineMenuIdentities() {
     await this.autofillSettingsService.setShowInlineMenuIdentities(this.showInlineMenuIdentities);
+  }
+
+  async updateOfferLoginsOnPageOpen() {
+    await this.autofillSettingsService.setOfferLoginsOnPageOpen(this.offerLoginsOnPageOpen);
+  }
+
+  async updateSubmitLoginAfterFill() {
+    await this.autofillSettingsService.setSubmitLoginAfterFill(this.submitLoginAfterFill);
   }
 
   async updateShowInlineMenuSshKeys() {

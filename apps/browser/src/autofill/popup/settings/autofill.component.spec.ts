@@ -97,6 +97,8 @@ describe("AutofillComponent", () => {
       showInlineMenuIdentities$: of(true),
       showInlineMenuCards$: of(true),
       showInlineMenuSshKeys$: of(true),
+      offerLoginsOnPageOpen$: of(true),
+      submitLoginAfterFill$: of(true),
       filterInlineMenuByFieldValue$: of(undefined),
       honorBitwardenIgnoreAttribute$: of(false),
       honorBitwardenAutofillAttribute$: of(false),

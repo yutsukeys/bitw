@@ -312,6 +312,7 @@ export type OverlayBackgroundExtensionMessageHandlers = {
   checkIsFieldCurrentlyFocused: () => boolean;
   updateIsFieldCurrentlyFilling: ({ message }: BackgroundMessageParam) => void;
   checkIsFieldCurrentlyFilling: () => boolean;
+  shouldOfferLoginsOnPageOpen: ({ sender }: BackgroundSenderParam) => Promise<boolean>;
   getAutofillInlineMenuVisibility: () => void;
   openAutofillInlineMenu: ({ message, sender }: BackgroundOnMessageHandlerParams) => Promise<void>;
   getInlineMenuCardsVisibility: () => void;

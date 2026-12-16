@@ -66,6 +66,16 @@ import {
   identityQualifiers,
   targetedFormCategoryFillTypes,
 } from "./autofill-constants";
+import {
+  commonContainer,
+  isSubmitControlDisabled,
+  LoginSubmitBlocker,
+  loginSubmitBlocker,
+} from "./login-form-submit";
+
+/** How long, and how many times, a filled login form is given to be completely filled. */
+const SUBMIT_AFTER_FILL_WAIT_MS = 150;
+const SUBMIT_AFTER_FILL_ATTEMPTS = 5;
 
 export class AutofillOverlayContentService implements AutofillOverlayContentServiceInterface {
   pageDetailsUpdateRequired = false;
@@ -89,6 +99,8 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
   private closeInlineMenuOnRedirectTimeout: number | NodeJS.Timeout | null = null;
   private focusInlineMenuListTimeout: number | NodeJS.Timeout | null = null;
   private eventHandlersMemo: { [key: string]: EventListener } = {};
+  /** Whether this page already asked to show its logins without a click. Asked once. */
+  private offeredLoginsOnPageOpen = false;
   private readonly extensionMessageHandlers: AutofillOverlayContentExtensionMessageHandlers = {
     addNewVaultItemFromOverlay: ({ message }) => this.addNewVaultItem(message),
     focusMostRecentlyFocusedField: () => this.focusMostRecentlyFocusedField(),
@@ -109,6 +121,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     getInlineMenuFormFieldData: ({ message }) =>
       this.handleGetInlineMenuFormFieldDataMessage(message),
     generatedPasswordModifyLogin: () => this.sendGeneratedPasswordModifyLogin(),
+    submitFilledLoginForm: () => this.submitFilledLoginForm(),
   };
   private readonly loginFieldQualifiers: Record<string, CallableFunction> = {
     [AutofillFieldQualifier.username]: this.inlineMenuFieldQualificationService.isUsernameField,
@@ -1534,6 +1547,155 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       this.getRootNodeActiveElement(formFieldElement) === formFieldElement
     ) {
       await this.triggerFormFieldFocusedAction(formFieldElement);
+      return;
+    }
+
+    await this.offerLoginsOnPageOpen(formFieldElement, autofillFieldData);
+  }
+
+  /**
+   * Shows the saved logins under a login field of a page that just opened, so the user does not
+   * have to click the field first. The field is given the focus, which opens the list the usual
+   * way.
+   *
+   * Only in the top frame, for an empty sign-in field in view, while the user is not typing
+   * anywhere else, and only when the background says so: it knows the setting, whether the vault
+   * holds a login for the page, and whether this tab was already offered one on this site.
+   *
+   * @param formFieldElement - A field that was just set up for the inline menu.
+   * @param autofillFieldData - Autofill field data captured from the form field element.
+   */
+  private async offerLoginsOnPageOpen(
+    formFieldElement: ElementWithOpId<FormFieldElement>,
+    autofillFieldData: AutofillField,
+  ) {
+    if (
+      this.offeredLoginsOnPageOpen ||
+      globalThis.self !== globalThis.top ||
+      !this.isSignInField(autofillFieldData) ||
+      !this.canOfferLoginsAt(formFieldElement)
+    ) {
+      return;
+    }
+
+    this.offeredLoginsOnPageOpen = true;
+    if ((await this.sendExtensionMessage("shouldOfferLoginsOnPageOpen")) !== true) {
+      return;
+    }
+
+    // The fields of a form are not set up in their order on the page, and the answer took a
+    // moment: the list opens under the first sign-in field that can take it now, which is the
+    // username when the form has one.
+    const first = [...this.formFieldElements.entries()]
+      .filter(([element, data]) => this.isSignInField(data) && this.canOfferLoginsAt(element))
+      .map(([element]) => element)
+      .sort((a, b) =>
+        a.compareDocumentPosition(b) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+      )[0];
+    first?.focus({ preventScroll: true });
+  }
+
+  /**
+   * Whether the field takes a saved login: a username or password field of a sign-in form, not a
+   * sign-up field and not a verification code.
+   *
+   * @param autofillFieldData - Autofill field data captured from the form field element.
+   */
+  private isSignInField(autofillFieldData: AutofillField): boolean {
+    return (
+      autofillFieldData.inlineMenuFillType === CipherType.Login &&
+      autofillFieldData.accountCreationFieldType !== InlineMenuAccountCreationFieldType.Totp
+    );
+  }
+
+  /**
+   * Whether taking the focus to the field would be no surprise: the page is showing, the field is
+   * empty and in view, and the focus is not in a field the user may be typing into.
+   *
+   * @param formFieldElement - The field the list would open under.
+   */
+  private canOfferLoginsAt(formFieldElement: ElementWithOpId<FormFieldElement>): boolean {
+    if (
+      globalThis.document.visibilityState !== "visible" ||
+      !formFieldElement.isConnected ||
+      !elementIsFillableFormField(formFieldElement) ||
+      formFieldElement.value !== ""
+    ) {
+      return false;
+    }
+
+    let active: Element | null = globalThis.document.activeElement;
+    while (active?.shadowRoot?.activeElement) {
+      active = active.shadowRoot.activeElement;
+    }
+    if (
+      active instanceof HTMLElement &&
+      (active.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName))
+    ) {
+      return false;
+    }
+
+    const rect = formFieldElement.getBoundingClientRect();
+    return (
+      rect.width > 0 &&
+      rect.height > 0 &&
+      rect.top >= 0 &&
+      rect.left >= 0 &&
+      rect.bottom <= globalThis.innerHeight &&
+      rect.right <= globalThis.innerWidth
+    );
+  }
+
+  /**
+   * Submits the login form the user just filled from the inline menu, the way a click on its
+   * login button would, unless something is left for the user: see {@link loginSubmitBlocker}.
+   * The background only asks for this after the user chose a login saved for this page.
+   */
+  private async submitFilledLoginForm() {
+    const field = this.mostRecentlyFocusedField;
+    if (!field || !elementIsFillableFormField(field)) {
+      return;
+    }
+
+    for (let attempt = 0; attempt < SUBMIT_AFTER_FILL_ATTEMPTS; attempt++) {
+      // The fill types into the fields one after another: give it time to finish.
+      await new Promise((resolve) => globalThis.setTimeout(resolve, SUBMIT_AFTER_FILL_WAIT_MS));
+      if (!field.isConnected) {
+        return;
+      }
+
+      const form = field.form;
+      const button =
+        (form ? await this.findSubmitButton(form) : null) ??
+        this.fieldsWithSubmitElements.get(field) ??
+        (await this.findClosestFormlessSubmitButton(field));
+      const scope = form ?? (button ? commonContainer(field, button) : null);
+      if (!scope) {
+        return;
+      }
+
+      const blocker = loginSubmitBlocker(scope);
+      if (blocker === LoginSubmitBlocker.NoPassword) {
+        // Still filling, or a username-only step: look again, then leave it to the user.
+        continue;
+      }
+      if (blocker != null) {
+        return;
+      }
+
+      if (button && isSubmitControlDisabled(button)) {
+        return;
+      }
+      // The page is about to navigate, which would keep the fill from being reported as done.
+      await this.sendExtensionMessage("updateIsFieldCurrentlyFilling", {
+        isFieldCurrentlyFilling: false,
+      });
+      if (button) {
+        button.click();
+      } else if (form instanceof HTMLFormElement) {
+        form.requestSubmit();
+      }
+      return;
     }
   }
 

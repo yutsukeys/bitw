@@ -2346,6 +2346,15 @@
   "showInlineMenuSSHKeysLabel": {
     "message": "Display SSH keys as suggestions"
   },
+  "offerLoginsOnPageOpenLabel": {
+    "message": "Show saved logins when a login page opens"
+  },
+  "submitLoginAfterFillLabel": {
+    "message": "Log in after choosing a suggestion"
+  },
+  "submitLoginAfterFillHint": {
+    "message": "Not when the form asks for anything else, such as a verification code or a CAPTCHA."
+  },
   "showInlineMenuOnIconSelectionLabel": {
     "message": "Display suggestions when icon is selected"
   },

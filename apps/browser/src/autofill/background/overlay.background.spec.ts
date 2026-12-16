@@ -118,6 +118,8 @@ describe("OverlayBackground", () => {
   let autofillService: MockProxy<AutofillService>;
   let configService: MockProxy<ConfigService>;
   let activeAccountStatusMock$: BehaviorSubject<AuthenticationStatus>;
+  let offerLoginsOnPageOpenMock$: BehaviorSubject<boolean>;
+  let submitLoginAfterFillMock$: BehaviorSubject<boolean>;
   let authService: MockProxy<AuthService>;
   let environmentMock$: BehaviorSubject<CloudEnvironment>;
   let environmentService: MockProxy<EnvironmentService>;
@@ -240,6 +242,10 @@ describe("OverlayBackground", () => {
     inlineMenuVisibilityMock$ = new BehaviorSubject(AutofillOverlayVisibility.OnFieldFocus);
     autofillSettingsService = mock<AutofillSettingsService>();
     autofillSettingsService.inlineMenuVisibility$ = inlineMenuVisibilityMock$;
+    offerLoginsOnPageOpenMock$ = new BehaviorSubject(true);
+    autofillSettingsService.offerLoginsOnPageOpen$ = offerLoginsOnPageOpenMock$;
+    submitLoginAfterFillMock$ = new BehaviorSubject(true);
+    autofillSettingsService.submitLoginAfterFill$ = submitLoginAfterFillMock$;
     i18nService = mock<I18nService>();
     i18nService.translationLocale = "en";
     platformUtilsService = mock<BrowserPlatformUtilsService>();
@@ -3033,6 +3039,101 @@ describe("OverlayBackground", () => {
       });
     });
 
+    describe("shouldOfferLoginsOnPageOpen message handler", () => {
+      const login = mock<CipherView>({ id: "login-1", type: CipherType.Login });
+      const card = mock<CipherView>({ id: "card-1", type: CipherType.Card });
+      const page = (url = "https://example.com/login", tabId = 7, frameId = 0) =>
+        mock<chrome.runtime.MessageSender>({
+          tab: createChromeTabMock({ id: tabId, url }),
+          frameId,
+        });
+      const ask = async (sender: chrome.runtime.MessageSender) => {
+        sendResponse.mockClear();
+        sendMockExtensionMessage({ command: "shouldOfferLoginsOnPageOpen" }, sender, sendResponse);
+        await flushPromises();
+        return sendResponse.mock.calls[0]?.[0];
+      };
+
+      beforeEach(() => {
+        cipherService.getAllDecryptedForUrl.mockResolvedValue([login]);
+      });
+
+      it("says yes for a page the vault holds a login for", async () => {
+        expect(await ask(page())).toBe(true);
+      });
+
+      it("offers a tab the logins of a site once, and again on another site", async () => {
+        expect(await ask(page("https://example.com/login"))).toBe(true);
+        expect(await ask(page("https://example.com/account"))).toBe(false);
+        expect(await ask(page("https://other.example.org/"))).toBe(true);
+        expect(await ask(page("https://example.com/login", 8))).toBe(true);
+      });
+
+      it("says no when the vault holds no login for the page", async () => {
+        cipherService.getAllDecryptedForUrl.mockResolvedValue([card]);
+
+        expect(await ask(page())).toBe(false);
+        // Nothing was offered, so a login saved later is still offered.
+        cipherService.getAllDecryptedForUrl.mockResolvedValue([login]);
+        expect(await ask(page())).toBe(true);
+      });
+
+      it("says no when the user turned it off", async () => {
+        offerLoginsOnPageOpenMock$.next(false);
+
+        expect(await ask(page())).toBe(false);
+      });
+
+      it("says no when suggestions only open from the icon", async () => {
+        inlineMenuVisibilityMock$.next(AutofillOverlayVisibility.OnButtonClick);
+
+        expect(await ask(page())).toBe(false);
+      });
+
+      it("says no while the vault is locked, without looking anything up", async () => {
+        activeAccountStatusMock$.next(AuthenticationStatus.Locked);
+        cipherService.getAllDecryptedForUrl.mockClear();
+
+        expect(await ask(page())).toBe(false);
+        expect(cipherService.getAllDecryptedForUrl).not.toHaveBeenCalled();
+      });
+
+      it("says no to a frame inside the page", async () => {
+        expect(await ask(page("https://example.com/login", 7, 3))).toBe(false);
+      });
+    });
+
+    describe("a fill the page never reports as finished", () => {
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      it("stops counting as in progress, so the inline menu opens again", async () => {
+        jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] });
+        const isFilling = async () => {
+          sendResponse.mockClear();
+          sendMockExtensionMessage(
+            { command: "checkIsFieldCurrentlyFilling" },
+            mock<chrome.runtime.MessageSender>(),
+            sendResponse,
+          );
+          await flushPromises();
+          return sendResponse.mock.calls[0]?.[0];
+        };
+        sendMockExtensionMessage({
+          command: "updateIsFieldCurrentlyFilling",
+          isFieldCurrentlyFilling: true,
+        });
+
+        expect(await isFilling()).toBe(true);
+
+        // The page navigated before it could say the fill was done.
+        jest.advanceTimersByTime(3001);
+
+        expect(await isFilling()).toBe(false);
+      });
+    });
+
     describe("getAutofillInlineMenuVisibility message handler", () => {
       it("returns the current inline menu visibility setting", async () => {
         sendMockExtensionMessage(
@@ -4790,6 +4891,58 @@ describe("OverlayBackground", () => {
             ["inline-menu-cipher-3", cipher3],
           ]).entries(),
         );
+      });
+
+      describe("logging in after the fill", () => {
+        let tabSendMessage: jest.SpyInstance;
+        const fill = async (cipher: CipherView) => {
+          overlayBackground["inlineMenuCiphers"] = new Map([["inline-menu-cipher-1", cipher]]);
+          overlayBackground["pageDetailsForTab"][sender.tab.id] = new Map([
+            [sender.frameId, { frameId: sender.frameId, tab: sender.tab, details: pageDetails }],
+          ]);
+          autofillService.isPasswordRepromptRequired.mockResolvedValue(false);
+          tabSendMessage = jest.spyOn(BrowserApi, "tabSendMessage").mockResolvedValue(undefined);
+          sendPortMessage(listMessageConnectorSpy, {
+            command: "fillAutofillInlineMenuCipher",
+            inlineMenuCipherId: "inline-menu-cipher-1",
+            portKey,
+          });
+          await flushPromises();
+        };
+        const submitRequests = () =>
+          tabSendMessage.mock.calls.filter(
+            ([, message]) => message?.command === "submitFilledLoginForm",
+          );
+
+        it("asks the filled frame to submit its login form", async () => {
+          await fill(mock<CipherView>({ id: "inline-menu-cipher-1", type: CipherType.Login }));
+
+          expect(submitRequests()).toEqual([
+            [sender.tab, { command: "submitFilledLoginForm" }, { frameId: 0 }],
+          ]);
+        });
+
+        it("does not ask when the user turned it off", async () => {
+          submitLoginAfterFillMock$.next(false);
+
+          await fill(mock<CipherView>({ id: "inline-menu-cipher-1", type: CipherType.Login }));
+
+          expect(submitRequests()).toEqual([]);
+        });
+
+        it("does not ask for a card", async () => {
+          await fill(mock<CipherView>({ id: "inline-menu-cipher-1", type: CipherType.Card }));
+
+          expect(submitRequests()).toEqual([]);
+        });
+
+        it("does not ask when nothing was filled", async () => {
+          autofillOrchestrator.fillCipher.mockResolvedValue({ outcome: AutofillOutcome.Absent });
+
+          await fill(mock<CipherView>({ id: "inline-menu-cipher-1", type: CipherType.Login }));
+
+          expect(submitRequests()).toEqual([]);
+        });
       });
 
       it("does not record last-used (reorder the ciphers map) when no fill occurs", async () => {

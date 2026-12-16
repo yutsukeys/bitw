@@ -321,6 +321,31 @@
             {{ "showInlineMenuOnIconSelectionLabel" | i18n }}
           </bit-label>
         </bit-form-control>
+        <bit-form-control *ngIf="enableInlineMenu && !enableInlineMenuOnIconSelect" class="tw-ml-5">
+          <input
+            bitCheckbox
+            id="offer-logins-on-page-open"
+            type="checkbox"
+            (change)="updateOfferLoginsOnPageOpen()"
+            [(ngModel)]="offerLoginsOnPageOpen"
+          />
+          <bit-label for="offer-logins-on-page-open">
+            {{ "offerLoginsOnPageOpenLabel" | i18n }}
+          </bit-label>
+        </bit-form-control>
+        <bit-form-control *ngIf="enableInlineMenu" class="tw-ml-5">
+          <input
+            bitCheckbox
+            id="submit-login-after-fill"
+            type="checkbox"
+            (change)="updateSubmitLoginAfterFill()"
+            [(ngModel)]="submitLoginAfterFill"
+          />
+          <bit-label for="submit-login-after-fill">
+            {{ "submitLoginAfterFillLabel" | i18n }}
+          </bit-label>
+          <bit-hint>{{ "submitLoginAfterFillHint" | i18n }}</bit-hint>
+        </bit-form-control>
         <bit-form-control *ngIf="!(restrictedCardType$ | async)">
           <input
             bitCheckbox
