@@ -3287,6 +3287,139 @@ describe("AutofillOverlayContentService", () => {
     });
   });
 
+  describe("a login form that is hidden when the page is read", () => {
+    let field: ElementWithOpId<FormFieldElement>;
+    let viewable: jest.SpyInstance;
+    let setUp: jest.SpyInstance;
+
+    beforeEach(() => {
+      document.body.innerHTML = '<section><input id="u" type="text"></section>';
+      field = document.getElementById("u") as ElementWithOpId<FormFieldElement>;
+      viewable = jest.spyOn(domElementVisibilityService, "isElementViewable");
+      setUp = jest
+        .spyOn(autofillOverlayContentService as any, "setupOverlayListenersOnQualifiedField")
+        .mockResolvedValue(undefined);
+      autofillOverlayContentService["hiddenFormFieldElements"].set(field, {
+        inlineMenuFillType: CipherType.Login,
+        viewable: false,
+      } as AutofillField);
+    });
+
+    it("is set up as soon as it shows, without waiting for the user to focus it", async () => {
+      viewable.mockResolvedValue(true);
+
+      await autofillOverlayContentService["setupRevealedField"](field);
+
+      expect(setUp).toHaveBeenCalledWith(field, expect.objectContaining({ viewable: true }));
+      expect(autofillOverlayContentService["hiddenFormFieldElements"].has(field)).toBe(false);
+    });
+
+    it("stays as it was while it still fails the visibility check", async () => {
+      viewable.mockResolvedValue(false);
+
+      await autofillOverlayContentService["setupRevealedField"](field);
+
+      expect(setUp).not.toHaveBeenCalled();
+    });
+
+    it("stays as it was while it is read-only", async () => {
+      viewable.mockResolvedValue(true);
+      (field as HTMLInputElement).readOnly = true;
+
+      await autofillOverlayContentService["setupRevealedField"](field);
+
+      expect(setUp).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("passkey sign-in on the page", () => {
+    const shown = (element: Element) => {
+      jest.spyOn(element, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+      jest.spyOn(element, "getBoundingClientRect").mockReturnValue({
+        top: 100,
+        left: 100,
+        bottom: 140,
+        right: 400,
+        width: 300,
+        height: 40,
+      } as DOMRect);
+    };
+    const register = (id: string, data: Partial<AutofillField> = {}) => {
+      const element = document.getElementById(id) as ElementWithOpId<FormFieldElement>;
+      shown(element);
+      autofillOverlayContentService["formFieldElements"].set(element, {
+        inlineMenuFillType: CipherType.Login,
+        ...data,
+      } as AutofillField);
+      return element;
+    };
+
+    beforeEach(() => {
+      document.body.innerHTML =
+        '<form><input id="u" type="text"><input id="p" type="password"></form><button id="pk" type="button">Sign in with a passkey</button>';
+      shown(document.getElementById("pk")!);
+    });
+
+    it("opens the list under the first sign-in field when the page asks for a passkey", async () => {
+      const password = register("p");
+      const username = register("u");
+      jest.spyOn(username, "focus");
+      jest.spyOn(password, "focus");
+
+      expect(await autofillOverlayContentService["offerPasskeySignIn"]()).toBe(true);
+      expect(username.focus).toHaveBeenCalled();
+      expect(password.focus).not.toHaveBeenCalled();
+    });
+
+    it("opens the list directly when that field already has the focus", async () => {
+      const username = register("u");
+      (document as any).activeElement = username;
+      jest.spyOn(document, "hasFocus").mockReturnValue(true);
+      const focused = jest
+        .spyOn(autofillOverlayContentService as any, "triggerFormFieldFocusedAction")
+        .mockResolvedValue(undefined);
+
+      expect(await autofillOverlayContentService["offerPasskeySignIn"]()).toBe(true);
+      expect(focused).toHaveBeenCalledWith(username);
+    });
+
+    it("says no when the page has no sign-in field to show the list under", async () => {
+      register("u", { inlineMenuFillType: CipherType.Card });
+
+      expect(await autofillOverlayContentService["offerPasskeySignIn"]()).toBe(false);
+    });
+
+    it("starts the page's own passkey sign-in for a passkey chosen ahead of it", () => {
+      const clicked = jest.fn();
+      document.getElementById("pk")!.addEventListener("click", clicked);
+
+      expect(autofillOverlayContentService["startPasskeySignIn"]()).toBe(true);
+      expect(clicked).toHaveBeenCalledTimes(1);
+    });
+
+    it("says no when the page has no passkey sign-in to start", () => {
+      document.getElementById("pk")!.remove();
+
+      expect(autofillOverlayContentService["startPasskeySignIn"]()).toBe(false);
+    });
+
+    it("tells the background that a sign-in field's page can start a passkey sign-in", async () => {
+      const username = register("u");
+      jest
+        .spyOn(autofillOverlayContentService as any, "getMostRecentlyFocusedFieldRects")
+        .mockResolvedValue({ width: 300, height: 40, top: 100, left: 100 });
+
+      await autofillOverlayContentService["updateMostRecentlyFocusedField"](username);
+
+      expect(sendExtensionMessageSpy).toHaveBeenCalledWith(
+        "updateFocusedFieldData",
+        expect.objectContaining({
+          focusedFieldData: expect.objectContaining({ canStartPasskeySignIn: true }),
+        }),
+      );
+    });
+  });
+
   describe("submitFilledLoginForm", () => {
     const build = (html: string) => {
       document.body.innerHTML = html;

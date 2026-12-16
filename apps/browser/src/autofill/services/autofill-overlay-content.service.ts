@@ -72,6 +72,7 @@ import {
   LoginSubmitBlocker,
   loginSubmitBlocker,
 } from "./login-form-submit";
+import { findPasskeySignInControl } from "./passkey-sign-in-control";
 
 /** How long, and how many times, a filled login form is given to be completely filled. */
 const SUBMIT_AFTER_FILL_WAIT_MS = 150;
@@ -101,6 +102,8 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
   private eventHandlersMemo: { [key: string]: EventListener } = {};
   /** Whether this page already asked to show its logins without a click. Asked once. */
   private offeredLoginsOnPageOpen = false;
+  /** Watches fields that were hidden when the page was read, to set them up once they show. */
+  private hiddenFieldRevealObserver: IntersectionObserver | null = null;
   private readonly extensionMessageHandlers: AutofillOverlayContentExtensionMessageHandlers = {
     addNewVaultItemFromOverlay: ({ message }) => this.addNewVaultItem(message),
     focusMostRecentlyFocusedField: () => this.focusMostRecentlyFocusedField(),
@@ -122,6 +125,8 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       this.handleGetInlineMenuFormFieldDataMessage(message),
     generatedPasswordModifyLogin: () => this.sendGeneratedPasswordModifyLogin(),
     submitFilledLoginForm: () => this.submitFilledLoginForm(),
+    offerPasskeySignIn: () => this.offerPasskeySignIn(),
+    startPasskeySignIn: () => this.startPasskeySignIn(),
   };
   private readonly loginFieldQualifiers: Record<string, CallableFunction> = {
     [AutofillFieldQualifier.username]: this.inlineMenuFieldQualificationService.isUsernameField,
@@ -240,6 +245,8 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     });
     this.clearFocusInlineMenuListTimeout();
     this.clearCloseInlineMenuOnRedirectTimeout();
+    this.hiddenFieldRevealObserver?.disconnect();
+    this.hiddenFieldRevealObserver = null;
 
     // Clear caches so that message handlers that arrive while monitoring is stopped
     // short-circuit on empty state instead of walking stale data.
@@ -1128,6 +1135,10 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       focusedFieldRects: { width, height, top, left },
       inlineMenuFillType: autofillFieldData?.inlineMenuFillType,
       showPasskeys: !!autofillFieldData?.showPasskeys,
+      canStartPasskeySignIn:
+        autofillFieldData != null &&
+        this.isSignInField(autofillFieldData) &&
+        findPasskeySignInControl() != null,
       accountCreationFieldType: autofillFieldData?.accountCreationFieldType,
       focusedFieldForm: autofillFieldData?.form ?? undefined,
       focusedFieldOpid: autofillFieldData?.opid,
@@ -1450,6 +1461,48 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
     this.hiddenFormFieldElements.set(formFieldElement, autofillFieldData);
     formFieldElement.addEventListener(EVENTS.FOCUS, this.handleHiddenFieldFocusEventAsListener);
     formFieldElement.addEventListener(EVENTS.INPUT, this.handleHiddenFieldInputEventAsListener);
+    this.watchForReveal(formFieldElement);
+  }
+
+  /**
+   * Many pages keep their login form hidden until they know the user is signed out. A hidden
+   * field is otherwise only set up when the user focuses it, which is too late for the offer on
+   * page open: this sets the field up as soon as it is shown.
+   *
+   * @param formFieldElement - A field that was hidden when the page was read.
+   */
+  private watchForReveal(formFieldElement: ElementWithOpId<FormFieldElement>) {
+    if (!("IntersectionObserver" in globalThis)) {
+      return;
+    }
+    this.hiddenFieldRevealObserver ??= new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          void this.setupRevealedField(entry.target as ElementWithOpId<FormFieldElement>);
+        }
+      }
+    });
+    this.hiddenFieldRevealObserver.observe(formFieldElement);
+  }
+
+  /**
+   * Sets up a field that came into view, when it now passes the same visibility check that kept
+   * it out: a field that is merely laid out but still covered or invisible stays as it was.
+   *
+   * @param formFieldElement - A field the reveal observer reported.
+   */
+  private async setupRevealedField(formFieldElement: ElementWithOpId<FormFieldElement>) {
+    if (
+      !this.hiddenFormFieldElements.has(formFieldElement) ||
+      isReadonlyOrDisabledFormFieldElement(formFieldElement) ||
+      !(await this.domElementVisibilityService.isElementViewable(formFieldElement))
+    ) {
+      return;
+    }
+    // The check above waited: the user may have focused the field in the meantime.
+    if (this.hiddenFormFieldElements.has(formFieldElement)) {
+      this.handleHiddenElementFallbackEvent(formFieldElement);
+    }
   }
 
   /**
@@ -1461,6 +1514,7 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
   private removeHiddenFieldFallbackListener(formFieldElement: ElementWithOpId<FormFieldElement>) {
     formFieldElement.removeEventListener(EVENTS.FOCUS, this.handleHiddenFieldFocusEventAsListener);
     formFieldElement.removeEventListener(EVENTS.INPUT, this.handleHiddenFieldInputEventAsListener);
+    this.hiddenFieldRevealObserver?.unobserve(formFieldElement);
     this.hiddenFormFieldElements.delete(formFieldElement);
   }
 
@@ -1644,6 +1698,58 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
       rect.bottom <= globalThis.innerHeight &&
       rect.right <= globalThis.innerWidth
     );
+  }
+
+  /**
+   * The page asked for a passkey: shows the user's passkeys for it in the inline menu, under the
+   * first sign-in field, in place of a separate window. The background has already put the
+   * request's passkeys in the list.
+   *
+   * @returns Whether a sign-in field took the list; `false` leaves the request to the window.
+   */
+  private async offerPasskeySignIn(): Promise<boolean> {
+    if (globalThis.self !== globalThis.top || globalThis.document.visibilityState !== "visible") {
+      return false;
+    }
+    const field = [...this.formFieldElements.entries()]
+      .filter(([element, data]) => {
+        const rect = element.getBoundingClientRect();
+        return (
+          this.isSignInField(data) &&
+          element.isConnected &&
+          rect.width > 0 &&
+          rect.height > 0 &&
+          !isReadonlyOrDisabledFormFieldElement(element)
+        );
+      })
+      .map(([element]) => element)
+      .sort((a, b) =>
+        a.compareDocumentPosition(b) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+      )[0];
+    if (!field) {
+      return false;
+    }
+
+    if (this.getRootNodeActiveElement(field) === field && globalThis.document.hasFocus()) {
+      // Already focused: there is no focus event to open the list, so open it directly.
+      await this.triggerFormFieldFocusedAction(field);
+    } else {
+      field.focus();
+    }
+    return true;
+  }
+
+  /**
+   * The user chose a passkey in the inline menu on a page that has not asked for one yet: starts
+   * the page's own passkey sign-in, the way a click on its button would. The background answers
+   * the request that follows with the passkey the user chose.
+   *
+   * @returns Whether the page has such a control.
+   */
+  private startPasskeySignIn(): boolean {
+    const control = findPasskeySignInControl();
+    control?.click();
+    return control != null;
   }
 
   /**

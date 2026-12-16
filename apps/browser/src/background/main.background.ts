@@ -2388,6 +2388,12 @@ export default class MainBackground {
       this.messageListener,
       this.fillCipherPolicy,
     );
+    // A page's request for a passkey is answered in the inline menu where it can be, not in a
+    // separate window.
+    this.fido2ClientService.inPagePicker = {
+      pick: (tab, credentials, abortController) =>
+        this.overlayBackground.pickPasskeyInPage(tab, credentials, abortController),
+    };
 
     this.autofillBadgeUpdaterService = new AutofillBadgeUpdaterService(
       this.badgeService,

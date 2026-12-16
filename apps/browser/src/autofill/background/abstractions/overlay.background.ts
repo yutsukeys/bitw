@@ -2,6 +2,7 @@ import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherRepromptType } from "@bitwarden/common/vault/enums/cipher-reprompt-type";
 import { CipherIconDetails } from "@bitwarden/common/vault/icon/build-cipher-icon";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
+import { Fido2CredentialView } from "@bitwarden/common/vault/models/view/fido2-credential.view";
 
 import { InlineMenuFillType } from "../../enums/autofill-overlay.enum";
 import AutofillField from "../../models/autofill-field";
@@ -44,6 +45,8 @@ export type FocusedFieldData = {
   frameId?: number;
   accountCreationFieldType?: string;
   showPasskeys?: boolean;
+  /** The field is a sign-in field of a page that has a "sign in with a passkey" control. */
+  canStartPasskeySignIn?: boolean;
   focusedFieldForm?: string;
   focusedFieldOpid?: string;
   /** A multi-line textarea: the inline menu button stays on its first line. */
@@ -391,4 +394,10 @@ export interface OverlayBackground {
   init(): Promise<void>;
   removePageDetails(tabId: number): void;
   updateOverlayCiphers(updateAllCipherTypes?: boolean): Promise<void>;
+  /** See `Fido2InPagePicker.pick`: the user chooses the passkey for a page's request in the inline menu. */
+  pickPasskeyInPage(
+    tab: chrome.tabs.Tab,
+    credentials: Fido2CredentialView[],
+    abortController: AbortController,
+  ): Promise<string | undefined>;
 }

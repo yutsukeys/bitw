@@ -37,6 +37,7 @@ import {
   Fido2ActiveRequestEvents,
   Fido2ActiveRequestManager,
 } from "@bitwarden/common/platform/abstractions/fido2/fido2-active-request-manager.abstraction";
+import { FIDO2_IN_PAGE_PICK_DECLINED } from "@bitwarden/common/platform/abstractions/fido2/fido2-client.service.abstraction";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
@@ -46,6 +47,7 @@ import {
   MessageListener,
 } from "@bitwarden/common/platform/messaging";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
+import { isValidRpId } from "@bitwarden/common/platform/services/fido2/domain-utils";
 import { ThemeStateService } from "@bitwarden/common/platform/theming/theme-state.service";
 import { UserStateSubject } from "@bitwarden/common/tools/state/user-state-subject";
 import { UserId } from "@bitwarden/common/types/guid";
@@ -163,6 +165,12 @@ import {
 const INLINE_MENU_FILL_CONFIRMATION_GUARD_MS = 400;
 /** How long a shown fill confirmation stays valid. */
 const INLINE_MENU_FILL_CONFIRMATION_TTL_MS = 5 * 60 * 1000;
+/** How long a passkey chosen ahead of the page's request may answer that request. */
+const PRESELECTED_PASSKEY_TTL_MS = 15_000;
+/** How often the passkey list of a pending request is checked for still being on screen. */
+const PASSKEY_LIST_CHECK_MS = 400;
+/** How long the passkey list of a pending request has to come up before the window is used. */
+const PASSKEY_LIST_OPEN_MAX_MS = 2500;
 /** Longer than a fill takes; a fill reported as started this long ago is over. */
 const FILL_IN_PROGRESS_MAX_MS = 3000;
 /** How many tabs are remembered as already offered their logins on page open. */
@@ -248,6 +256,14 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   /** The fill the user was last asked to confirm in the inline menu. Single use. */
   private pendingInlineMenuFillConfirmation: PendingInlineMenuFillConfirmation | null = null;
   private passkeyAuthTabId: number | null = null;
+  /** Tabs whose page asked for a passkey and waits for the user to choose one in the inline menu. */
+  private readonly passkeyRequestTabs = new Set<number>();
+  /**
+   * The passkey the user chose in the inline menu on a page that had not asked for one yet. The
+   * page's own sign-in is started for them, and the request it makes is answered with this
+   * passkey: once, for this tab, and only shortly after the choice.
+   */
+  private preselectedPasskey: { tabId: number; credentialId: string; until: number } | null = null;
   /**
    * Tab id to the host whose logins the tab was last shown without a click. A tab is offered the
    * logins of a site once: a list the user closed does not come back on the site's every page.
@@ -1402,7 +1418,18 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     cipher: CipherView,
     domainExclusions: Set<string> | null,
   ): Promise<boolean> {
-    if (cipher.type !== CipherType.Login || !this.focusedFieldData?.showPasskeys) {
+    const focusedTabId = this.focusedFieldData?.tabId;
+    // The page asked for a passkey outright: the list is the place to choose it, whatever the
+    // field says about passkeys.
+    const requested = focusedTabId != null && this.passkeyRequestTabs.has(focusedTabId);
+    if (
+      cipher.type !== CipherType.Login ||
+      !(
+        this.focusedFieldData?.showPasskeys ||
+        this.focusedFieldData?.canStartPasskeySignIn ||
+        requested
+      )
+    ) {
       return false;
     }
 
@@ -1423,11 +1450,27 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return false;
     }
 
-    return (
-      credentialId !== null &&
-      credentialId !== undefined &&
-      this.inlineMenuFido2Credentials.has(credentialId)
-    );
+    if (credentialId === null || credentialId === undefined) {
+      return false;
+    }
+    if (this.inlineMenuFido2Credentials.has(credentialId)) {
+      return true;
+    }
+
+    // No request is waiting. The passkey is still offered when the page has a passkey sign-in of
+    // its own to start, and the passkey belongs to this site.
+    if (requested || !this.focusedFieldData?.canStartPasskeySignIn || focusedTabId == null) {
+      return false;
+    }
+    const pageUrl = (await BrowserApi.getTab(focusedTabId))?.url;
+    if (!pageUrl) {
+      return false;
+    }
+    try {
+      return await isValidRpId(rpIdStr, new URL(pageUrl).origin);
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -2176,9 +2219,13 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
     const request = this.fido2ActiveRequestManager.getActiveRequest(sender.tab.id);
     if (!request) {
-      this.logService.error(
-        "Could not complete passkey autofill due to missing active Fido2 request",
-      );
+      await this.startPasskeySignIn(sender, credentialId);
+      return;
+    }
+    if (this.passkeyRequestTabs.has(sender.tab.id)) {
+      // The page is waiting for exactly this answer: nothing more to show.
+      request.subject.next({ type: Fido2ActiveRequestEvents.Continue, credentialId });
+      this.closeInlineMenu(sender, { forceCloseInlineMenu: true });
       return;
     }
 
@@ -2191,6 +2238,137 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       });
     }
     request.subject.next({ type: Fido2ActiveRequestEvents.Continue, credentialId });
+  }
+
+  /**
+   * The user chose a passkey on a page that has not asked for one: remembers the choice and has
+   * the page start its own passkey sign-in. {@link pickPasskeyInPage} answers the request that
+   * follows with it.
+   *
+   * @param sender - The sender of the port message
+   * @param credentialId - The credential the user chose
+   */
+  private async startPasskeySignIn(sender: chrome.runtime.MessageSender, credentialId: string) {
+    const tab = sender.tab;
+    if (tab?.id == null) {
+      return;
+    }
+    this.preselectedPasskey = {
+      tabId: tab.id,
+      credentialId,
+      until: Date.now() + PRESELECTED_PASSKEY_TTL_MS,
+    };
+    this.closeInlineMenu(sender, { forceCloseInlineMenu: true });
+
+    const started = await BrowserApi.tabSendMessage(
+      tab,
+      { command: "startPasskeySignIn" },
+      { frameId: this.focusedFieldData?.frameId ?? 0 },
+    );
+    if (started !== true) {
+      this.preselectedPasskey = null;
+      this.logService.info("The page has no passkey sign-in to start");
+    }
+  }
+
+  /**
+   * Lets the user choose the passkey for a page's sign-in request in the inline menu, in place
+   * of a separate window. See `Fido2InPagePicker` for the meaning of the answers.
+   *
+   * A passkey the user chose in the list just before the page asked answers at once. Otherwise
+   * the request's passkeys are put in the list and the page opens it under its first sign-in
+   * field; the user's click on one is the answer. The list going away without a choice is the
+   * user declining.
+   *
+   * @param tab - The tab whose page asked
+   * @param credentials - The vault's passkeys that can answer the request
+   * @param abortController - Aborts when the page gives up on the request
+   */
+  async pickPasskeyInPage(
+    tab: chrome.tabs.Tab,
+    credentials: Fido2CredentialView[],
+    abortController: AbortController,
+  ): Promise<string | undefined> {
+    const tabId = tab?.id;
+    if (tabId == null) {
+      return undefined;
+    }
+
+    const preselected = this.preselectedPasskey;
+    this.preselectedPasskey = null;
+    if (
+      preselected != null &&
+      preselected.tabId === tabId &&
+      preselected.until >= Date.now() &&
+      credentials.some((credential) => credential.credentialId === preselected.credentialId)
+    ) {
+      return preselected.credentialId;
+    }
+
+    if (
+      (await this.getInlineMenuVisibility()) === AutofillOverlayVisibility.Off ||
+      this.passkeyRequestTabs.has(tabId)
+    ) {
+      return undefined;
+    }
+
+    this.passkeyRequestTabs.add(tabId);
+    const startedAt = Date.now();
+    let shown = false;
+    let missed = 0;
+    const giveUp = () => this.fido2ActiveRequestManager.removeActiveRequest(tabId);
+    const watch = globalThis.setInterval(() => {
+      const visible = this.isInlineMenuListVisible && this.focusedFieldData?.tabId === tabId;
+      if (visible) {
+        shown = true;
+        missed = 0;
+      } else if (shown ? ++missed >= 2 : Date.now() - startedAt > PASSKEY_LIST_OPEN_MAX_MS) {
+        giveUp();
+      }
+    }, PASSKEY_LIST_CHECK_MS);
+
+    try {
+      let asked = false;
+      for (;;) {
+        const pending = this.fido2ActiveRequestManager.newActiveRequest(
+          tabId,
+          credentials,
+          abortController,
+        );
+        if (!asked) {
+          asked = true;
+          // With the request registered, the list knows its passkeys; then the page opens it.
+          void this.updateOverlayCiphers(false)
+            .then(() =>
+              BrowserApi.tabSendMessage(tab, { command: "offerPasskeySignIn" }, { frameId: 0 }),
+            )
+            .then((offered) => {
+              if (offered !== true) {
+                giveUp();
+              }
+            })
+            .catch(() => giveUp());
+        }
+
+        const result = await pending;
+        if (result.type === Fido2ActiveRequestEvents.Refresh) {
+          continue;
+        }
+        if (result.type === Fido2ActiveRequestEvents.Continue) {
+          return result.credentialId;
+        }
+        return shown ? FIDO2_IN_PAGE_PICK_DECLINED : undefined;
+      }
+    } catch {
+      return shown ? FIDO2_IN_PAGE_PICK_DECLINED : undefined;
+    } finally {
+      globalThis.clearInterval(watch);
+      this.passkeyRequestTabs.delete(tabId);
+      if (this.fido2ActiveRequestManager.getActiveRequest(tabId)) {
+        this.fido2ActiveRequestManager.removeActiveRequest(tabId);
+      }
+      void this.updateOverlayCiphers(false).catch((error) => this.logService.error(error));
+    }
   }
 
   /**

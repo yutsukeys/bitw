@@ -19,6 +19,7 @@ import {
   EnvironmentService,
   Region,
 } from "@bitwarden/common/platform/abstractions/environment.service";
+import { Fido2ActiveRequestEvents } from "@bitwarden/common/platform/abstractions/fido2/fido2-active-request-manager.abstraction";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { ThemeType } from "@bitwarden/common/platform/enums";
@@ -3134,6 +3135,184 @@ describe("OverlayBackground", () => {
       });
     });
 
+    describe("pickPasskeyInPage", () => {
+      const tabId = 7;
+      const tab = createChromeTabMock({ id: tabId, url: "https://example.com/login" });
+      const credentials = [
+        mock<Fido2CredentialView>({ credentialId: "credential-a" }),
+        mock<Fido2CredentialView>({ credentialId: "credential-b" }),
+      ];
+      let pageOffers: boolean;
+      let offered: number;
+      const preselect = (over: Partial<{ tabId: number; credentialId: string; until: number }>) =>
+        (overlayBackground["preselectedPasskey"] = {
+          tabId,
+          credentialId: "credential-b",
+          until: Date.now() + 10_000,
+          ...over,
+        });
+      const pick = () =>
+        overlayBackground.pickPasskeyInPage(tab, credentials, new AbortController());
+
+      beforeEach(() => {
+        pageOffers = true;
+        offered = 0;
+        jest.spyOn(BrowserApi, "tabSendMessage").mockImplementation(async (_tab, message: any) => {
+          if (message?.command === "offerPasskeySignIn") {
+            offered++;
+            return pageOffers;
+          }
+        });
+        jest.spyOn(overlayBackground, "updateOverlayCiphers").mockResolvedValue(undefined);
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      it("answers at once with the passkey the user chose just before the page asked", async () => {
+        preselect({});
+
+        expect(await pick()).toBe("credential-b");
+        expect(offered).toBe(0);
+        // Single use.
+        expect(overlayBackground["preselectedPasskey"]).toBeNull();
+      });
+
+      it.each([
+        ["made in another tab", { tabId: 8 }],
+        ["that is too old", { until: Date.now() - 1 }],
+        ["of a passkey the request does not accept", { credentialId: "credential-z" }],
+      ])("does not answer with a choice %s", async (_, over) => {
+        preselect(over);
+        pageOffers = false;
+
+        expect(await pick()).toBeUndefined();
+        expect(offered).toBe(1);
+      });
+
+      it("puts the request's passkeys in the list and answers with the one the user clicks", async () => {
+        const answer = pick();
+        await flushPromises();
+
+        expect(offered).toBe(1);
+        expect(overlayBackground["passkeyRequestTabs"].has(tabId)).toBe(true);
+        expect(fido2ActiveRequestManager.getActiveRequest(tabId)?.credentials).toBe(credentials);
+
+        fido2ActiveRequestManager.getActiveRequest(tabId)!.subject.next({
+          type: Fido2ActiveRequestEvents.Continue,
+          credentialId: "credential-a",
+        });
+
+        expect(await answer).toBe("credential-a");
+        expect(overlayBackground["passkeyRequestTabs"].has(tabId)).toBe(false);
+        expect(fido2ActiveRequestManager.getActiveRequest(tabId)).toBeUndefined();
+      });
+
+      it("keeps waiting when the list is refreshed", async () => {
+        const answer = pick();
+        await flushPromises();
+        fido2ActiveRequestManager.getActiveRequest(tabId)!.subject.next({
+          type: Fido2ActiveRequestEvents.Refresh,
+        });
+        await flushPromises();
+        fido2ActiveRequestManager.getActiveRequest(tabId)!.subject.next({
+          type: Fido2ActiveRequestEvents.Continue,
+          credentialId: "credential-b",
+        });
+
+        expect(await answer).toBe("credential-b");
+        expect(offered).toBe(1);
+      });
+
+      it("leaves the request to the window when the page has no sign-in field for the list", async () => {
+        pageOffers = false;
+
+        expect(await pick()).toBeUndefined();
+      });
+
+      it("leaves the request to the window when suggestions are turned off", async () => {
+        inlineMenuVisibilityMock$.next(AutofillOverlayVisibility.Off);
+
+        expect(await pick()).toBeUndefined();
+        expect(offered).toBe(0);
+      });
+
+      it("takes the list going away without a choice as the user declining", async () => {
+        jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] });
+        const answer = pick();
+        await flushPromises();
+        overlayBackground["isInlineMenuListVisible"] = true;
+        overlayBackground["focusedFieldData"] = { tabId } as any;
+        jest.advanceTimersByTime(400);
+        overlayBackground["isInlineMenuListVisible"] = false;
+        jest.advanceTimersByTime(800);
+
+        expect(await answer).toBe("declined");
+      });
+
+      it("leaves the request to the window when the list never comes up", async () => {
+        jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] });
+        const answer = pick();
+        await flushPromises();
+        jest.advanceTimersByTime(3200);
+
+        expect(await answer).toBeUndefined();
+      });
+    });
+
+    describe("passkeys in the list", () => {
+      const passkeyCipher = (rpId: string) =>
+        mock<CipherView>({
+          type: CipherType.Login,
+          login: { fido2Credentials: [mock<Fido2CredentialView>({ credentialId: "c1", rpId })] },
+        });
+      const shows = (cipher: CipherView) => overlayBackground["showCipherAsPasskey"](cipher, null);
+
+      beforeEach(() => {
+        jest
+          .spyOn(BrowserApi, "getTab")
+          .mockResolvedValue(createChromeTabMock({ id: 7, url: "https://login.example.com/" }));
+      });
+
+      it("offers the site's passkey before the page asks, when the page has a passkey sign-in", async () => {
+        overlayBackground["focusedFieldData"] = { tabId: 7, canStartPasskeySignIn: true } as any;
+
+        expect(await shows(passkeyCipher("example.com"))).toBe(true);
+        expect(await shows(passkeyCipher("login.example.com"))).toBe(true);
+      });
+
+      it("does not offer a passkey of another site", async () => {
+        overlayBackground["focusedFieldData"] = { tabId: 7, canStartPasskeySignIn: true } as any;
+
+        expect(await shows(passkeyCipher("example.org"))).toBe(false);
+        expect(await shows(passkeyCipher("other.example.com"))).toBe(false);
+      });
+
+      it("does not offer it when the page has no passkey sign-in and has not asked", async () => {
+        overlayBackground["focusedFieldData"] = { tabId: 7 } as any;
+
+        expect(await shows(passkeyCipher("example.com"))).toBe(false);
+      });
+
+      it("offers the passkeys of a request the page made, whatever the field says", async () => {
+        overlayBackground["focusedFieldData"] = { tabId: 7 } as any;
+        overlayBackground["passkeyRequestTabs"].add(7);
+        overlayBackground["inlineMenuFido2Credentials"].add("c1");
+
+        expect(await shows(passkeyCipher("example.com"))).toBe(true);
+        overlayBackground["passkeyRequestTabs"].delete(7);
+      });
+
+      it("offers only the request's passkeys while the page waits", async () => {
+        overlayBackground["focusedFieldData"] = { tabId: 7, canStartPasskeySignIn: true } as any;
+        overlayBackground["passkeyRequestTabs"].add(7);
+
+        expect(await shows(passkeyCipher("example.com"))).toBe(false);
+        overlayBackground["passkeyRequestTabs"].delete(7);
+      });
+    });
+
     describe("getAutofillInlineMenuVisibility message handler", () => {
       it("returns the current inline menu visibility setting", async () => {
         sendMockExtensionMessage(
@@ -5142,18 +5321,42 @@ describe("OverlayBackground", () => {
           autofillService.isPasswordRepromptRequired.mockResolvedValue(false);
         });
 
-        it("logs an error if the authentication could not complete due to a missing FIDO2 request", async () => {
-          jest.spyOn(logService, "error");
+        describe("when the page has not asked for a passkey yet", () => {
+          const choose = async (pageStarts: boolean) => {
+            const tabSendMessage = jest
+              .spyOn(BrowserApi, "tabSendMessage")
+              .mockImplementation(async (_tab, message: any) =>
+                message?.command === "startPasskeySignIn" ? pageStarts : undefined,
+              );
+            sendPortMessage(listMessageConnectorSpy, {
+              command: "fillAutofillInlineMenuCipher",
+              inlineMenuCipherId: "inline-menu-cipher-1",
+              usePasskey: true,
+              portKey,
+            });
+            await flushPromises();
+            return tabSendMessage.mock.calls.filter(
+              ([, message]: any[]) => message?.command === "startPasskeySignIn",
+            );
+          };
 
-          sendPortMessage(listMessageConnectorSpy, {
-            command: "fillAutofillInlineMenuCipher",
-            inlineMenuCipherId: "inline-menu-cipher-1",
-            usePasskey: true,
-            portKey,
+          it("has the page start its passkey sign-in and keeps the choice to answer it", async () => {
+            const asked = await choose(true);
+
+            expect(asked).toHaveLength(1);
+            expect(overlayBackground["preselectedPasskey"]).toMatchObject({
+              tabId: sender.tab.id,
+              credentialId: "credential-id",
+            });
+            // The password is not filled: the user chose the passkey.
+            expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
           });
-          await flushPromises();
 
-          expect(logService.error).toHaveBeenCalled();
+          it("forgets the choice when the page has no passkey sign-in to start", async () => {
+            await choose(false);
+
+            expect(overlayBackground["preselectedPasskey"]).toBeNull();
+          });
         });
 
         describe("when the FIDO2 request is present", () => {
