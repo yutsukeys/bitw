@@ -9,6 +9,8 @@ import { I18n } from "../common-types";
 import { scrollbarStyles, themes, typography } from "../constants/styles";
 import { CipherItemRow } from "../rows/cipher-item-row";
 
+import { loginRows } from "./login-rows";
+
 export const componentClassPrefix = "notification-body";
 
 const { css } = createEmotion({
@@ -30,12 +32,9 @@ export function NotificationBody({
   theme = ThemeTypes.Light,
   handleEditOrUpdateAction,
 }: NotificationBodyProps) {
-  // @TODO get client vendor from context
-  const isSafari = false;
-
   return html`
-    <div class=${notificationBodyStyles({ isSafari, theme })}>
-      ${ciphers.map((cipher) =>
+    <div class=${notificationBodyStyles(theme)}>
+      ${loginRows(ciphers, i18n).map((cipher) =>
         CipherItemRow({
           cipher,
           theme,
@@ -48,18 +47,20 @@ export function NotificationBody({
   `;
 }
 
-const notificationBodyStyles = ({ isSafari, theme }: { isSafari: boolean; theme: Theme }) => css`
+const notificationBodyStyles = (theme: Theme) => css`
   ${typography.body2}
 
-  display: flex;
-  flex-flow: column;
+  /* Keep six whole rows visible within the notification iframe. */
+  --login-row-height: 48px;
   background-color: ${themes[theme].background.DEFAULT};
-  max-height: 168px;
+  max-height: calc(6 * var(--login-row-height));
   overflow-x: hidden;
   overflow-y: auto;
   white-space: nowrap;
   color: ${themes[theme].text.main};
   font-weight: 400;
 
-  ${isSafari ? scrollbarStyles(theme).safari : scrollbarStyles(theme).default}
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  ${scrollbarStyles(theme).default}
 `;

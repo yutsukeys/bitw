@@ -9,6 +9,7 @@ import { themes, typography } from "../constants/styles";
 export type BadgeButtonProps = {
   buttonAction: (e: Event) => void;
   buttonText: string;
+  buttonAria?: string;
   itemName: string;
   disabled?: boolean;
   theme: Theme;
@@ -18,6 +19,7 @@ export type BadgeButtonProps = {
 export function BadgeButton({
   buttonAction,
   buttonText,
+  buttonAria,
   disabled = false,
   itemName,
   theme,
@@ -33,7 +35,7 @@ export function BadgeButton({
     <button
       type="button"
       title=${buttonText}
-      aria-label=${[buttonText, [itemName, username].filter(Boolean).join(" ")]}
+      aria-label=${buttonAria || [buttonText, itemName, username].filter(Boolean).join(" ")}
       class=${badgeButtonStyles({ disabled, theme })}
       @click=${handleButtonClick}
     >
@@ -45,7 +47,7 @@ export function BadgeButton({
 const badgeButtonStyles = ({ disabled, theme }: { disabled: boolean; theme: Theme }) => css`
   ${typography.helperMedium}
   user-select: none;
-  height: 26px;
+  height: 28px;
   border-radius: 6px;
   padding: 0 10px;
   overflow: hidden;
@@ -63,7 +65,7 @@ const badgeButtonStyles = ({ disabled, theme }: { disabled: boolean; theme: Them
     border: 1px solid ${themes[theme].secondary["300"]};
     background-color: ${themes[theme].background.DEFAULT};
     cursor: pointer;
-    color: ${themes[theme].primary["600"]};
+    color: ${themes[theme].primary["700"]};
     :hover {
       border-color: ${themes[theme].primary["600"]};
       background-color: ${themes[theme].primary["100"]};

@@ -69,6 +69,7 @@ import {
   FillCipherPolicy,
   SaveCandidate,
 } from "../services/abstractions/fill-cipher-policy";
+import { rankCipherDetailForUrl } from "../utils/cipher-url-rank";
 
 import {
   AddChangePasswordNotificationQueueMessage,
@@ -263,11 +264,10 @@ export default class NotificationBackground {
       return [];
     }
 
-    const [decryptedCiphers, organizations] = await Promise.all([
-      this.fillCipherPolicy.ciphersForUrl(currentTab.url, activeUserId, CipherUse.SavePrompt),
-      firstValueFrom(this.organizationService.organizations$(activeUserId)),
-    ]);
-
+    const pageUrl = currentTab.url;
+    const organizations = await firstValueFrom(
+      this.organizationService.organizations$(activeUserId),
+    );
     const iconsServerUrl: string | null = env.getIconsUrl() ?? null;
 
     const getOrganizationType = (orgId?: string) =>
@@ -282,50 +282,51 @@ export default class NotificationBackground {
         this.queueMessageIsFromTabOrigin(message, currentTab),
     );
 
-    if (cipherQueueMessage) {
-      let cipherView: CipherView;
-      if (cipherQueueMessage.type === NotificationType.ChangePassword) {
-        const {
-          data: { cipherIds },
-        } = cipherQueueMessage;
-        const cipherViews = await this.fillCipherPolicy.ciphersForIds(
-          activeUserId,
-          cipherIds,
-          CipherUse.SavePrompt,
-        );
-        return cipherViews.map((cipherView) => {
-          const organizationType = getOrganizationType(cipherView.organizationId);
-          return this.convertToNotificationCipherData(
-            cipherView,
-            iconsServerUrl,
-            showFavicons,
-            organizationType,
-          );
-        });
-      } else {
-        cipherView = this.convertAddLoginQueueMessageToCipherView(cipherQueueMessage);
-      }
-
-      const organizationType = getOrganizationType(cipherView.organizationId);
-
-      return [
-        this.convertToNotificationCipherData(
-          cipherView,
-          iconsServerUrl,
-          showFavicons,
-          organizationType,
-        ),
-      ];
-    }
-
-    return decryptedCiphers.map((view) =>
+    const toRow = (view: CipherView) =>
       this.convertToNotificationCipherData(
         view,
         iconsServerUrl,
         showFavicons,
         getOrganizationType(view.organizationId),
-      ),
-    );
+      );
+    if (cipherQueueMessage?.type === NotificationType.AddLogin) {
+      return [toRow(this.convertAddLoginQueueMessageToCipherView(cipherQueueMessage))];
+    }
+
+    // The queue already narrowed the matches by form values. Rank only those candidates.
+    const [views, equivalentDomains, defaultMatch] = await Promise.all([
+      cipherQueueMessage
+        ? this.fillCipherPolicy.ciphersForIds(
+            activeUserId,
+            cipherQueueMessage.data.cipherIds,
+            CipherUse.SavePrompt,
+          )
+        : this.fillCipherPolicy.ciphersForUrl(pageUrl, activeUserId, CipherUse.SavePrompt),
+      firstValueFrom(this.domainSettingsService.getUrlEquivalentDomains(pageUrl)),
+      firstValueFrom(this.domainSettingsService.resolvedDefaultUriMatchStrategy$),
+    ]);
+
+    return views
+      .map((view) => ({
+        view,
+        edited: view.revisionDate?.getTime(),
+        ...rankCipherDetailForUrl(view, pageUrl, { equivalentDomains, defaultMatch }),
+      }))
+      .sort(
+        (a, b) =>
+          a.rank - b.rank ||
+          (b.view.localData?.lastUsedDate ?? 0) - (a.view.localData?.lastUsedDate ?? 0) ||
+          (b.edited ?? 0) - (a.edited ?? 0),
+      )
+      .map(({ view, host, edited }) => {
+        const savedHost = host || Utils.getHost(view.login?.uri);
+        return {
+          ...toRow(view),
+          name: view.name?.trim() || savedHost || Utils.getHost(pageUrl),
+          host: savedHost,
+          edited,
+        };
+      });
   }
 
   /**

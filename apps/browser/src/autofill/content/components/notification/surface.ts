@@ -13,9 +13,10 @@ export const notificationSurfaceStyles = (theme: Theme) => `
   right: 16px;
   box-sizing: border-box;
   width: 360px;
+  max-width: calc(100% - 24px);
   overflow: hidden;
   border: 1px solid ${themes[theme].secondary["300"]};
-  border-radius: 10px;
+  border-radius: 6px;
   background-color: ${themes[theme].background.DEFAULT};
   box-shadow:
     0 6px 24px ${theme === "dark" ? "rgba(0, 0, 0, 0.45)" : "rgba(0, 0, 0, 0.08)"},

@@ -51,6 +51,7 @@ function getI18n() {
     close: chrome.i18n.getMessage("close"),
     collection: chrome.i18n.getMessage("collection"),
     folder: chrome.i18n.getMessage("folder"),
+    lastEdited: chrome.i18n.getMessage("lastEdited"),
     loginSaveConfirmation: chrome.i18n.getMessage("loginSaveConfirmation"),
     loginSaveSuccess: chrome.i18n.getMessage("loginSaveSuccess"),
     loginUpdatedConfirmation: chrome.i18n.getMessage("loginUpdatedConfirmation"),
@@ -397,7 +398,10 @@ function handleSaveCipherConfirmation(message: NotificationBarWindowMessage) {
         cipherId ? openViewVaultItemPopout(cipherId) : openAddEditVaultItemPopout(e, {}),
       headerMessage,
       i18n,
-      itemName: itemName ?? i18n.typeLogin,
+      itemName:
+        itemName?.trim() ||
+        notificationBarIframeInitData.ciphers?.find((row) => row.id === cipherId)?.name ||
+        i18n.typeLogin,
       notificationTestId,
       task,
       theme: resolvedTheme,

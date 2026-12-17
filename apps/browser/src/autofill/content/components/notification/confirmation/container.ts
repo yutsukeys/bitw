@@ -51,11 +51,9 @@ export function NotificationConfirmationContainer({
 
   let messageDetails: string | undefined;
   let remainingTasksCount: number | undefined;
-  let tasksAreComplete: boolean = true;
 
   if (task && !error) {
     remainingTasksCount = task.remainingTasksCount || 0;
-    tasksAreComplete = remainingTasksCount === 0;
 
     if (task.orgName !== null && task.orgName !== undefined) {
       messageDetails =
@@ -83,7 +81,6 @@ export function NotificationConfirmationContainer({
         error,
         itemName,
         messageDetails,
-        tasksAreComplete,
         theme,
         handleOpenVault,
       })}

@@ -43,7 +43,7 @@ export function CipherItem({
         cipherId: cipher.id,
         handleAction,
         i18n,
-        itemName: name,
+        itemName: [name, cipher.detail].filter(Boolean).join(" · "),
         notificationType,
         theme,
         username: login?.username,
@@ -67,12 +67,7 @@ const cipherItemStyles = css`
   align-items: center;
   justify-content: start;
 
-  > img,
-  > span {
-    display: flex;
-  }
-
   > div {
-    max-width: calc(100% - ${cipherIconWidth} - ${spacing["2"]});
+    min-width: 0;
   }
 `;

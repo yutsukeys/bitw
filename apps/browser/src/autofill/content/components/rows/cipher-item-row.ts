@@ -45,22 +45,23 @@ const cipherItemRowStyles = ({ theme }: { theme: Theme }) => css`
   align-items: center;
   justify-content: space-between;
   background-color: ${themes[theme].background.DEFAULT};
-  padding: 6px 10px 6px 14px;
-  min-height: 44px;
+  padding: 0 12px;
+  height: var(--login-row-height, 48px);
 
-  :not(:first-child) {
-    border-top: 1px solid ${themes[theme].secondary["300"]};
+  border-top: 1px solid ${themes[theme].secondary["300"]};
+  :hover,
+  :focus-within {
+    background-color: ${themes[theme].transparent.hover};
   }
   box-sizing: border-box;
-  overflow-x: hidden;
   white-space: nowrap;
   color: ${themes[theme].text.main};
   font-weight: 400;
 
   > div {
     :first-child {
-      flex: 3 3 75%;
-      min-width: 25%;
+      flex: 1;
+      min-width: 0;
     }
 
     :not(:first-child) {
@@ -68,10 +69,10 @@ const cipherItemRowStyles = ({ theme }: { theme: Theme }) => css`
       flex-direction: row;
       flex-wrap: nowrap;
       justify-content: flex-end;
-      max-width: 25%;
+      max-width: 40%;
 
       > button {
-        max-width: min-content;
+        max-width: 100%;
       }
     }
   }

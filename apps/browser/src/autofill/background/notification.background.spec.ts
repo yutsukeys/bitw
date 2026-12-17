@@ -12,6 +12,7 @@ import { ExtensionCommand } from "@bitwarden/common/autofill/constants";
 import { DomainSettingsService } from "@bitwarden/common/autofill/services/domain-settings.service";
 import { UserNotificationSettingsServiceAbstraction } from "@bitwarden/common/autofill/services/user-notification-settings.service";
 import { ProductTierType } from "@bitwarden/common/billing/enums";
+import { UriMatchStrategy } from "@bitwarden/common/models/domain/domain-service";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { EnvironmentService } from "@bitwarden/common/platform/abstractions/environment.service";
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
@@ -166,6 +167,89 @@ describe("NotificationBackground", () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe("getNotificationCipherData", () => {
+    const tab = createChromeTabMock({ url: "https://app.example.com/signin" });
+
+    beforeEach(() => {
+      jest.spyOn(BrowserApi, "getTabFromCurrentWindow").mockResolvedValueOnce(tab);
+      environmentService.environment$ = of(
+        new SelfHostedEnvironment({ icons: "https://icons.example.com" }),
+      );
+      organizationService.organizations$.mockReturnValueOnce(of([]));
+      domainSettingsService.showFavicons$ = of(true);
+      domainSettingsService.getUrlEquivalentDomains.mockReturnValueOnce(of(new Set<string>()));
+      domainSettingsService.resolvedDefaultUriMatchStrategy$ = of(UriMatchStrategy.Domain);
+    });
+
+    function candidate(id: string, uri: string, lastUsedDate: number) {
+      const view = notificationBackground["convertAddLoginQueueMessageToCipherView"](
+        mock<AddLoginQueueMessage>({ data: { uri, username: "casey", password: "old" } }),
+      );
+      view.id = id;
+      view.localData = { lastUsedDate };
+      return view;
+    }
+
+    it("ranks only queued matches by site, use and edit date and sends no password or path", async () => {
+      const other = candidate("other", "https://other.example.com", 90);
+      const parent = candidate("parent", "https://example.com", 40);
+      const old = candidate("old", tab.url, 2);
+      const recent = candidate("recent", tab.url, 2);
+      const used = candidate("used", "https://other.example.com", 3);
+      old.revisionDate = new Date(1);
+      recent.revisionDate = new Date(2);
+      used.login.uris.push(...recent.login.uris);
+      used.name = " ";
+      used.login.username = "";
+      const candidates = [other, parent, old, recent, used];
+      const cipherIds = candidates.map((view) => view.id);
+      notificationBackground["notificationQueue"] = [
+        mock<AddChangePasswordNotificationQueueMessage>({
+          type: NotificationType.ChangePassword,
+          tab,
+          domain: "example.com",
+          data: { cipherIds, newPassword: "new" },
+        }),
+      ];
+      fillCipherPolicy.ciphersForIds.mockResolvedValueOnce(candidates);
+
+      const rows = await notificationBackground.getNotificationCipherData();
+
+      expect(fillCipherPolicy.ciphersForIds).toHaveBeenCalledWith(
+        userId,
+        cipherIds,
+        CipherUse.SavePrompt,
+      );
+      expect(fillCipherPolicy.ciphersForUrl).not.toHaveBeenCalled();
+      expect(rows.map((row) => row.id)).toEqual(["used", "recent", "old", "parent", "other"]);
+      expect(rows[0]).toMatchObject({ name: "app.example.com", host: "app.example.com" });
+      expect(rows[1].login).toEqual({ username: "casey" });
+      expect(rows[1].edited).toBe(2);
+      expect(JSON.stringify(rows)).not.toContain("/signin");
+    });
+
+    it("previews just the new login and respects disabled favicons", async () => {
+      domainSettingsService.showFavicons$ = of(false);
+      notificationBackground["notificationQueue"] = [
+        mock<AddLoginQueueMessage>({
+          type: NotificationType.AddLogin,
+          tab,
+          domain: "example.com",
+          data: { uri: tab.url, username: "new account", password: "new" },
+        }),
+      ];
+      const rows = await notificationBackground.getNotificationCipherData();
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        name: "app.example.com",
+        login: { username: "new account" },
+        icon: { image: null },
+      });
+      expect(fillCipherPolicy.ciphersForUrl).not.toHaveBeenCalled();
+    });
   });
 
   describe("convertAddLoginQueueMessageToCipherView", () => {

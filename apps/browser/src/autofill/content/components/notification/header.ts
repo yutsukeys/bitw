@@ -55,6 +55,6 @@ const notificationHeaderStyles = ({
   align-items: center;
   justify-content: flex-start;
   background-color: ${themes[theme].background.DEFAULT};
-  padding: ${standalone ? "12px" : "10px 8px 2px 14px"};
+  padding: ${standalone ? "12px" : "6px 8px 6px 12px"};
   white-space: nowrap;
 `;

@@ -50,6 +50,9 @@ export type CipherData = BaseCipherData<CipherType> & {
 };
 
 export type NotificationCipherData = BaseCipherData<typeof CipherTypes.Login> & {
+  host?: string;
+  edited?: number;
+  detail?: string;
   login?: {
     username: string;
   };

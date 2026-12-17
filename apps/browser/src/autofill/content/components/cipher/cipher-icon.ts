@@ -1,5 +1,5 @@
 import { css } from "@emotion/css";
-import { html } from "lit";
+import { html, nothing } from "lit";
 
 import { Theme } from "@bitwarden/common/platform/enums";
 
@@ -19,13 +19,40 @@ export type CipherIconProps = {
 export function CipherIcon({ color, size, theme, uri }: CipherIconProps) {
   const iconClass = cipherIconStyle({ width: size });
 
-  return uri
-    ? html`<img class=${iconClass} src=${uri} />`
-    : html`<span class=${iconClass}>${Globe({ color, theme })}</span>`;
+  // Keep the type icon visible until the browser successfully decodes a favicon.
+  return html`
+    <span class=${iconClass} aria-hidden="true">
+      ${
+        uri
+          ? html`<img
+              alt=""
+              src=${uri}
+              @load=${(e: Event) => (e.currentTarget as HTMLImageElement).classList.add("loaded")}
+              @error=${(e: Event) => (e.currentTarget as HTMLImageElement).classList.remove("loaded")}
+            />`
+          : nothing
+      }
+      ${Globe({ color, theme })}
+    </span>
+  `;
 }
 
 const cipherIconStyle = ({ width }: { width: string }) => css`
   width: ${width};
-  height: fit-content;
-  max-height: 24px; /* fallback for Safari */
+  height: ${width};
+  flex: none;
+  display: inline-flex;
+  > img,
+  > svg {
+    width: 100%;
+    height: 100%;
+  }
+  > img {
+    object-fit: contain;
+    border-radius: 4px;
+  }
+  > img:not(.loaded),
+  > img.loaded + svg {
+    display: none;
+  }
 `;
