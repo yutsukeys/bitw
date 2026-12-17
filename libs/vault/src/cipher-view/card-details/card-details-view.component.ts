@@ -6,13 +6,17 @@ import { Component, DestroyRef, inject, Input, OnChanges, SimpleChanges } from "
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { EventCollectionService, EventType } from "@bitwarden/common/dirt/event-logs";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
+import { CardView } from "@bitwarden/common/vault/models/view/card.view";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import {
-  CardLockEnvelope,
-  findCardLock,
-  LockedCardValues,
+  cardLast4,
+  findLegacyCardLock,
+  CardSecrets,
+  isLegacyCardLockField,
 } from "@bitwarden/common/vault/second-password";
+import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import {
+  LinkModule,
   SectionHeaderComponent,
   TypographyModule,
   FormFieldModule,
@@ -32,6 +36,7 @@ import { ReadOnlyCipherCardComponent } from "../read-only-cipher-card/read-only-
   imports: [
     CommonModule,
     JslibModule,
+    LinkModule,
     SectionHeaderComponent,
     TypographyModule,
     FormFieldModule,
@@ -49,8 +54,28 @@ export class CardDetailsComponent implements OnChanges {
   private readonly secondPassword = inject(SecondPasswordService);
   private readonly copyService = inject(CopyCipherFieldService);
   private readonly destroyRef = inject(DestroyRef);
-  protected envelope: CardLockEnvelope | null = null;
-  protected revealed: LockedCardValues | undefined;
+  protected locked = false;
+  protected legacy = false;
+  protected last4 = "";
+  protected readonly device = this.secondPassword.device;
+  protected get expiration() {
+    return this.revealed ? Object.assign(new CardView(), this.revealed).expiration : undefined;
+  }
+
+  protected async switchMode() {
+    const cipher = this.cipher;
+    const locked = !this.locked;
+    if (
+      !this.legacy &&
+      (await this.secondPassword.mark(cipher, locked)) &&
+      cipher === this.cipher
+    ) {
+      this.revealed = undefined;
+      this.revealCardCode = this.revealCardNumber = false;
+      this.locked = locked;
+    }
+  }
+  protected revealed: CardSecrets | undefined;
 
   revealCardNumber: boolean = false;
   revealCardCode: boolean = false;
@@ -70,16 +95,18 @@ export class CardDetailsComponent implements OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes["cipher"]) {
-      this.envelope = findCardLock(this.cipher.fields);
+      this.legacy = this.cipher.fields?.some(isLegacyCardLockField);
+      this.locked = CipherViewLikeUtils.cardLocked(this.cipher);
+      this.last4 = cardLast4(findLegacyCardLock(this.cipher.fields)?.last6 ?? this.card.number);
       this.revealed = undefined;
       this.revealCardNumber = false;
       this.revealCardCode = false;
     }
   }
 
-  protected async useLockedCard(copy?: "number" | "code") {
-    const envelope = this.envelope;
-    if (!envelope) {
+  protected async useLockedCard(copy?: "number" | "code" | "expiration") {
+    const cipher = this.cipher;
+    if (!this.locked) {
       return;
     }
     if (this.revealed && !copy) {
@@ -87,11 +114,12 @@ export class CardDetailsComponent implements OnChanges {
       return;
     }
     if (!this.revealed) {
-      const values = await this.secondPassword.reveal(envelope);
-      if (!values || this.envelope !== envelope || this.destroyRef.destroyed) {
+      const result = await this.secondPassword.reveal(cipher);
+      if (!result || this.cipher !== cipher || this.destroyRef.destroyed || !this.locked) {
         return;
       }
       // Reveals belong to this view only. The vault cipher stays redacted.
+      const { values } = result;
       this.revealed = values;
       void this.logCardEvent(true, EventType.Cipher_ClientToggledCardNumberVisible);
       if (values.code) {
@@ -99,11 +127,11 @@ export class CardDetailsComponent implements OnChanges {
       }
     }
     if (copy) {
-      const value = this.revealed[copy];
+      const value = copy === "expiration" ? this.expiration : this.revealed[copy];
       if (value) {
         await this.copyService.copy(
           value,
-          copy === "number" ? "cardNumber" : "securityCode",
+          copy === "number" ? "cardNumber" : copy === "expiration" ? "expiration" : "securityCode",
           this.cipher,
           true,
         );

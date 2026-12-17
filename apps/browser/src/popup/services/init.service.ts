@@ -2,11 +2,13 @@ import { inject, Inject, Injectable, DOCUMENT } from "@angular/core";
 
 import { AbstractThemingService } from "@bitwarden/angular/platform/services/theming/theming.service.abstraction";
 import { AutomationDriver } from "@bitwarden/automation-driver";
+import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { TwoFactorService } from "@bitwarden/common/auth/two-factor";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { LogService as LogServiceAbstraction } from "@bitwarden/common/platform/abstractions/log.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { SdkLoadService } from "@bitwarden/common/platform/abstractions/sdk/sdk-load.service";
+import { AbstractStorageService } from "@bitwarden/common/platform/abstractions/storage.service";
 import { IpcService } from "@bitwarden/common/platform/ipc";
 import { MigrationRunner } from "@bitwarden/common/platform/services/migration-runner";
 import { limitPerformanceMeasurements } from "@bitwarden/logging";
@@ -17,9 +19,12 @@ import BrowserPopupUtils from "../../platform/browser/browser-popup-utils";
 import { PopupSizeService } from "../../platform/popup/layout/popup-size.service";
 import { PopupThemeService } from "../../platform/popup/shell/popup-theme.service";
 import { PopupViewCacheService } from "../../platform/popup/view-cache/popup-view-cache.service";
+import { cardLocks } from "../../vault/card-lock";
 
 @Injectable()
 export class InitService {
+  private readonly storage = inject(AbstractStorageService);
+  private readonly accounts = inject(AccountService);
   private sizeService = inject(PopupSizeService);
   private themeService = inject(PopupThemeService);
   private automationDriver = inject(AutomationDriver);
@@ -49,6 +54,7 @@ export class InitService {
         BrowserBackground: { id: "Own" },
       });
       await this.migrationRunner.waitForCompletion(); // Browser background is responsible for migrations
+      await cardLocks.init(this.storage, this.accounts);
       await this.i18nService.init();
       this.twoFactorService.init();
       await this.viewCacheService.init();

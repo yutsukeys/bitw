@@ -20,7 +20,7 @@ import { UserId } from "@bitwarden/common/types/guid";
 import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { VaultMessages } from "@bitwarden/common/vault/enums/vault-messages.enum";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
-import type { LockedCardValues } from "@bitwarden/common/vault/second-password";
+import type { CardSecrets } from "@bitwarden/common/vault/second-password";
 import { BiometricsCommands } from "@bitwarden/key-management";
 import { LockService, LockSource } from "@bitwarden/unlock";
 
@@ -58,11 +58,7 @@ import {
 } from "../autofill/services/abstractions/autofill.service";
 import { CipherUse } from "../autofill/services/abstractions/fill-cipher-policy";
 import { FORCE_TARGETING_RULES_UPDATE_COMMAND } from "../autofill/services/targeting-rules-data.service";
-import {
-  cardFillNeedsSecondPassword,
-  lockedCardEnvelope,
-  revealLockedCard,
-} from "../autofill/utils/locked-card";
+import { cardFillNeedsSecondPassword } from "../autofill/utils/locked-card";
 import { getSubFrameUrlVariations } from "../autofill/utils/url-variations";
 import { BrowserApi } from "../platform/browser/browser-api";
 import BrowserPopupUtils from "../platform/browser/browser-popup-utils";
@@ -71,6 +67,7 @@ import BrowserInitialInstallService from "../platform/services/browser-initial-i
 import { BrowserPlatformUtilsService } from "../platform/services/platform-utils/browser-platform-utils.service";
 import { isValidVaultReferrer } from "../platform/utils/valid-vault-referrer";
 import { getWebExtSender } from "../platform/utils/web-ext-sender";
+import { cardLocks } from "../vault/card-lock";
 import { GET_CIPHER_LIST_VIEWS } from "../vault/services/foreground-cipher.service";
 
 import MainBackground from "./main.background";
@@ -252,8 +249,7 @@ export default class RuntimeBackground {
       }
       case "fillCipherForPopup": {
         // The popup keeps the reprompt and TOTP copy in the foreground but dispatches the fill here.
-        // The cipher is referenced by id and re-fetched below so decrypted vault data never crosses
-        // the message channel.
+        // Re-fetch by id. Only a first-use preview may return to the internal popup.
         if (!BrowserApi.senderIsInternal(sender, this.logService)) {
           return AUTOFILL_DENIED;
         }
@@ -284,18 +280,30 @@ export default class RuntimeBackground {
         }
         // A card locked with the second password fills its number and code only with the values
         // the second password unlocks. They are unlocked here, used for this one fill and dropped.
-        let lockedCardValues: LockedCardValues | undefined;
-        if (cardFillNeedsSecondPassword(cipher)) {
-          const envelope = lockedCardEnvelope(cipher);
-          if (envelope == null) {
-            return AUTOFILL_DENIED;
-          }
-          if (typeof msg.secondPassword !== "string" || msg.secondPassword === "") {
+        let lockedCardValues: CardSecrets | undefined;
+        if (await cardFillNeedsSecondPassword(cipher, activeUserId)) {
+          if (typeof msg.secondPassword !== "string" || !msg.secondPassword) {
             return { secondPasswordRequired: true };
           }
-          lockedCardValues = revealLockedCard(envelope, msg.secondPassword) ?? undefined;
-          if (lockedCardValues == null) {
-            return { secondPasswordRejected: true };
+          try {
+            const opened = await cardLocks.open(
+              cipher,
+              activeUserId,
+              msg.secondPassword,
+              this.main.cipherService,
+            );
+            if (!opened) {
+              return { secondPasswordRejected: true };
+            }
+            if (opened.confirm) {
+              if (msg.confirmCheck !== opened.confirm) {
+                return { verifyCard: opened.values, check: opened.confirm };
+              }
+              await cardLocks.update(activeUserId, { [cipher.id]: "locked" }, opened.confirm);
+            }
+            lockedCardValues = opened.values;
+          } catch {
+            return AUTOFILL_DENIED;
           }
         }
         const fillOptions = lockedCardValues

@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from "@angular/core/testing";
 
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { CipherType, FieldType } from "@bitwarden/common/vault/enums";
-import { SECOND_PASSWORD_FIELD_NAME } from "@bitwarden/common/vault/second-password";
 import { DIALOG_DATA } from "@bitwarden/components";
 
 import {
@@ -52,7 +51,7 @@ describe("AddEditCustomFieldDialogComponent", () => {
     dialogData.cipherType = CipherType.Card;
     const cardDialog = TestBed.createComponent(AddEditCustomFieldDialogComponent).componentInstance;
     dialogData.cipherType = CipherType.Login;
-    cardDialog.customFieldForm.controls.label.setValue(SECOND_PASSWORD_FIELD_NAME);
+    cardDialog.customFieldForm.controls.label.setValue("flat:second-password");
     cardDialog.submit();
     expect(cardDialog.customFieldForm.invalid).toBe(true);
     expect(addField).not.toHaveBeenCalled();

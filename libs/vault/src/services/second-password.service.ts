@@ -1,28 +1,53 @@
 import { inject, Injectable } from "@angular/core";
-import { firstValueFrom } from "rxjs";
+import { firstValueFrom, Observable } from "rxjs";
 
+import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { SdkLoadService } from "@bitwarden/common/platform/abstractions/sdk/sdk-load.service";
+import { UserId } from "@bitwarden/common/types/guid";
+import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
+import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import {
-  CardLockEnvelope,
-  createSecondKey,
-  lockCard,
-  LockedCardValues,
-  SecondKey,
-  SecondPasswordWrap,
-  unlockCard,
-  unlockSecondKey,
+  CardSecrets,
+  cardLockCheck,
+  deriveCardLockKey,
+  lockCardSecrets,
+  SECOND_PASSWORD_MIN_LENGTH,
 } from "@bitwarden/common/vault/second-password";
 import { DialogService, ToastService } from "@bitwarden/components";
 
 import {
+  CardSelection,
   SecondPasswordChange,
   SecondPasswordComponent,
   SecondPasswordMode,
 } from "../components/second-password.component";
 
+export abstract class CardLockDevice {
+  abstract readonly status$: Observable<{ check?: string }>;
+  abstract update(
+    userId: UserId,
+    cards: Record<string, "locked" | "plain">,
+    check?: string,
+  ): Promise<void>;
+  abstract open(
+    cipher: CipherView,
+    userId: UserId,
+    password: string,
+    ciphers: CipherService,
+    requiredCheck?: string,
+  ): Promise<{
+    values: CardSecrets;
+    confirm?: string;
+    converted?: CipherView;
+  } | null>;
+}
+
 @Injectable({ providedIn: "root" })
 export class SecondPasswordService {
+  readonly device = inject(CardLockDevice, { optional: true });
+  private readonly accounts = this.device && inject(AccountService);
+  private readonly ciphers = this.device && inject(CipherService);
   private readonly dialogs = inject(DialogService);
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
@@ -35,50 +60,98 @@ export class SecondPasswordService {
     return firstValueFrom(dialog.closed);
   }
 
-  promptChange(): Promise<SecondPasswordChange | undefined> {
-    const dialog = this.dialogs.open<SecondPasswordChange, "change">(SecondPasswordComponent, {
-      ariaModal: true,
-      data: "change",
-    });
+  promptChange(cards: CardSelection[]): Promise<SecondPasswordChange | undefined> {
+    const dialog = this.dialogs.open<SecondPasswordChange, { cards: CardSelection[] }>(
+      SecondPasswordComponent,
+      {
+        ariaModal: true,
+        data: { cards },
+      },
+    );
     return firstValueFrom(dialog.closed);
   }
 
-  reveal(envelope: CardLockEnvelope) {
-    return this.withKey(envelope, (key) => unlockCard(envelope, key));
+  async confirm(values: CardSecrets) {
+    const dialog = this.dialogs.open<boolean, { values: CardSecrets }>(SecondPasswordComponent, {
+      ariaModal: true,
+      data: { values },
+    });
+    return (await firstValueFrom(dialog.closed)) === true;
   }
 
-  seal(values: LockedCardValues, existing: SecondPasswordWrap | null) {
-    return this.withKey(existing, (key, wrap) => lockCard(values, key, wrap));
+  async mark(cipher: CipherView, locked: boolean) {
+    const account = this.accounts && (await firstValueFrom(this.accounts.activeAccount$));
+    if (!account || !this.device) {
+      return false;
+    }
+    await this.device.update(account.id, { [cipher.id]: locked ? "locked" : "plain" });
+    return true;
   }
 
-  // Keep the unwrapped key local to one synchronous operation, including when the SDK throws.
-  private async withKey<T>(
-    existing: SecondPasswordWrap | null,
-    operation: (key: SecondKey, wrap: SecondPasswordWrap) => T,
-  ): Promise<T | undefined> {
+  async reveal(cipher: CipherView, requiredCheck?: string) {
+    if (!this.device || !this.accounts || !this.ciphers) {
+      return;
+    }
+    const account = await firstValueFrom(this.accounts.activeAccount$);
+    if (!account) {
+      return;
+    }
     try {
       await SdkLoadService.Ready;
-      let mode: SecondPasswordMode = existing ? "enter" : "set";
+      let mode: SecondPasswordMode = "enter";
       while (true) {
         const password = await this.prompt(mode);
         if (!password) {
           return;
         }
-        const { key, wrap } = existing
-          ? { key: unlockSecondKey(existing, password), wrap: existing }
-          : createSecondKey(password);
-        if (!key) {
+        const result = await this.device.open(
+          cipher,
+          account.id,
+          password,
+          this.ciphers,
+          requiredCheck,
+        );
+        if (!result) {
           mode = "retry";
           continue;
         }
-        try {
-          return operation(key, wrap);
-        } finally {
-          key.fill(0);
+        if (result.confirm) {
+          if (!(await this.confirm(result.values))) {
+            return;
+          }
+          await this.device.update(account.id, { [cipher.id]: "locked" }, result.confirm);
         }
+        if ((await firstValueFrom(this.accounts.activeAccount$))?.id === account.id) {
+          return result;
+        }
+        return;
       }
     } catch {
       this.toast.showToast({ variant: "error", message: this.i18n.t("cardLockError") });
+      return;
+    }
+  }
+
+  async seal(values: CardSecrets, userId: UserId, existingCheck?: string) {
+    try {
+      await SdkLoadService.Ready;
+      let mode: SecondPasswordMode = existingCheck ? "enter" : "set";
+      while (true) {
+        const password = await this.prompt(mode);
+        if (!password) {
+          return;
+        }
+        if (password.length >= SECOND_PASSWORD_MIN_LENGTH) {
+          const key = await deriveCardLockKey(password, userId);
+          const check = await cardLockCheck(key);
+          if (!existingCheck || existingCheck === check) {
+            return { values: await lockCardSecrets(values, key), check };
+          }
+        }
+        mode = "retry";
+      }
+    } catch {
+      this.toast.showToast({ variant: "error", message: this.i18n.t("cardLockInvalid") });
       return;
     }
   }

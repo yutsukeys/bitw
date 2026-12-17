@@ -63,14 +63,14 @@ describe("TrashListItemsContainerComponent", () => {
 
   const moreOptionsButton = () => fixture.debugElement.query(By.css("button[bitIconButton]"));
 
-  it("uses the six-digit subtitle for full and SDK list cards in trash", () => {
+  it("shows a legacy locked card in trash by its true last digits, marked as locked", () => {
     const card = createLockedCardCipher({ brand: "Visa" });
     const list = mock<CipherListView>({
       type: { card: { brand: undefined } },
       fields: card.fields.map((f) => f.toSdkFieldView()),
     });
-    expect(fixture.componentInstance.getSubtitle(card)).toBe("Visa, *111111");
-    expect(fixture.componentInstance.getSubtitle(list)).toBe("*111111");
+    expect(fixture.componentInstance.getSubtitle(card)).toBe("Visa, *1111 🔒");
+    expect(fixture.componentInstance.getSubtitle(list)).toBe("*1111 🔒");
   });
 
   it("shows the row menu when the cipher can be restored", () => {

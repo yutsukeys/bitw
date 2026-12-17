@@ -1,5 +1,5 @@
 import { CommonModule } from "@angular/common";
-import { Component, inject, OnDestroy, OnInit, signal } from "@angular/core";
+import { Component, computed, inject, OnDestroy, OnInit, signal } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { Router, RouterModule } from "@angular/router";
 import { firstValueFrom, map, startWith, switchMap } from "rxjs";
@@ -27,6 +27,7 @@ import { FORCE_TARGETING_RULES_UPDATE_COMMAND } from "../../../autofill/services
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 import { ImportUpgradeNavigationService } from "../../../tools/popup/settings/import/import-upgrade-navigation.service";
+import { cardLocks } from "../../card-lock";
 import { VaultManageNavigationService } from "../services/vault-manage-navigation.service";
 
 import { ChangeSecondPasswordService } from "./change-second-password.service";
@@ -58,6 +59,14 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
   private userId$ = this.accountService.activeAccount$.pipe(getUserId);
 
   protected readonly changing = signal(false);
+  private readonly device = toSignal(cardLocks.status$, { requireSync: true });
+  private readonly account = toSignal(this.userId$);
+  protected readonly confirmed = computed(
+    () => this.device().userId === this.account() && !!this.device().check,
+  );
+  protected readonly backupTime = computed(() =>
+    this.confirmed() ? this.device().backupTime : undefined,
+  );
   protected readonly changeResult = signal("");
   protected readonly lockedCardAccount = toSignal(
     this.userId$.pipe(
@@ -72,11 +81,12 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
 
   protected async changeSecondPassword() {
     const userId = this.lockedCardAccount();
-    if (!userId || this.changing()) {
+    if (!userId || this.changing() || !this.confirmed()) {
       return;
     }
-    const input = await this.secondPassword.promptChange();
-    if (!input || this.lockedCardAccount() !== userId) {
+    const cards = await firstValueFrom(this.passwordChange.lockedCards$(userId));
+    const input = await this.secondPassword.promptChange(cards);
+    if (!input || this.lockedCardAccount() !== userId || !this.confirmed()) {
       return;
     }
     this.changing.set(true);
@@ -85,13 +95,34 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
         userId,
         input.current,
         input.password,
+        input.selected,
       );
       const summary = this.i18nService.t("cardPasswordChangeResult", changed, rejected);
       this.changeResult.set(
         failed ? summary + " · " + this.i18nService.t("cardPasswordSaveFailures", failed) : summary,
       );
     } catch {
-      this.changeResult.set(this.i18nService.t("cardLockError"));
+      this.changeResult.set(this.i18nService.t("cardLockChangeError"));
+    } finally {
+      this.changing.set(false);
+    }
+  }
+
+  protected async undoLastChange() {
+    const userId = this.account();
+    const time = this.backupTime();
+    if (!userId || !time || this.changing()) {
+      return;
+    }
+    this.changing.set(true);
+    try {
+      const { restored, failed } = await this.passwordChange.undo(userId, time);
+      const summary = this.i18nService.t("cardLockUndoResult", restored);
+      this.changeResult.set(
+        failed ? summary + " · " + this.i18nService.t("cardPasswordSaveFailures", failed) : summary,
+      );
+    } catch {
+      this.changeResult.set(this.i18nService.t("cardLockChangeError"));
     } finally {
       this.changing.set(false);
     }

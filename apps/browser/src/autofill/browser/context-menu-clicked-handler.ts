@@ -243,7 +243,7 @@ export class ContextMenuClickedHandler {
         // popout asks for them and fills.
         if (
           (await this.isPasswordRepromptRequired(cipher)) ||
-          cardFillNeedsSecondPassword(cipher)
+          (await cardFillNeedsSecondPassword(cipher, activeUserId))
         ) {
           await openVaultItemPasswordRepromptPopout(tab, {
             cipherId: cipher.id,

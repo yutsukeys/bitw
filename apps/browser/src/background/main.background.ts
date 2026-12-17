@@ -428,6 +428,7 @@ import {
 import { fromChromeRuntimeMessaging } from "../platform/utils/from-chrome-runtime-messaging";
 import { ListViewsAnnouncerService } from "../vault/background/list-views-announcer.service";
 import { VaultPreviewBackground } from "../vault/background/vault-preview.background";
+import { cardLocks } from "../vault/card-lock";
 import { AtRiskCipherBadgeUpdaterService } from "../vault/services/at-risk-cipher-badge-updater.service";
 
 import CommandsBackground from "./commands.background";
@@ -1906,6 +1907,7 @@ export default class MainBackground {
     const accounts = await firstValueFrom(this.accountService.accounts$);
     const userIds = Object.keys(accounts) as UserId[];
     await this.tokenService.cleanupTokenStorage(userIds);
+    await cardLocks.init(this.storageService, this.accountService);
 
     // Shared unlock starts before auto unlock, so the peer's unlock hook reports the restored unlock.
     await this.ipcContentScriptManagerService.init();
@@ -2148,6 +2150,7 @@ export default class MainBackground {
     await this.tokenService.clearTokens(userBeingLoggedOut);
     await this.accountService.clean(userBeingLoggedOut);
 
+    await cardLocks.clear(userBeingLoggedOut);
     await this.stateEventRunnerService.handleEvent("logout", userBeingLoggedOut);
 
     // HACK: Wait for the user logging outs authentication status to transition to LoggedOut

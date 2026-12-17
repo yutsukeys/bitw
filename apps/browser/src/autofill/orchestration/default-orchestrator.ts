@@ -37,7 +37,6 @@ import {
 } from "../services/abstractions/autofill.service";
 import { FillCipherPolicy } from "../services/abstractions/fill-cipher-policy";
 import { AutofillTriageResponse } from "../types/autofill-triage";
-import { cardFillNeedsSecondPassword } from "../utils/locked-card";
 
 import { AutofillOrchestrator } from "./abstractions";
 import type { FillResult } from "./types";
@@ -549,7 +548,7 @@ export class DefaultAutofillOrchestrator implements AutofillOrchestrator {
   ): Promise<boolean> {
     if (
       !fromCommand &&
-      (cipher.reprompt === CipherRepromptType.Password || cardFillNeedsSecondPassword(cipher))
+      (cipher.reprompt === CipherRepromptType.Password || cipher.type === CipherType.Card)
     ) {
       return true;
     }

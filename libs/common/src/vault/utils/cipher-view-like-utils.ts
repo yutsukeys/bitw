@@ -19,7 +19,7 @@ import { CardView } from "../models/view/card.view";
 import { CipherView } from "../models/view/cipher.view";
 import { LoginUriView } from "../models/view/login-uri.view";
 import { LoginView } from "../models/view/login.view";
-import { cardLockSubtitle, findCardLock } from "../second-password";
+import { lockedCardSubtitle, findLegacyCardLock, isLegacyCardLockField } from "../second-password";
 
 /**
  * Type union of {@link CipherView} and {@link CipherListView}.
@@ -63,6 +63,17 @@ export class CipherViewLikeUtils {
   };
 
   /** @returns The login object from the input cipher. If the cipher is not of type Login, returns null. */
+  /** Only clients with a local card index opt into marker-free card locks. */
+  static localCardLocked?: (id: string) => boolean;
+
+  static cardLocked(cipher: CipherViewLike): boolean {
+    return (
+      !!this.getCard(cipher) &&
+      ((Array.isArray(cipher.fields) && cipher.fields.some(isLegacyCardLockField)) ||
+        !!this.localCardLocked?.(String(cipher.id)))
+    );
+  }
+
   static getCard = (cipher: CipherViewLike): CardListView | CardView | null => {
     if (this.isCipherListView(cipher)) {
       if (typeof cipher.type !== "object") {
@@ -171,12 +182,14 @@ export class CipherViewLikeUtils {
    */
   static subtitle = (cipher: CipherViewLike, i18nService?: I18nService): string | undefined => {
     const card = this.getCard(cipher);
-    const envelope = card && findCardLock(cipher.fields);
-    if (envelope) {
-      return cardLockSubtitle(card.brand, envelope);
-    }
-
     const baseSubtitle = this.isCipherListView(cipher) ? cipher.subtitle : cipher.subTitle;
+    if (card && this.cardLocked(cipher)) {
+      const legacy = findLegacyCardLock(cipher.fields);
+      // SDK list views carry only the brand and the preformatted subtitle (five digits for Amex).
+      const number =
+        legacy?.last6 ?? ("number" in card ? card.number : baseSubtitle?.match(/\d+$/)?.[0]);
+      return lockedCardSubtitle(card.brand, number) + " 🔒";
+    }
 
     if (!i18nService) {
       return baseSubtitle;

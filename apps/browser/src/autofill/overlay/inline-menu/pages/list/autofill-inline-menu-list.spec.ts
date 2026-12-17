@@ -1252,7 +1252,7 @@ describe("AutofillInlineMenuList", () => {
               createAutofillOverlayCipherDataMock(1, {
                 type: CipherType.Card,
                 name: "Card",
-                card: "Visa, *111111",
+                card: "Visa, *1111 🔒",
                 login: null,
               }),
             ],
@@ -1264,6 +1264,32 @@ describe("AutofillInlineMenuList", () => {
           inlineMenuCipherId: "1",
           token: "test-token",
         });
+      });
+
+      it("confirms a first fill without posting the preview back", () => {
+        postWindowMessage({
+          command: "showInlineMenuSecondPasswordPrompt",
+          inlineMenuCipherId: "1",
+          token: "test-token",
+          preview: { number: "4111111111111111", code: "123", expMonth: "09", expYear: "2031" },
+        });
+        const container = autofillInlineMenuList["inlineMenuListContainer"];
+        expect(container.textContent).toContain("cardLockVerify");
+        expect(container.textContent).toContain("09/2031");
+        expect(container.querySelector<HTMLInputElement>("input[type=password]").hidden).toBe(true);
+        container
+          .querySelector<HTMLButtonElement>(".inline-menu-fill-confirm-button--primary")
+          .click();
+        expect(globalThis.parent.postMessage).toHaveBeenCalledWith(
+          {
+            command: "confirmInlineMenuSecondPassword",
+            inlineMenuCipherId: "1",
+            confirmCard: true,
+            portKey,
+            token: "test-token",
+          },
+          expectedOrigin,
+        );
       });
 
       it("sends the second password over the menu channel and clears the input for retries", () => {

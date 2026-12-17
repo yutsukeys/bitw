@@ -24,6 +24,7 @@ export type CopyAction =
   | "username"
   | "password"
   | "totp"
+  | "expiration"
   | "cardNumber"
   | "securityCode"
   | "email"
@@ -81,6 +82,7 @@ const CopyActions: Record<CopyAction, CopyActionInfo> = {
     event: EventType.Cipher_ClientCopiedPassword,
   },
   totp: { typeI18nKey: "verificationCode", protected: true },
+  expiration: { typeI18nKey: "expiration", protected: true },
   cardNumber: { typeI18nKey: "number", protected: true },
   securityCode: {
     typeI18nKey: "securityCode",

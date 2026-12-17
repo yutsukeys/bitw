@@ -27,11 +27,16 @@
         ></button>
       </bit-form-field>
     }
-    @if (envelope) {
+    @if (device && !legacy) {
+      <button type="button" bitLink id="locked-card_button_switch" (click)="switchMode()">
+        {{ (locked ? "cardLockPlain" : "cardLockProtected") | i18n }}
+      </button>
+    }
+    @if (locked) {
       <ng-container
         *ngTemplateOutlet="
           lockedField;
-          context: { $implicit: 'number', value: revealed?.number ?? '•••• ' + envelope.last6 }
+          context: { $implicit: 'number', value: revealed?.number ?? '•••• ' + last4 }
         "
       ></ng-container>
     } @else if (card.number) {
@@ -68,7 +73,14 @@
         ></button>
       </bit-form-field>
     }
-    @if (card.expiration) {
+    @if (locked) {
+      <ng-container
+        *ngTemplateOutlet="
+          lockedField;
+          context: { $implicit: 'expiration', value: revealed ? expiration || '—' : '•• / ••••' }
+        "
+      ></ng-container>
+    } @else if (card.expiration) {
       <bit-form-field>
         <bit-label [appTextDrag]="card.expiration">{{ "expiration" | i18n }}</bit-label>
         <input
@@ -82,14 +94,14 @@
         />
       </bit-form-field>
     }
-    @if (envelope?.code) {
+    @if (locked && (!revealed || revealed.code)) {
       <ng-container
         *ngTemplateOutlet="
           lockedField;
           context: { $implicit: 'code', value: revealed?.code ?? '•••' }
         "
       ></ng-container>
-    } @else if (!envelope && card.code) {
+    } @else if (!locked && card.code) {
       <bit-form-field>
         <bit-label [appTextDrag]="card.code">{{ "securityCode" | i18n }}</bit-label>
         <input
@@ -129,14 +141,16 @@
 <ng-template #lockedField let-field let-value="value">
   @let number = field === "number";
   <bit-form-field>
-    <bit-label>{{ (number ? "number" : "securityCode") | i18n }}</bit-label>
+    <bit-label>{{
+      (number ? "number" : field === "expiration" ? "expiration" : "securityCode") | i18n
+    }}</bit-label>
     <input
       readonly
       bitInput
       type="text"
       class="tw-font-mono"
-      [id]="number ? 'cardNumber' : 'securityCode'"
-      [attr.data-testid]="number ? 'cardholder-number' : 'cardholder-code'"
+      [id]="number ? 'cardNumber' : field === 'expiration' ? 'expiration' : 'securityCode'"
+      [attr.data-testid]="'cardholder-' + field"
       [value]="value"
     />
     <button
@@ -153,7 +167,10 @@
       bitSuffix
       bitIconButton="bwi-clone"
       [id]="'locked-card_button_copy-' + field"
-      [label]="(number ? 'copyNumber' : 'copySecurityCode') | i18n"
+      [label]="
+        (number ? 'copyNumber' : field === 'expiration' ? 'copyExpiration' : 'copySecurityCode')
+          | i18n
+      "
       [attr.data-testid]="'copy-' + field"
       (click)="useLockedCard(field)"
     ></button>

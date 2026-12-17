@@ -2,12 +2,16 @@ import { CipherType, FieldType } from "@bitwarden/common/vault/enums";
 import { CardView } from "@bitwarden/common/vault/models/view/card.view";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { FieldView } from "@bitwarden/common/vault/models/view/field.view";
-import { SECOND_PASSWORD_FIELD_NAME } from "@bitwarden/common/vault/second-password";
 
 /** The second password of {@link LOCKED_CARD_ENVELOPE}. Test data only. */
 export const LOCKED_CARD_PASSWORD = "fixed-vector-pw";
 /** What {@link LOCKED_CARD_ENVELOPE} decrypts to. */
-export const LOCKED_CARD_VALUES = Object.freeze({ number: "4111 1111 1111 1111", code: "123" });
+export const LOCKED_CARD_VALUES = Object.freeze({
+  number: "4111 1111 1111 1111",
+  code: "123",
+  expMonth: "1",
+  expYear: "2030",
+});
 /** The envelope module's checked-in fixed vector, so these tests decrypt a real envelope. */
 export const LOCKED_CARD_ENVELOPE =
   '{"v":1,"last6":"111111","kdf":{"argon2id":{"iterations":3,"memory":64,"parallelism":4}},' +
@@ -46,7 +50,7 @@ export function createLockedCardCipher(
   cipher.card.expYear = "2030";
   cipher.fields = [
     createFieldView("note", "plain"),
-    createFieldView(SECOND_PASSWORD_FIELD_NAME, LOCKED_CARD_ENVELOPE),
+    createFieldView("flat:second-password", LOCKED_CARD_ENVELOPE),
   ];
   return cipher;
 }

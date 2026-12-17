@@ -223,6 +223,7 @@ export type OverlayPortMessage = {
   masterPassword?: string;
   /** The second password of a locked card, typed into the inline menu. Never leaves the extension frames. */
   secondPassword?: string;
+  confirmCard?: boolean;
   /** The answer to a passkey notice: hand the request to the browser's own passkeys. */
   useDevice?: boolean;
   /** Inline menu search: increases with each query, so a stale response can be dropped. */

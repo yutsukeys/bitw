@@ -185,6 +185,7 @@ import {
   UnlockService,
 } from "@bitwarden/unlock";
 import {
+  CardLockDevice,
   DefaultSshImportPromptService,
   DefaultVaultNavService,
   PasswordRepromptService,
@@ -250,6 +251,7 @@ import {
   isNotificationsSupported,
 } from "../../platform/system-notifications/browser-system-notification.service";
 import { fromChromeRuntimeMessaging } from "../../platform/utils/from-chrome-runtime-messaging";
+import { cardLocks } from "../../vault/card-lock";
 import { Fido2UserVerificationService } from "../../vault/services/fido2-user-verification.service";
 import { ForegroundCipherService } from "../../vault/services/foreground-cipher.service";
 import { ExtensionAnonLayoutWrapperDataService } from "../components/extension-anon-layout-wrapper/extension-anon-layout-wrapper-data.service";
@@ -273,6 +275,7 @@ const DISK_BACKUP_LOCAL_STORAGE = new SafeInjectionToken<
  */
 const safeProviders: SafeProvider[] = [
   safeProvider(InitService),
+  safeProvider({ provide: CardLockDevice, useFactory: () => cardLocks, deps: [] }),
   safeProvider({
     provide: CipherService,
     useClass: ForegroundCipherService,

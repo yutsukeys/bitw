@@ -4,7 +4,7 @@ import { UriMatchStrategySetting } from "@bitwarden/common/models/domain/domain-
 import { CommandDefinition } from "@bitwarden/common/platform/messaging";
 import type { UserId } from "@bitwarden/common/types/guid";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
-import type { LockedCardValues } from "@bitwarden/common/vault/second-password";
+import type { CardSecrets } from "@bitwarden/common/vault/second-password";
 
 import { AutofillMessageCommand } from "../../enums/autofill-message.enums";
 import { InlineMenuFillType } from "../../enums/autofill-overlay.enum";
@@ -37,11 +37,11 @@ export interface AutoFillOptions {
   focusedFieldOpid?: string;
   inlineMenuFillType?: InlineMenuFillType;
   /**
-   * The number and security code of a card locked with the second password, unlocked by the
+   * The number, security code and expiry of a card locked with the second password, unlocked by the
    * caller for this one fill. A locked card is filled only with these; without them the fill is
    * refused. Background callers only; never taken from a message.
    */
-  lockedCardValues?: LockedCardValues;
+  lockedCardValues?: CardSecrets;
   /** The account that authorized this card before asynchronous page collection. */
   lockedCardUserId?: UserId;
 }

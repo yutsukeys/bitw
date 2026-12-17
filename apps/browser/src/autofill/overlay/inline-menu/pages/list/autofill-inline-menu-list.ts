@@ -557,6 +557,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     title: string;
     subtitle?: string;
     inputLabelKey?: string;
+    confirmOnly?: boolean;
     submitLabelKey: string;
     onSubmit: (password: string) => void;
     secondaryLabelKey: string;
@@ -585,6 +586,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     const input = globalThis.document.createElement("input");
     input.type = "password";
+    input.hidden = !!options.confirmOnly;
     input.tabIndex = -1;
     input.classList.add("inline-menu-master-password-input");
     const inputLabel = this.getTranslation(options.inputLabelKey ?? "masterPass");
@@ -608,7 +610,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     const send = () => {
       const password = input.value;
-      if (!password || submit.disabled) {
+      if ((!password && !options.confirmOnly) || submit.disabled) {
         return;
       }
       input.value = "";
@@ -723,14 +725,22 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     const panel = this.buildPasswordPanel({
       id: "inline-menu-second-password-title",
       title: cipher.name,
-      subtitle: this.getTranslation("inlineMenuSecondPasswordSubtitle"),
+      confirmOnly: !!message.preview,
+      subtitle: message.preview
+        ? [
+            this.getTranslation("cardLockVerify"),
+            message.preview.number,
+            message.preview.code,
+            [message.preview.expMonth || "__", message.preview.expYear || "____"].join("/"),
+          ].join(" · ")
+        : this.getTranslation("inlineMenuSecondPasswordSubtitle"),
       inputLabelKey: "inlineMenuSecondPassword",
-      submitLabelKey: "fill",
+      submitLabelKey: message.preview ? "cardLockCorrect" : "fill",
       onSubmit: (secondPassword) =>
         this.postMessageToParent({
           command: "confirmInlineMenuSecondPassword",
           inlineMenuCipherId,
-          secondPassword,
+          ...(message.preview ? { confirmCard: true } : { secondPassword }),
         }),
       secondaryLabelKey: "back",
       onSecondary: () => {

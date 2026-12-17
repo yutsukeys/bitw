@@ -1,3 +1,4 @@
+import { TestBed } from "@angular/core/testing";
 import { mock } from "jest-mock-extended";
 import { of } from "rxjs";
 
@@ -5,9 +6,11 @@ import { Account, AccountService } from "@bitwarden/common/auth/abstractions/acc
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
+import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { BitIconButtonComponent, MenuItemComponent } from "@bitwarden/components";
 
 import { CopyCipherFieldService } from "..";
+import { SecondPasswordService } from "../services/second-password.service";
 
 import { CopyCipherFieldDirective } from "./copy-cipher-field.directive";
 
@@ -21,17 +24,24 @@ describe("CopyCipherFieldDirective", () => {
 
   let copyCipherFieldDirective: CopyCipherFieldDirective;
 
+  const passwords = mock<SecondPasswordService>();
   beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: SecondPasswordService, useValue: passwords }],
+    });
     copyFieldService.copy.mockClear();
     copyFieldService.totpAllowed.mockClear();
     mockAccountService = mock<AccountService>();
     mockAccountService.activeAccount$ = of({ id: "test-account-id" } as Account);
     mockCipherService = mock<CipherService>();
 
-    copyCipherFieldDirective = new CopyCipherFieldDirective(
-      copyFieldService as unknown as CopyCipherFieldService,
-      mockAccountService,
-      mockCipherService,
+    copyCipherFieldDirective = TestBed.runInInjectionContext(
+      () =>
+        new CopyCipherFieldDirective(
+          copyFieldService as unknown as CopyCipherFieldService,
+          mockAccountService,
+          mockCipherService,
+        ),
     );
     copyCipherFieldDirective.cipher = new CipherView();
     copyCipherFieldDirective.cipher.type = CipherType.Login;
@@ -91,12 +101,15 @@ describe("CopyCipherFieldDirective", () => {
         },
       };
 
-      copyCipherFieldDirective = new CopyCipherFieldDirective(
-        copyFieldService as unknown as CopyCipherFieldService,
-        mockAccountService,
-        mockCipherService,
-        undefined,
-        iconButton as unknown as BitIconButtonComponent,
+      copyCipherFieldDirective = TestBed.runInInjectionContext(
+        () =>
+          new CopyCipherFieldDirective(
+            copyFieldService as unknown as CopyCipherFieldService,
+            mockAccountService,
+            mockCipherService,
+            undefined,
+            iconButton as unknown as BitIconButtonComponent,
+          ),
       );
 
       copyCipherFieldDirective.action = "password";
@@ -113,11 +126,14 @@ describe("CopyCipherFieldDirective", () => {
         disabled: false,
       };
 
-      copyCipherFieldDirective = new CopyCipherFieldDirective(
-        copyFieldService as unknown as CopyCipherFieldService,
-        mockAccountService,
-        mockCipherService,
-        menuItemComponent as unknown as MenuItemComponent,
+      copyCipherFieldDirective = TestBed.runInInjectionContext(
+        () =>
+          new CopyCipherFieldDirective(
+            copyFieldService as unknown as CopyCipherFieldService,
+            mockAccountService,
+            mockCipherService,
+            menuItemComponent as unknown as MenuItemComponent,
+          ),
       );
 
       copyCipherFieldDirective.action = "totp";
@@ -207,6 +223,21 @@ describe("CopyCipherFieldDirective", () => {
   });
 
   describe("card", () => {
+    it("copies only the unlocked number for a marker-free locked card", async () => {
+      const cipher = new CipherView();
+      cipher.type = CipherType.Card;
+      cipher.card.number = "stored";
+      copyCipherFieldDirective.cipher = cipher;
+      copyCipherFieldDirective.action = "cardNumber";
+      const locked = jest.spyOn(CipherViewLikeUtils, "cardLocked").mockReturnValue(true);
+      passwords.reveal.mockResolvedValueOnce({
+        values: { number: "opened", code: null, expMonth: null, expYear: null },
+      });
+      await copyCipherFieldDirective.copy();
+      locked.mockRestore();
+      expect(copyFieldService.copy).toHaveBeenCalledWith("opened", "cardNumber", cipher, true);
+    });
+
     beforeEach(() => {
       const cipher = copyCipherFieldDirective.cipher as CipherView;
       cipher.type = CipherType.Card;

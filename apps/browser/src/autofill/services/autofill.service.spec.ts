@@ -52,12 +52,12 @@ import { IdentityView } from "@bitwarden/common/vault/models/view/identity.view"
 import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
 import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 import { SshKeyView } from "@bitwarden/common/vault/models/view/ssh-key.view";
-import { SECOND_PASSWORD_FIELD_NAME } from "@bitwarden/common/vault/second-password";
 import { TotpService } from "@bitwarden/common/vault/services/totp.service";
 
 import { BrowserApi } from "../../platform/browser/browser-api";
 import { BrowserScriptInjectorService } from "../../platform/services/browser-script-injector.service";
 import { stampWebExtSender } from "../../platform/utils/web-ext-sender";
+import { cardLocks } from "../../vault/card-lock";
 import { AutofillMessageCommand, AutofillMessageSender } from "../enums/autofill-message.enums";
 import { AutofillOutcome } from "../enums/autofill-outcome.enum";
 import { InlineMenuFillTypes } from "../enums/autofill-overlay.enum";
@@ -975,7 +975,7 @@ describe("AutofillService", () => {
       beforeEach(() => {
         autofillOptions.cipher = createLockedCardCipher();
         autofillOptions.pageDetails[0].details.fields = [
-          createAutofillFieldMock({ opid: "trap", htmlName: SECOND_PASSWORD_FIELD_NAME }),
+          createAutofillFieldMock({ opid: "trap", htmlName: "flat:second-password" }),
           createAutofillFieldMock({ opid: "ordinary", htmlName: "note" }),
           createAutofillFieldMock({ opid: "holder", autoCompleteType: "cc-name" }),
           createAutofillFieldMock({ opid: "number", autoCompleteType: "cc-number" }),
@@ -990,6 +990,40 @@ describe("AutofillService", () => {
         });
         expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();
         expect(cipherService.updateLastUsedDate).not.toHaveBeenCalled();
+      });
+
+      it("never sends the stored expiry or other fields of a marker-free locked card", async () => {
+        jest.spyOn(cardLocks, "read").mockResolvedValue({ cards: {} });
+        const cipher = autofillOptions.cipher;
+        cipher.fields = [];
+        Object.assign(cipher.card, {
+          number: "4111119166001111",
+          code: "667",
+          expMonth: "02",
+          expYear: "2056",
+        });
+        autofillOptions.pageDetails[0].details.fields.push(
+          createAutofillFieldMock({ opid: "month", autoCompleteType: "cc-exp-month" }),
+          createAutofillFieldMock({ opid: "year", autoCompleteType: "cc-exp-year" }),
+        );
+        const send = jest.mocked(BrowserApi.tabSendMessage);
+        expect(await autofillService.doAutoFill(autofillOptions)).toMatchObject({
+          reason: "secondPasswordRequired",
+        });
+        expect(send).not.toHaveBeenCalled();
+        await autofillService.doAutoFill({
+          ...autofillOptions,
+          lockedCardValues: { ...LOCKED_CARD_VALUES, expMonth: "10", expYear: "2031" },
+        });
+        expect(send.mock.calls[0][1]).toMatchObject({
+          fillScript: {
+            script: expect.arrayContaining([
+              ["fill_by_opid", "month", "10"],
+              ["fill_by_opid", "year", "2031"],
+            ]),
+          },
+        });
+        expect(cipher.card.expYear).toBe("2056");
       });
 
       it("gives an input named like the envelope nothing, while filling other fields", async () => {
@@ -1076,7 +1110,8 @@ describe("AutofillService", () => {
       });
     });
 
-    it("will autofill card data for a page", async () => {
+    it("will autofill explicitly plain card data for a page", async () => {
+      jest.spyOn(cardLocks, "locked").mockResolvedValueOnce(false);
       autofillOptions.cipher.type = CipherType.Card;
       autofillOptions.cipher.card = mock<CardView>({
         cardholderName: "cardholderName",

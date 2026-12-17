@@ -1,7 +1,6 @@
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { FieldView } from "@bitwarden/common/vault/models/view/field.view";
-import { SECOND_PASSWORD_FIELD_NAME } from "@bitwarden/common/vault/second-password";
 
 /** Only the display metadata is real. Component tests mock the password operation. */
 export function lockedCard() {
@@ -9,7 +8,7 @@ export function lockedCard() {
   card.type = CipherType.Card;
   card.fields = [
     FieldView.fromJSON({
-      name: SECOND_PASSWORD_FIELD_NAME,
+      name: "flat:second-password",
       value: JSON.stringify({
         v: 1,
         last6: "123456",

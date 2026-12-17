@@ -30,8 +30,12 @@ import { VaultSettingsService } from "@bitwarden/common/vault/abstractions/vault
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { FolderView } from "@bitwarden/common/vault/models/view/folder.view";
-import { findCardLock, withoutCardLockField } from "@bitwarden/common/vault/second-password";
+import {
+  findLegacyCardLock,
+  withoutLegacyCardLockField,
+} from "@bitwarden/common/vault/second-password";
 import { SecurityTaskType, TaskService } from "@bitwarden/common/vault/tasks";
+import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { CalloutModule, SearchModule, TypographyModule } from "@bitwarden/components";
 
 import { CIPHER_VIEW_BANNER, CipherViewBanner } from "../tokens/cipher-view-banner.token";
@@ -268,7 +272,7 @@ export class CipherViewComponent {
   readonly hasCustomFields = computed(() => {
     const cipher = this.cipher();
     return cipher?.type === CipherType.Card
-      ? withoutCardLockField(cipher.fields).length > 0
+      ? withoutLegacyCardLockField(cipher.fields).length > 0
       : cipher?.hasFields;
   });
 
@@ -285,13 +289,13 @@ export class CipherViewComponent {
       expMonth ||
       expYear ||
       number ||
-      (cipher.type === CipherType.Card && !!findCardLock(cipher.fields))
+      (cipher.type === CipherType.Card && !!findLegacyCardLock(cipher.fields))
     );
   });
 
   readonly cardIsExpired = computed(() => {
     const cipher = this.cipher();
-    if (cipher == null || this.hideExpiredCardWarning()) {
+    if (cipher == null || this.hideExpiredCardWarning() || CipherViewLikeUtils.cardLocked(cipher)) {
       return false;
     }
     return isCardExpired(cipher.card);

@@ -2,10 +2,11 @@ import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/cor
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
-import { SECOND_PASSWORD_MIN_LENGTH } from "@bitwarden/common/vault/second-password";
+import { CardSecrets, SECOND_PASSWORD_MIN_LENGTH } from "@bitwarden/common/vault/second-password";
 import {
   AsyncActionsModule,
   ButtonModule,
+  CheckboxModule,
   DIALOG_DATA,
   DialogModule,
   DialogRef,
@@ -14,7 +15,8 @@ import {
 } from "@bitwarden/components";
 
 export type SecondPasswordMode = "enter" | "retry" | "set";
-export type SecondPasswordChange = { current: string; password: string };
+export type CardSelection = { id: string; name: string; locked: boolean };
+export type SecondPasswordChange = { current: string; password: string; selected: string[] };
 
 @Component({
   selector: "vault-second-password",
@@ -23,6 +25,7 @@ export type SecondPasswordChange = { current: string; password: string };
     JslibModule,
     AsyncActionsModule,
     ButtonModule,
+    CheckboxModule,
     DialogModule,
     FormFieldModule,
     IconButtonModule,
@@ -31,8 +34,19 @@ export type SecondPasswordChange = { current: string; password: string };
   templateUrl: "second-password.component.html",
 })
 export class SecondPasswordComponent {
-  private readonly dialog = inject<DialogRef<string | SecondPasswordChange>>(DialogRef);
-  protected readonly mode = inject<SecondPasswordMode | "change">(DIALOG_DATA);
+  private readonly dialog = inject<DialogRef<string | SecondPasswordChange | boolean>>(DialogRef);
+  private readonly data = inject<
+    SecondPasswordMode | { cards: CardSelection[] } | { values: CardSecrets }
+  >(DIALOG_DATA);
+  protected readonly preview =
+    typeof this.data === "object" && "values" in this.data ? this.data.values : null;
+  protected readonly cards =
+    typeof this.data === "object" && "cards" in this.data ? this.data.cards : [];
+  protected readonly mode =
+    typeof this.data === "string" ? this.data : this.preview ? "confirm" : "change";
+  protected readonly selections = inject(FormBuilder).nonNullable.array(
+    this.cards.map((card) => card.locked),
+  );
   protected readonly changing = this.mode === "change";
   protected readonly needsConfirmation = this.changing || this.mode === "set";
   protected readonly minimum = SECOND_PASSWORD_MIN_LENGTH;
@@ -41,15 +55,24 @@ export class SecondPasswordComponent {
     current: ["", this.changing ? Validators.required : null],
     password: [
       "",
-      this.needsConfirmation
-        ? [Validators.required, Validators.minLength(this.minimum)]
-        : Validators.required,
+      this.preview
+        ? null
+        : this.needsConfirmation
+          ? [Validators.required, Validators.minLength(this.minimum)]
+          : Validators.required,
     ],
     confirm: ["", this.needsConfirmation ? Validators.required : null],
   });
 
   protected readonly submit = async () => {
-    if (this.form.invalid) {
+    if (this.preview) {
+      await this.dialog.close(true);
+      return;
+    }
+    const selected = this.cards
+      .filter((_, i) => this.selections.at(i).value)
+      .map((card) => card.id);
+    if (this.form.invalid || (this.changing && selected.length === 0)) {
       return;
     }
     const { current, password, confirm } = this.form.getRawValue();
@@ -58,6 +81,6 @@ export class SecondPasswordComponent {
       return;
     }
     this.form.reset();
-    await this.dialog.close(this.changing ? { current, password } : password);
+    await this.dialog.close(this.changing ? { current, password, selected } : password);
   };
 }

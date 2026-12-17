@@ -45,7 +45,7 @@ import { CardView } from "@bitwarden/common/vault/models/view/card.view";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { FieldView } from "@bitwarden/common/vault/models/view/field.view";
 import { IdentityView } from "@bitwarden/common/vault/models/view/identity.view";
-import { withoutCardLockField } from "@bitwarden/common/vault/second-password";
+import { withoutLegacyCardLockField } from "@bitwarden/common/vault/second-password";
 
 import { BrowserApi } from "../../platform/browser/browser-api";
 import { ScriptInjectorService } from "../../platform/services/abstractions/script-injector.service";
@@ -65,7 +65,11 @@ import {
   FillOccurred,
   FillResult,
 } from "../orchestration";
-import { cardFillNeedsSecondPassword, cipherForFill } from "../utils/locked-card";
+import {
+  cardFillNeedsSecondPassword,
+  cipherForFill,
+  lockedCardEnvelope,
+} from "../utils/locked-card";
 import {
   fieldContainsKeyword,
   isNonLoginUsernameField,
@@ -495,12 +499,13 @@ export default class AutofillService implements AutofillServiceInterface {
 
     // The fill script is built from this copy only: the second-password envelope field is removed,
     // and a locked card carries its number and code only when the caller unlocked them.
-    const cipher = cipherForFill(options.cipher, options.lockedCardValues);
+    const activeAccount = await firstValueFrom(this.accountService.activeAccount$);
+    const locked = await cardFillNeedsSecondPassword(options.cipher, activeAccount?.id);
+    const cipher = cipherForFill(options.cipher, options.lockedCardValues, !locked);
     if (cipher == null) {
       return AUTOFILL_SECOND_PASSWORD_REQUIRED;
     }
 
-    const activeAccount = await firstValueFrom(this.accountService.activeAccount$);
     if (options.lockedCardUserId && options.lockedCardUserId !== activeAccount?.id) {
       return AUTOFILL_DENIED;
     }
@@ -639,7 +644,11 @@ export default class AutofillService implements AutofillServiceInterface {
   ): Promise<boolean> {
     // The single-item popout can collect both passwords in order when a command cannot.
     if (
-      cardFillNeedsSecondPassword(cipher) ||
+      (cipher.type === CipherType.Card &&
+        (await cardFillNeedsSecondPassword(
+          cipher,
+          (await firstValueFrom(this.accountService.activeAccount$))?.id,
+        ))) ||
       (cipher.reprompt === CipherRepromptType.Password &&
         (await this.userVerificationService.hasMasterPassword()))
     ) {
@@ -685,7 +694,7 @@ export default class AutofillService implements AutofillServiceInterface {
     }
     // A locked card reaches here only as the copy doAutoFill unlocked, which has no envelope
     // field left. One that still has it was not unlocked, so nothing of it is filled.
-    if (cardFillNeedsSecondPassword(options.cipher)) {
+    if (lockedCardEnvelope(options.cipher)) {
       return null;
     }
 
@@ -712,7 +721,7 @@ export default class AutofillService implements AutofillServiceInterface {
     const filledFields: { [id: string]: AutofillField } = {};
     // doAutoFill already removed the envelope; this keeps it off the page for any other caller.
     const fields = Array.isArray(options.cipher.fields)
-      ? withoutCardLockField(options.cipher.fields)
+      ? withoutLegacyCardLockField(options.cipher.fields)
       : null;
 
     if (fields && fields.length) {
@@ -1795,7 +1804,7 @@ export default class AutofillService implements AutofillServiceInterface {
       ? // Ensure zero-padding
         ("0" + cardCipher.expMonth).slice(-2)
       : // Handle zero-padded stored month values, even though they are not _expected_ to be as such
-        cardCipher.expMonth.replaceAll("0", "");
+        cardCipher.expMonth.replace(/^0/, "");
     // Note: assumes the user entered an `expYear` value with a length of either 2 or 4
     const year = (currentCentury + cardCipher.expYear).slice(useYearFull ? -4 : -2);
 

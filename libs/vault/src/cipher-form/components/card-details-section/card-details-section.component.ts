@@ -12,7 +12,7 @@ import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.servic
 import { detectCard } from "@bitwarden/common/vault/card-detect";
 import { CardView } from "@bitwarden/common/vault/models/view/card.view";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
-import { findCardLock } from "@bitwarden/common/vault/second-password";
+import { canHideExpiry } from "@bitwarden/common/vault/second-password";
 import {
   CardComponent,
   CheckboxModule,
@@ -51,6 +51,7 @@ export class CardDetailsSectionComponent implements OnInit {
   protected readonly cardLock = inject(CardLockFormService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly secondPassword = this.cardLock ? inject(SecondPasswordService) : null;
+  protected deviceCheck?: string;
   private suggestedName?: string;
   private suggestedBrand?: string;
 
@@ -155,7 +156,23 @@ export class CardDetailsSectionComponent implements OnInit {
 
   ngOnInit() {
     const prefillCipher = this.cipherFormContainer.getInitialCipherView();
-    this.cardLock?.reset(findCardLock(this.originalCipherView?.fields ?? prefillCipher?.fields));
+    this.cardLock?.reset(this.originalCipherView ?? prefillCipher ?? null);
+    if (this.cardLock?.sealed) {
+      this.secondPassword.device.status$
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(({ check }) => {
+          this.deviceCheck = check;
+          if (this.cardLock.opened && check !== this.cardLock.openedWith) {
+            this.cardLock.reset(this.cardLock.original);
+            this.cardDetailsForm.patchValue({ number: "", code: "", expMonth: "", expYear: "" });
+          }
+          if (check) {
+            this.cardLock.locked.enable({ emitEvent: false });
+          } else {
+            this.cardLock.locked.disable({ emitEvent: false });
+          }
+        });
+    }
 
     if (prefillCipher) {
       this.initFromExistingCipher(prefillCipher.card);
@@ -197,14 +214,29 @@ export class CardDetailsSectionComponent implements OnInit {
   }
 
   protected async changeLockedCard(removeLock = false) {
-    const envelope = this.cardLock.original;
-    const values = await this.secondPassword.reveal(envelope);
-    if (!values || this.destroyRef.destroyed || this.cardLock.original !== envelope) {
+    const original = this.cardLock.original;
+    const check = this.deviceCheck;
+    if (!check) {
       return;
     }
+    const result = await this.secondPassword.reveal(original, check);
+    if (
+      !result ||
+      check !== this.deviceCheck ||
+      this.destroyRef.destroyed ||
+      this.cardLock.original !== original
+    ) {
+      return;
+    }
+    const { values, converted } = result;
+    this.cardLock.converted = converted;
     this.cardLock.opened = values;
+    this.cardLock.openedWith = check;
     // Loading the saved number must not auto-select a different brand.
-    this.cardDetailsForm.patchValue(values, { emitEvent: false });
+    this.cardDetailsForm.patchValue(
+      { ...values, expMonth: values.expMonth?.replace(/^0/, "") },
+      { emitEvent: false },
+    );
     if (removeLock) {
       this.cardLock.locked.setValue(false, { emitEvent: false });
     }
@@ -216,10 +248,17 @@ export class CardDetailsSectionComponent implements OnInit {
       cardholderName: this.initialValues?.cardholderName ?? existingCard.cardholderName,
       number: this.cardLock?.sealed ? "" : (this.initialValues?.number ?? existingCard.number),
       brand: this.initialValues?.brand ?? existingCard.brand,
-      expMonth: this.initialValues?.expMonth ?? existingCard.expMonth,
-      expYear: this.initialValues?.expYear ?? existingCard.expYear,
+      expMonth: this.cardLock?.sealed
+        ? ""
+        : (this.initialValues?.expMonth ?? existingCard.expMonth)?.replace(/^0/, ""),
+      expYear: this.cardLock?.sealed ? "" : (this.initialValues?.expYear ?? existingCard.expYear),
       code: this.cardLock?.sealed ? "" : (this.initialValues?.code ?? existingCard.code),
     });
+  }
+
+  protected get visibleExpiry() {
+    const { expMonth, expYear } = this.cardDetailsForm.value;
+    return !canHideExpiry(expMonth, normalizeExpiryYearFormat(expYear));
   }
 
   private initNewCipher() {

@@ -960,11 +960,50 @@
     "description": "Shown in the inline menu when the second password typed for a locked card is wrong."
   },
   "inlineMenuSecondPasswordSubtitle": {
-    "message": "Enter the second password to fill the card number and security code",
+    "message": "Enter the second password to fill the number, security code and expiry",
     "description": "Subtitle of the inline menu panel that asks for the second password before filling a locked card."
   },
   "lockCardWithSecondPassword": {
-    "message": "Lock number and security code with second password"
+    "message": "Lock number, security code and expiry with second password"
+  },
+  "copyExpiration": {
+    "message": "Copy expiry"
+  },
+  "cardLockConfirmBeforeWriting": {
+    "message": "Confirm your second password on this device first. Open a locked card, reveal its details, enter your second password, check the expiry against your card and select “That's right”."
+  },
+  "cardLockUndo": {
+    "message": "Undo last change"
+  },
+  "cardLockUndoResult": {
+    "message": "Cards restored: $COUNT$",
+    "placeholders": {
+      "count": { "content": "$1" }
+    }
+  },
+  "cardLockChangeError": {
+    "message": "Could not complete the change. Check the saved cards and retry or use Undo last change."
+  },
+  "cardLockVerify": {
+    "message": "First unlock on this device. Check the expiry and other details against your card before confirming."
+  },
+  "cardLockCorrect": {
+    "message": "That's right"
+  },
+  "cardLockPlain": {
+    "message": "Not locked"
+  },
+  "cardLockProtected": {
+    "message": "Locked with second password"
+  },
+  "cardLockSelectionWarning": {
+    "message": "Select only cards locked with your current password. Selecting an ordinary card will scramble its real details."
+  },
+  "cardLockExpiryVisible": {
+    "message": "Only complete expiry dates from 2020 through 2059 are hidden. Other dates stay visible in the vault."
+  },
+  "cardLockInvalid": {
+    "message": "Use a valid 13–19 digit card number and a 3 or 4 digit security code, or leave the code blank."
   },
   "lockedCardEnds": {
     "message": "Locked · ends $DIGITS$",
@@ -979,7 +1018,7 @@
     "message": "Change second password"
   },
   "noEditableLockedCards": {
-    "message": "No locked cards you can edit in this account."
+    "message": "No cards you can edit in this account."
   },
   "currentCardSecondPassword": {
     "message": "Current second password"
@@ -988,7 +1027,7 @@
     "message": "Confirm new password"
   },
   "changeCardSecondPasswordHint": {
-    "message": "At least $COUNT$ characters. Applies to all locked cards you can edit.",
+    "message": "At least $COUNT$ characters. Applies to selected cards only.",
     "placeholders": {
       "count": { "content": "$1", "example": "6" }
     }
@@ -1022,10 +1061,10 @@
     "message": "The second passwords do not match."
   },
   "revealCardValues": {
-    "message": "Reveal number and security code"
+    "message": "Reveal number, security code and expiry"
   },
   "hideCardValues": {
-    "message": "Hide number and security code"
+    "message": "Hide number, security code and expiry"
   },
   "reservedCardFieldName": {
     "message": "This field name is reserved for locked cards. Choose a different name."

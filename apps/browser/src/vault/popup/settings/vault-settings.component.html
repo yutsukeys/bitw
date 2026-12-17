@@ -53,7 +53,7 @@
         id="vault-settings_button_change-second-password"
         bit-item-content
         [truncate]="false"
-        [disabled]="!lockedCardAccount() || changing()"
+        [disabled]="!lockedCardAccount() || !confirmed() || changing()"
         (click)="changeSecondPassword()"
       >
         {{ "changeCardSecondPassword" | i18n }}
@@ -62,17 +62,33 @@
             {{ "changingCardSecondPassword" | i18n }}
           } @else if (lockedCardAccount() === null) {
             {{ "noEditableLockedCards" | i18n }}
+          } @else if (!confirmed()) {
+            {{ "cardLockConfirmBeforeWriting" | i18n }}
           } @else {
             {{ changeResult() }}
           }
         </span>
         @if (changing()) {
           <bit-spinner slot="end" size="sm"></bit-spinner>
-        } @else if (lockedCardAccount()) {
+        } @else if (lockedCardAccount() && confirmed()) {
           <i slot="end" class="bwi bwi-angle-right" aria-hidden="true"></i>
         }
       </button>
     </bit-item>
+    @if (backupTime(); as time) {
+      <bit-item>
+        <button
+          type="button"
+          id="vault-settings_button_undo-second-password"
+          bit-item-content
+          [disabled]="changing()"
+          (click)="undoLastChange()"
+        >
+          {{ "cardLockUndo" | i18n }}
+          <span slot="secondary">{{ time | date: "medium" }}</span>
+        </button>
+      </bit-item>
+    }
     <bit-item>
       <a bit-item-content routerLink="/trash">
         {{ "trash" | i18n }}

@@ -94,7 +94,7 @@ describe("CipherFormComponent", () => {
       lock.locked.setValue(true);
       component.patchCipher((cipher) => cipher);
       lock.locked.setValue(false);
-      lock.opened = { number: "123456", code: null };
+      lock.opened = { number: "123456", code: null, expMonth: null, expYear: null };
       component.patchCipher((cipher) => cipher);
       expect(write).not.toHaveBeenCalled();
       expect(clear).toHaveBeenCalledTimes(2);

@@ -2,10 +2,8 @@
 import { CardLinkedId, CipherType } from "@bitwarden/common/vault/enums";
 import { CardView } from "@bitwarden/common/vault/models/view/card.view";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
-import { findCardLock } from "@bitwarden/common/vault/second-password";
 
 import {
-  LOCKED_CARD_PASSWORD,
   LOCKED_CARD_VALUES,
   createFieldView as field,
   createLockedCardCipher,
@@ -16,28 +14,27 @@ import {
   cardSubtitle,
   cipherForFill,
   lockedCardEnvelope,
-  revealLockedCard,
 } from "./locked-card";
 
 jest.setTimeout(30_000);
 
 describe("locked-card", () => {
   describe("cardFillNeedsSecondPassword", () => {
-    it("is true for a card with the envelope field, even a malformed one", () => {
+    it("is true for a card with the envelope field, even a malformed one", async () => {
       const cipher = createLockedCardCipher();
-      expect(cardFillNeedsSecondPassword(cipher)).toBe(true);
+      expect(await cardFillNeedsSecondPassword(cipher)).toBe(true);
       cipher.fields[1].value = "not json";
-      expect(cardFillNeedsSecondPassword(cipher)).toBe(true);
+      expect(await cardFillNeedsSecondPassword(cipher)).toBe(true);
     });
 
-    it("is false for other ciphers and cards without the field", () => {
+    it("defaults to locked for cards without fields", async () => {
       const login = createLockedCardCipher();
       login.type = CipherType.Login;
-      expect(cardFillNeedsSecondPassword(login)).toBe(false);
+      expect(await cardFillNeedsSecondPassword(login)).toBe(false);
       const card = createLockedCardCipher();
       card.fields = [field("note", "plain")];
-      expect(cardFillNeedsSecondPassword(card)).toBe(false);
-      expect(cardFillNeedsSecondPassword(undefined)).toBe(false);
+      expect(await cardFillNeedsSecondPassword(card)).toBe(true);
+      expect(await cardFillNeedsSecondPassword(undefined)).toBe(false);
     });
   });
 
@@ -50,23 +47,12 @@ describe("locked-card", () => {
     });
   });
 
-  describe("revealLockedCard", () => {
-    it("decrypts with the right second password", () => {
-      const envelope = findCardLock(createLockedCardCipher().fields)!;
-      expect(revealLockedCard(envelope, LOCKED_CARD_PASSWORD)).toEqual(LOCKED_CARD_VALUES);
-    });
-
-    it("returns null for a wrong second password", () => {
-      const envelope = findCardLock(createLockedCardCipher().fields)!;
-      expect(revealLockedCard(envelope, "wrong-password")).toBeNull();
-    });
-  });
-
   describe("cipherForFill", () => {
-    it("returns the same cipher when there is no envelope field", () => {
+    it("requires an explicit plain decision on marker-free cards", () => {
       const cipher = createLockedCardCipher();
       cipher.fields = [field("note", "plain")];
-      expect(cipherForFill(cipher)).toBe(cipher);
+      expect(cipherForFill(cipher)).toBeNull();
+      expect(cipherForFill(cipher, undefined, true)).toBe(cipher);
     });
 
     it("refuses a locked card without unlocked values", () => {
@@ -81,13 +67,19 @@ describe("locked-card", () => {
 
     it("fills a copy of a locked card with the unlocked values and no envelope field", () => {
       const cipher = createLockedCardCipher({ brand: "Visa" });
-      const copy = cipherForFill(cipher, { number: "4111111111111111", code: "123" })!;
+      const copy = cipherForFill(cipher, {
+        ...LOCKED_CARD_VALUES,
+        number: "4111111111111111",
+        expMonth: "11",
+        expYear: "2041",
+      })!;
 
       expect(copy).not.toBe(cipher);
       expect(copy).toBeInstanceOf(CipherView);
       expect(copy.card).toBeInstanceOf(CardView);
       expect(copy.card.number).toBe("4111111111111111");
       expect(copy.card.code).toBe("123");
+      expect(copy.card.expiration).toBe("11 / 2041");
       expect(copy.card.cardholderName).toBe("Jane Doe");
       expect(copy.card.subTitle).toBe("Visa, *1111");
       expect(copy.fields.map((f) => f.name)).toEqual(["note"]);
@@ -105,6 +97,8 @@ describe("locked-card", () => {
       const copy = cipherForFill(createLockedCardCipher(), {
         number: "4111111111111111",
         code: null,
+        expMonth: null,
+        expYear: null,
       })!;
       expect(copy.card.code).toBeUndefined();
     });
@@ -119,9 +113,9 @@ describe("locked-card", () => {
   });
 
   describe("cardSubtitle", () => {
-    it("shows the brand and the last 6 digits of a locked card", () => {
-      expect(cardSubtitle(createLockedCardCipher({ brand: "Visa" }))).toBe("Visa, *111111");
-      expect(cardSubtitle(createLockedCardCipher())).toBe("*111111");
+    it("shows the brand and the last 4 digits of a locked card", () => {
+      expect(cardSubtitle(createLockedCardCipher({ brand: "Visa" }))).toBe("Visa, *1111 🔒");
+      expect(cardSubtitle(createLockedCardCipher())).toBe("*1111 🔒");
     });
 
     it("keeps the usual subtitle of other cards", () => {

@@ -32,6 +32,7 @@ import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.servi
 import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
+import type { CardSecrets } from "@bitwarden/common/vault/second-password";
 import { CipherViewLike } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { ToastService } from "@bitwarden/components";
 import { PasswordRepromptService, SecondPasswordService } from "@bitwarden/vault";
@@ -505,12 +506,18 @@ export class VaultPopupAutofillService {
   ): Promise<T | undefined | typeof FILL_NOT_CONFIRMED> {
     type Challenge =
       | { repromptRequired: true }
+      | { verifyCard: CardSecrets; check: string }
       | { secondPasswordRequired: true }
       | { secondPasswordRejected: true };
-    const send = async (secondPassword?: string) => {
+    const send = async (secondPassword?: string, confirmCheck?: string) => {
       const response = await BrowserApi.sendMessageWithResponse<{ result?: T | Challenge }>(
         "fillCipherForPopup",
-        { ...request, repromptChecked, ...(secondPassword ? { secondPassword } : {}) },
+        {
+          ...request,
+          repromptChecked,
+          ...(confirmCheck ? { confirmCheck } : {}),
+          ...(secondPassword ? { secondPassword } : {}),
+        },
       );
       return response?.result;
     };
@@ -534,6 +541,14 @@ export class VaultPopupAutofillService {
           return FILL_NOT_CONFIRMED;
         }
         result = await send(password);
+        if (result && "verifyCard" in result) {
+          if (!(await this.secondPassword.confirm(result.verifyCard))) {
+            return FILL_NOT_CONFIRMED;
+          }
+          result = await send(password, result.check);
+        }
+      } else if ("verifyCard" in result) {
+        return FILL_NOT_CONFIRMED;
       } else {
         return result;
       }

@@ -11,6 +11,7 @@ import { BillingAccountProfileStateService } from "@bitwarden/common/billing/abs
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { MessagingService } from "@bitwarden/common/platform/abstractions/messaging.service";
+import { UserId } from "@bitwarden/common/types/guid";
 import { CipherArchiveService } from "@bitwarden/common/vault/abstractions/cipher-archive.service";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { SyncService } from "@bitwarden/common/vault/abstractions/sync/sync.service.abstraction";
@@ -22,6 +23,7 @@ import { createLockedCardCipher } from "../../../autofill/spec/locked-card-fixtu
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 import { ImportUpgradeNavigationService } from "../../../tools/popup/settings/import/import-upgrade-navigation.service";
+import { cardLocks } from "../../card-lock";
 
 import { VaultSettingsComponent } from "./vault-settings.component";
 
@@ -135,7 +137,7 @@ describe("VaultSettingsComponent", () => {
     jest.spyOn(router, "navigate");
   });
 
-  it("explains when there are no editable locked cards and enables the action on sync", () => {
+  it("requires the active account's device check and offers undo only for its backup", () => {
     fixture.detectChanges();
     const action = fixture.nativeElement.querySelector(
       "#vault-settings_button_change-second-password",
@@ -144,8 +146,21 @@ describe("VaultSettingsComponent", () => {
     expect(action.textContent).toContain("noEditableLockedCards");
     cards.next([Object.assign(createLockedCardCipher(), { edit: true })]);
     fixture.detectChanges();
+    expect(action.disabled).toBe(true);
+    expect(action.textContent).toContain("cardLockConfirmBeforeWriting");
+    const undo = () =>
+      fixture.nativeElement.querySelector("#vault-settings_button_undo-second-password");
+    expect(undo()).toBeNull();
+    cardLocks["status"].next({ userId: "other" as UserId, check: "check", backupTime: 1 });
+    fixture.detectChanges();
+    expect(action.disabled).toBe(true);
+    expect(undo()).toBeNull();
+    cardLocks["status"].next({ userId: "user-id" as UserId, check: "check", backupTime: 1 });
+    fixture.detectChanges();
+    expect(undo().textContent).toContain("cardLockUndo");
     expect(action.disabled).toBe(false);
     expect(action.textContent).not.toContain("noEditableLockedCards");
+    cardLocks["status"].next({});
   });
 
   describe("archive link", () => {

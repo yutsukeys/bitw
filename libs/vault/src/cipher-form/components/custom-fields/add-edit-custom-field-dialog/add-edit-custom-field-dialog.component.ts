@@ -7,7 +7,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { CipherType, FieldType } from "@bitwarden/common/vault/enums";
-import { SECOND_PASSWORD_FIELD_NAME } from "@bitwarden/common/vault/second-password";
+import { isLegacyCardLockField } from "@bitwarden/common/vault/second-password";
 import {
   DIALOG_DATA,
   AsyncActionsModule,
@@ -73,7 +73,7 @@ export class AddEditCustomFieldDialogComponent {
     // A field with the reserved name would disappear from the editor on the next load.
     if (data.cipherType === CipherType.Card) {
       this.customFieldForm.controls.label.addValidators((control) =>
-        control.value === SECOND_PASSWORD_FIELD_NAME
+        isLegacyCardLockField({ name: control.value })
           ? { reserved: { message: this.i18nService.t("reservedCardFieldName") } }
           : null,
       );

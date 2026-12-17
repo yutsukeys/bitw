@@ -15,7 +15,18 @@ describe("SecondPasswordComponent", () => {
     TestBed.configureTestingModule({
       imports: [SecondPasswordComponent],
       providers: [
-        { provide: DIALOG_DATA, useValue: mode },
+        {
+          provide: DIALOG_DATA,
+          useValue:
+            mode === "change"
+              ? {
+                  cards: [
+                    { id: "one", name: "Card", locked: true },
+                    { id: "two", name: "Ordinary", locked: false },
+                  ],
+                }
+              : mode,
+        },
         { provide: DialogRef, useValue: dialog },
         { provide: I18nService, useValue: { t: (key: string) => key } },
       ],
@@ -57,7 +68,7 @@ describe("SecondPasswordComponent", () => {
     expect(component["mismatch"]()).toBe(true);
     form.patchValue({ confirm: password });
     await component["submit"]();
-    expect(dialog.close).toHaveBeenCalledWith({ current: "old", password });
+    expect(dialog.close).toHaveBeenCalledWith({ current: "old", password, selected: ["one"] });
     expect(form.getRawValue()).toEqual({ current: "", password: "", confirm: "" });
   });
 

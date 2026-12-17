@@ -8,16 +8,8 @@ import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { Cipher } from "@bitwarden/common/vault/models/domain/cipher";
-import { CardView } from "@bitwarden/common/vault/models/view/card.view";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
-import { FieldView } from "@bitwarden/common/vault/models/view/field.view";
-import {
-  cardLockFieldValue,
-  findCardLock,
-  isCardLockField,
-  SECOND_PASSWORD_FIELD_NAME,
-  withoutCardLockField,
-} from "@bitwarden/common/vault/second-password";
+import { findLegacyCardLock, isLegacyCardLockField } from "@bitwarden/common/vault/second-password";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { ToastService } from "@bitwarden/components";
 import {
@@ -28,6 +20,8 @@ import {
   DefaultCipherFormService,
   SecondPasswordService,
 } from "@bitwarden/vault";
+
+import { cardLocks, cardValues, withCardValues } from "../../card-lock";
 
 @Injectable()
 export class BrowserCipherFormService implements CipherFormService {
@@ -50,72 +44,95 @@ export class BrowserCipherFormService implements CipherFormService {
     }
 
     const userId = await firstValueFrom(this.accounts.activeAccount$.pipe(getUserId));
-    const original = config.originalCipher ? await this.decryptCipher(config.originalCipher) : null;
-    const envelope = findCardLock(original?.fields);
-    const field = original?.fields.find(isCardLockField);
-    // Never overwrite a damaged or ambiguous envelope, or use an unrelated editor's disclosure.
-    if (
-      (field && !envelope) ||
-      envelope?.key !== this.lock.original?.key ||
-      envelope?.number !== this.lock.original?.number ||
-      envelope?.code !== this.lock.original?.code
-    ) {
-      this.refuseSave();
-    }
-
-    // Work on a copy so cancellation or a failed server write leaves the draft retryable.
-    const draft = Object.assign(new CipherView(), cipher, {
-      card: Object.assign(new CardView(), cipher.card),
-      fields: withoutCardLockField(cipher.fields),
-    });
-    const values = { number: draft.card.number ?? "", code: draft.card.code || null };
+    let original = config.originalCipher ? await this.decryptCipher(config.originalCipher) : null;
     const opened = this.lock.opened;
-    if (this.lock.locked.value) {
-      if (field && (!opened || (opened.number === values.number && opened.code === values.code))) {
-        draft.fields.push(field);
+    const locked = this.lock.locked.value;
+    const state = await cardLocks.read(userId);
+    if (original) {
+      const legacy = original.fields?.find(isLegacyCardLockField);
+      const protectedCard = !!legacy || state.cards[original.id] !== "plain";
+      if (
+        (legacy && !findLegacyCardLock(original.fields)) ||
+        protectedCard !== !!this.lock.original ||
+        (protectedCard &&
+          (original.id !== this.lock.original?.id ||
+            legacy?.value !== this.lock.original?.fields.find(isLegacyCardLockField)?.value ||
+            JSON.stringify(cardValues(original.card)) !==
+              JSON.stringify(cardValues(this.lock.original.card)))) ||
+        (protectedCard && !locked && !opened) ||
+        (protectedCard && opened && (!state.check || state.check !== this.lock.openedWith))
+      ) {
+        this.refuseSave();
+      }
+      if (this.lock.converted) {
+        // Change may already have saved a v1 conversion. Base this edit on that revision.
+        const stored = await this.ciphers.get(original.id, userId);
+        if (
+          !stored ||
+          stored.revisionDate?.getTime() !== this.lock.converted.revisionDate?.getTime()
+        ) {
+          this.refuseSave();
+        }
+        config = { ...config, originalCipher: stored };
+        original = this.lock.converted;
+      }
+    }
+    const values = cardValues(cipher.card);
+    let draft = withCardValues(cipher, values);
+    let check: string | undefined;
+    if (locked) {
+      const unchanged =
+        opened &&
+        opened.number === values.number &&
+        opened.code === values.code &&
+        Number(opened.expMonth) === Number(values.expMonth) &&
+        opened.expYear === values.expYear;
+      if (original && this.lock.original && (!opened || unchanged)) {
+        draft = withCardValues(cipher, cardValues(original.card));
+        const legacy = original.fields.find(isLegacyCardLockField);
+        if (legacy) {
+          draft.fields.push(legacy);
+        }
       } else {
-        const wrap = envelope ?? (await this.accountWrap(userId));
-        const sealed = await this.passwords.seal(values, wrap);
+        const existing =
+          state.check && (this.lock.original || (await this.hasLockedCard(userId, state.cards)));
+        const sealed = await this.passwords.seal(
+          values,
+          userId,
+          existing ? state.check : undefined,
+        );
         if (!sealed) {
           throw new CardLockCancelledError();
         }
-        draft.fields.push(
-          FieldView.fromJSON({
-            name: SECOND_PASSWORD_FIELD_NAME,
-            value: cardLockFieldValue(sealed),
-          }),
-        );
+        draft = withCardValues(cipher, sealed.values);
+        check = sealed.check;
       }
-      draft.card.number = null;
-      draft.card.code = null;
-    } else if (envelope && !opened) {
-      // Only a successful reveal may turn protection off.
-      this.refuseSave();
     }
 
     if (
       this.destroyRef.destroyed ||
-      (await firstValueFrom(this.accounts.activeAccount$))?.id !== userId
+      (await firstValueFrom(this.accounts.activeAccount$))?.id !== userId ||
+      (opened && (await cardLocks.read(userId)).check !== state.check)
     ) {
       throw new CardLockCancelledError();
     }
-    return this.delegate.saveCipher(draft, config);
+    const saved = await this.delegate.saveCipher(draft, config);
+    if (saved?.id) {
+      await cardLocks.update(userId, { [saved.id]: locked ? "locked" : "plain" }, check);
+    }
+    return saved;
   }
 
-  private async accountWrap(userId: UserId) {
+  private async hasLockedCard(userId: UserId, choices: Record<string, string>) {
     const views = await firstValueFrom(
       this.ciphers.cipherListViews$(userId).pipe(filter((items) => items != null)),
     );
-    for (const item of views) {
-      if (CipherViewLikeUtils.getCard(item) && item.fields?.some(isCardLockField)) {
-        const envelope = findCardLock(item.fields);
-        if (!envelope) {
-          this.refuseSave();
-        }
-        return envelope;
-      }
-    }
-    return null;
+    return views.some(
+      (item) =>
+        CipherViewLikeUtils.getCard(item) &&
+        !CipherViewLikeUtils.isDeleted(item) &&
+        (item.fields?.some(isLegacyCardLockField) || choices[String(item.id)] !== "plain"),
+    );
   }
 
   private refuseSave(): never {

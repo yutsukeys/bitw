@@ -53,6 +53,7 @@ import { BrowserApi } from "../platform/browser/browser-api";
 import BrowserPopupUtils from "../platform/browser/browser-popup-utils";
 import { BrowserEnvironmentService } from "../platform/services/browser-environment.service";
 import { BrowserPlatformUtilsService } from "../platform/services/platform-utils/browser-platform-utils.service";
+import { cardLocks } from "../vault/card-lock";
 
 import MainBackground from "./main.background";
 import RuntimeBackground from "./runtime.background";
@@ -311,10 +312,37 @@ describe("RuntimeBackground collection dispatch", () => {
 
       beforeEach(() => {
         serveCiphers(fillCipherPolicy, [card]);
+        jest
+          .spyOn(cardLocks, "open")
+          .mockImplementation(async (_cipher, _userId, password) =>
+            password === LOCKED_CARD_PASSWORD ? { values: LOCKED_CARD_VALUES } : null,
+          );
         main.cipherService = mock<CipherService>();
         autofillOrchestrator.unsafeAutofillTabWithCipher.mockResolvedValue({
           outcome: AutofillOutcome.Filled,
         });
+      });
+
+      it("waits for a first-use confirmation before filling a marker-free card", async () => {
+        const markerFree = createLockedCardCipher();
+        markerFree.fields = [];
+        markerFree.card.number = "4111119166001111";
+        serveCiphers(fillCipherPolicy, [markerFree]);
+        jest.spyOn(cardLocks, "read").mockResolvedValue({ cards: {} });
+        const update = jest.spyOn(cardLocks, "update").mockResolvedValue();
+        jest
+          .mocked(cardLocks.open)
+          .mockResolvedValue({ values: LOCKED_CARD_VALUES, confirm: "check" });
+        expect(await request()).toEqual({ secondPasswordRequired: true });
+        expect(await request({ secondPassword: LOCKED_CARD_PASSWORD })).toEqual({
+          verifyCard: LOCKED_CARD_VALUES,
+          check: "check",
+        });
+        expect(update).not.toHaveBeenCalled();
+        expect(autofillOrchestrator.unsafeAutofillTabWithCipher).not.toHaveBeenCalled();
+        await request({ secondPassword: LOCKED_CARD_PASSWORD, confirmCheck: "check" });
+        expect(update).toHaveBeenCalledWith("user-1", { [markerFree.id]: "locked" }, "check");
+        expect(autofillOrchestrator.unsafeAutofillTabWithCipher).toHaveBeenCalledTimes(1);
       });
 
       it("requires the second password on every fill and ignores caller-supplied values", async () => {

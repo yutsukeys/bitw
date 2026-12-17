@@ -4,6 +4,8 @@ import {
   HostBinding,
   HostListener,
   Input,
+  inject,
+  Injector,
   OnChanges,
   Optional,
 } from "@angular/core";
@@ -13,6 +15,7 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { uuidAsString } from "@bitwarden/common/platform/abstractions/sdk/sdk.service";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
+import { CipherRepromptType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import {
   CipherViewLike,
@@ -21,6 +24,8 @@ import {
 import { MenuItemComponent, BitIconButtonComponent } from "@bitwarden/components";
 
 import { CopyAction, CopyCipherFieldService } from "../services/copy-cipher-field.service";
+import { PasswordRepromptService } from "../services/password-reprompt.service";
+import { SecondPasswordService } from "../services/second-password.service";
 
 /**
  * Directive to copy a specific field from a cipher on click. Uses the `CopyCipherFieldService` to
@@ -84,6 +89,8 @@ export class CopyCipherFieldDirective implements OnChanges {
     return this.hostDisabled && this.menuItemComponent;
   }
 
+  private readonly injector = inject(Injector);
+
   @HostListener("click")
   async copy() {
     // Guard against copying when disabled. The click-capture guard normally prevents this, but
@@ -91,7 +98,25 @@ export class CopyCipherFieldDirective implements OnChanges {
     if (this.hostDisabled) {
       return;
     }
-    const value = await this.getValueToCopy();
+    const full = await this.getCipher();
+    if (
+      (this.action === "cardNumber" || this.action === "securityCode") &&
+      CipherViewLikeUtils.cardLocked(full)
+    ) {
+      if (
+        full.reprompt !== CipherRepromptType.None &&
+        !(await this.injector.get(PasswordRepromptService).showPasswordPrompt())
+      ) {
+        return;
+      }
+      const result = await this.injector.get(SecondPasswordService).reveal(full);
+      const value = this.action === "cardNumber" ? result?.values.number : result?.values.code;
+      if (value) {
+        await this.copyCipherFieldService.copy(value, this.action, full, true);
+      }
+      return;
+    }
+    const value = this.getValueToCopy(full);
     await this.copyCipherFieldService.copy(value ?? "", this.action, this.cipher);
   }
 
@@ -124,7 +149,7 @@ export class CopyCipherFieldDirective implements OnChanges {
   }
 
   /** Returns the value of the cipher to be copied. */
-  private async getValueToCopy() {
+  private async getCipher() {
     let _cipher: CipherView;
 
     if (CipherViewLikeUtils.isCipherListView(this.cipher)) {
@@ -141,6 +166,10 @@ export class CopyCipherFieldDirective implements OnChanges {
       _cipher = this.cipher;
     }
 
+    return _cipher;
+  }
+
+  private getValueToCopy(_cipher: CipherView) {
     switch (this.action) {
       case "username":
         return _cipher.login?.username || _cipher.identity?.username;

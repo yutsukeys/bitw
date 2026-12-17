@@ -51,6 +51,7 @@ import { GeneratedCredential, GeneratorHistoryService } from "@bitwarden/generat
 
 import { BrowserApi } from "../../platform/browser/browser-api";
 import { BrowserPlatformUtilsService } from "../../platform/services/platform-utils/browser-platform-utils.service";
+import { cardLocks } from "../../vault/card-lock";
 import { AutofillOutcome } from "../enums/autofill-outcome.enum";
 import {
   AutofillOverlayElement,
@@ -1662,7 +1663,7 @@ describe("OverlayBackground", () => {
       expect(listPortSpy.postMessage).toHaveBeenCalledWith(
         expect.objectContaining({
           command: "updateAutofillInlineMenuListCiphers",
-          ciphers: [expect.objectContaining({ type: CipherType.Card, card: "*111111" })],
+          ciphers: [expect.objectContaining({ type: CipherType.Card, card: "*1111 🔒" })],
         }),
       );
       expect(overlayBackground["isFillableInlineMenuSearchCipher"](card)).toBe(true);
@@ -5729,6 +5730,11 @@ describe("OverlayBackground", () => {
 
         beforeEach(() => {
           card = createLockedCardCipher();
+          jest
+            .spyOn(cardLocks, "open")
+            .mockImplementation(async (_cipher, _userId, password) =>
+              password === LOCKED_CARD_PASSWORD ? { values: LOCKED_CARD_VALUES } : null,
+            );
           overlayBackground["inlineMenuCiphers"] = new Map([[row, card]]);
           overlayBackground["pageDetailsForTab"][sender.tab.id] = new Map([
             [0, { frameId: 0, tab: sender.tab, details: pageDetails }],

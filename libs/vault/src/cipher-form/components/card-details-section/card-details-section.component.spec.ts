@@ -3,13 +3,14 @@ import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { FormControl, FormGroup, ReactiveFormsModule } from "@angular/forms";
 import { By } from "@angular/platform-browser";
 import { mock, MockProxy } from "jest-mock-extended";
+import { BehaviorSubject } from "rxjs";
 
 import { EventCollectionService } from "@bitwarden/common/dirt/event-logs";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { CardView } from "@bitwarden/common/vault/models/view/card.view";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 
-import { SecondPasswordService } from "../../../services/second-password.service";
+import { CardLockDevice, SecondPasswordService } from "../../../services/second-password.service";
 import { lockedCard } from "../../../spec/locked-card";
 import { CipherFormContainer } from "../../cipher-form-container";
 import { CardLockFormService } from "../../services/card-lock-form.service";
@@ -24,9 +25,13 @@ describe("CardDetailsSectionComponent", () => {
   let patchCipherSpy: jest.SpyInstance;
 
   const getInitialCipherView = jest.fn((): any => null);
+  const status = new BehaviorSubject<{ check?: string }>({});
   const passwords = mock<SecondPasswordService>();
+  Object.assign(passwords, { device: Object.assign(mock<CardLockDevice>(), { status$: status }) });
 
   beforeEach(async () => {
+    status.next({ check: "verified" });
+    passwords.reveal.mockClear();
     cipherFormProvider = mock<CipherFormContainer>({ getInitialCipherView });
     registerChildFormSpy = jest.spyOn(cipherFormProvider, "registerChildForm");
     patchCipherSpy = jest.spyOn(cipherFormProvider, "patchCipher");
@@ -140,6 +145,30 @@ describe("CardDetailsSectionComponent", () => {
     });
   });
 
+  it("requires device confirmation to edit secrets or turn off protection, but leaves other fields editable", () => {
+    status.next({});
+    getInitialCipherView.mockReturnValueOnce(lockedCard());
+    component.ngOnInit();
+    fixture.detectChanges();
+    const root = fixture.nativeElement;
+    expect(root.textContent).toContain("cardLockConfirmBeforeWriting");
+    expect(root.querySelector("#cardNumber").readOnly).toBe(true);
+    expect(root.querySelector("#cardCode").readOnly).toBe(true);
+    expect(root.querySelector("#cardExpMonth, #cardExpYear")).toBeNull();
+    expect(root.querySelector("#cardholderName").disabled).toBe(false);
+    for (const selector of ["#card-details_button_change", "#card-details_input_lock"]) {
+      expect(root.querySelector(selector).matches(":disabled, [aria-disabled=true]")).toBe(true);
+      root.querySelector(selector).click();
+    }
+    expect(passwords.reveal).not.toHaveBeenCalled();
+    status.next({ check: "verified" });
+    fixture.detectChanges();
+    expect(root.querySelector("#card-details_button_change").hasAttribute("aria-disabled")).toBe(
+      false,
+    );
+    expect(root.querySelector("#card-details_input_lock").disabled).toBe(false);
+  });
+
   it("starts locked from the original even with no envelope in the cached draft", async () => {
     const lock = TestBed.inject(CardLockFormService);
     component.originalCipherView = lockedCard();
@@ -150,7 +179,9 @@ describe("CardDetailsSectionComponent", () => {
     expect(component.cardDetailsForm.value.number).toBe("");
     expect(component.cardDetailsForm.value.code).toBe("");
     expect(fixture.nativeElement.querySelector("#cardNumber").readOnly).toBe(true);
-    passwords.reveal.mockResolvedValueOnce({ number: "123456", code: "123" });
+    passwords.reveal.mockResolvedValueOnce({
+      values: { number: "123456", code: "123", expMonth: "05", expYear: "2031" },
+    });
     fixture.nativeElement.querySelector("#card-details_button_change").click();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -158,6 +189,10 @@ describe("CardDetailsSectionComponent", () => {
     expect(component.cardDetailsForm.value.code).toBe("123");
     expect(lock.locked.value).toBe(true);
     expect(fixture.nativeElement.querySelector("#cardNumber").readOnly).toBe(false);
+    status.next({ check: "replaced" });
+    fixture.detectChanges();
+    expect(lock.sealed).toBe(true);
+    expect(component.cardDetailsForm.value.number).toBe("");
   });
 
   it("restores the toggle on cancel and opens both inputs on successful removal", async () => {
@@ -169,7 +204,9 @@ describe("CardDetailsSectionComponent", () => {
     toggle.click();
     await fixture.whenStable();
     expect(toggle.checked).toBe(true);
-    passwords.reveal.mockResolvedValueOnce({ number: "123456", code: "123" });
+    passwords.reveal.mockResolvedValueOnce({
+      values: { number: "123456", code: "123", expMonth: "05", expYear: "2031" },
+    });
     toggle.click();
     await fixture.whenStable();
     expect(toggle.checked).toBe(false);

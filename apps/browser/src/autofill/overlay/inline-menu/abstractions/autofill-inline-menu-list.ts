@@ -120,6 +120,7 @@ export type ShowInlineMenuMasterPasswordPromptMessage = AutofillInlineMenuListMe
 
 /** Asks the list for the second password before a locked card is filled. */
 export type ShowInlineMenuSecondPasswordPromptMessage = AutofillInlineMenuListMessage & {
+  preview?: import("@bitwarden/common/vault/second-password").CardSecrets;
   inlineMenuCipherId: string;
 };
 

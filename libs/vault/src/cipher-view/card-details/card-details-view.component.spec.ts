@@ -13,7 +13,7 @@ import { CardDetailsComponent } from "./card-details-view.component";
 describe("CardDetailsComponent locked card", () => {
   const passwords = mock<SecondPasswordService>();
   const clipboard = mock<CopyCipherFieldService>();
-  const values = { number: "0000123456", code: "123" };
+  const values = { number: "0000123456", code: "123", expMonth: "07", expYear: "2040" };
   let fixture: ComponentFixture<CardDetailsComponent>;
   const value = (id: string) => fixture.nativeElement.querySelector("#" + id).value;
 
@@ -42,18 +42,21 @@ describe("CardDetailsComponent locked card", () => {
   it("masks both fields and does not copy after cancellation", async () => {
     passwords.reveal.mockResolvedValueOnce(undefined);
     await click("copy-number");
-    expect(value("cardNumber")).toBe("•••• 123456");
+    expect(value("cardNumber")).toBe("•••• 3456");
     expect(value("securityCode")).toBe("•••");
     expect(clipboard.copy).not.toHaveBeenCalled();
   });
 
   it("opens both fields once for this view only, including copy-first", async () => {
-    passwords.reveal.mockResolvedValue(values);
+    passwords.reveal.mockResolvedValue({ values });
     const card = fixture.componentInstance.cipher;
+    expect(value("expiration")).toBe("•• / ••••");
     await click("copy-code");
     expect(clipboard.copy).toHaveBeenCalledWith(values.code, "securityCode", card, true);
     expect(value("cardNumber")).toBe(values.number);
     expect(value("securityCode")).toBe(values.code);
+    await click("copy-expiration");
+    expect(clipboard.copy).toHaveBeenCalledWith("07 / 2040", "expiration", card, true);
     await click("copy-number");
     expect(clipboard.copy).toHaveBeenCalledWith(values.number, "cardNumber", card, true);
     expect(passwords.reveal).toHaveBeenCalledTimes(1);
@@ -64,6 +67,6 @@ describe("CardDetailsComponent locked card", () => {
     await click("toggle-number");
     expect(passwords.reveal).toHaveBeenCalledTimes(2);
     await click("toggle-code");
-    expect(value("cardNumber")).toBe("•••• 123456");
+    expect(value("cardNumber")).toBe("•••• 3456");
   });
 });
