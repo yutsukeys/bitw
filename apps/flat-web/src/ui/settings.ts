@@ -1,5 +1,6 @@
 import { html, nothing } from "lit";
 
+import { rememberDuration } from "../core/card-key-memory";
 import type { ServerId, VaultCore } from "../core/types";
 
 import { confirmCardHelp, errorText, Light, relTime, serverLabel, toast } from "./base";
@@ -37,12 +38,26 @@ export class FlatSettings extends Light {
     this.updateReady = false;
   }
 
-  private async setAutoLock(e: Event): Promise<void> {
-    const minutes = Number((e.target as HTMLSelectElement).value);
+  private async setDuration(e: Event): Promise<void> {
+    const select = e.target as HTMLSelectElement;
+    const value = select.value;
     try {
-      await this.core.updateSettings({ autoLockMinutes: minutes });
+      await this.core.updateSettings(
+        select.name === "rememberSecondPassword"
+          ? {
+              rememberSecondPassword: rememberDuration(
+                value === "untilLock" ? value : Number(value),
+              ),
+            }
+          : { autoLockMinutes: Number(value) },
+      );
       this.requestUpdate();
     } catch (err) {
+      select.value = String(
+        select.name === "rememberSecondPassword"
+          ? this.core.settings().rememberSecondPassword
+          : this.core.settings().autoLockMinutes,
+      );
       toast(errorText(err), true);
     }
   }
@@ -111,9 +126,14 @@ export class FlatSettings extends Light {
       title: "Undo last change?",
       message:
         "This restores the previous second password and replaces the number, security code and expiry on the selected cards. Any later edits to those details will be lost.",
+      fields: [
+        { name: "current", label: "Current second password" },
+        { name: "previous", label: "Previous second password" },
+      ],
       confirmLabel: "Undo",
       danger: true,
-      submit: () => this.core.undoLastSecondPasswordChange().then(() => null, errorText),
+      submit: ({ current, previous }) =>
+        this.core.undoLastSecondPasswordChange(current, previous).then(() => null, errorText),
     });
     if (ok) {
       this.partialChange = null;
@@ -135,7 +155,7 @@ export class FlatSettings extends Light {
   }
 
   override render() {
-    const minutes = this.core.settings().autoLockMinutes;
+    const { autoLockMinutes: minutes, rememberSecondPassword } = this.core.settings();
     const options = AUTO_LOCK.some((o) => o.value === minutes)
       ? AUTO_LOCK
       : [...AUTO_LOCK, { value: minutes, label: `${minutes} minutes` }];
@@ -177,8 +197,18 @@ export class FlatSettings extends Light {
         ${this.syncError ? html`<p class="err pad" role="status">${this.syncError}</p>` : nothing}
         <label class="f">
           <div class="kv"><span class="k">Lock in background after</span></div>
-          <select class="inline" @change=${this.setAutoLock}>
+          <select class="inline" name="autoLockMinutes" @change=${this.setDuration}>
             ${options.map((o) => html`<option value=${o.value} ?selected=${o.value === minutes}>${o.label}</option>`)}
+          </select>
+        </label>
+        <label class="f">
+          <div class="kv"><span class="k">Remember second password</span></div>
+          <select class="inline" name="rememberSecondPassword" @change=${this.setDuration}>
+            <option value="0" ?selected=${rememberSecondPassword === 0}>Every time</option>
+            ${[1, 5, 15].map((m) => html`<option value=${m} ?selected=${rememberSecondPassword === m}>${m} ${m === 1 ? "minute" : "minutes"}</option>`)}
+            <option value="untilLock" ?selected=${rememberSecondPassword === "untilLock"}>
+              Until the vault locks
+            </option>
           </select>
         </label>
         <div class="f">

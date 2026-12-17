@@ -60,6 +60,7 @@ export class FlatItemView extends Light {
   declare historyOpen: boolean;
   declare busy: boolean;
   private unsub: (() => void) | null = null;
+  private unsubscribeKey?: () => void;
   private timer = 0;
   private generation = 0;
   private expiresAt = 0;
@@ -78,6 +79,10 @@ export class FlatItemView extends Light {
   override connectedCallback(): void {
     super.connectedCallback();
     this.unsub = this.core.onVaultChange(() => void this.load());
+    this.unsubscribeKey = this.core.onSecondPasswordForgotten(() => {
+      this.card = null;
+      this.requestUpdate();
+    });
     this.timer = window.setInterval(() => this.tick(), 1000);
     document.addEventListener("visibilitychange", this.onVisible);
     void this.load();
@@ -86,6 +91,7 @@ export class FlatItemView extends Light {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.unsub?.();
+    this.unsubscribeKey?.();
     document.removeEventListener("visibilitychange", this.onVisible);
     clearInterval(this.timer);
     this.forget();
@@ -196,6 +202,7 @@ export class FlatItemView extends Light {
     const opened = await askSecondPassword(
       this.core,
       this.itemId,
+      !!this.detail?.card?.locked?.legacy,
       field && { field, label: labels[field] },
     );
     if (
@@ -495,6 +502,7 @@ export class FlatItemView extends Light {
     if (!c) {
       return nothing;
     }
+    const remembered = c.locked && this.core.secondPasswordRemembered();
     const values = this.card ?? c;
     const masked = c.locked && !this.card;
     return html`${this.row("Cardholder", c.cardholderName, { copy: "Name copied" })}
@@ -537,6 +545,16 @@ export class FlatItemView extends Light {
         : nothing
     }
     ${this.card?.migrationPending ? html`<p class="hint pad">Couldn’t update this older card. It stays in its original format.</p>` : nothing}
+    ${
+      remembered
+        ? html`<p class="hint pad">
+            Second password remembered ·
+            <button class="link" @click=${() => this.core.forgetSecondPassword()}>
+              Forget now
+            </button>
+          </p>`
+        : nothing
+    }
     ${
       c.locked?.legacy
         ? nothing
@@ -587,6 +605,20 @@ export class FlatItemView extends Light {
     const hidden = o.secret !== undefined && !this.shown.has(o.secret);
     const copyLabel = typeof o.copy === "string" ? o.copy : "Copied";
     const copyValue = o.copyValue ?? value;
+    const touch = (copy: boolean) => {
+      if (
+        this.detail?.card?.locked &&
+        (o.secret === "number" || o.secret === "code" || o.secret === "expiry")
+      ) {
+        this.core.touchSecondPassword();
+        // On resume the deadline can pass before the timeout callback runs.
+        if (!this.card) {
+          void this.revealCard(copy ? o.secret : undefined);
+          return false;
+        }
+      }
+      return true;
+    };
     return html`<div class="f ${o.multiline && !hidden ? "top" : ""}">
       <div class="kv">
         ${label ? html`<span class="k">${label}</span>` : nothing}
@@ -611,13 +643,31 @@ export class FlatItemView extends Light {
           ? html`<button
               class="icon"
               aria-label=${hidden ? `Show ${label || "value"}` : `Hide ${label || "value"}`}
-              @click=${() => this.toggle(o.secret!)}
+              @click=${() => {
+                if (!hidden || touch(false)) {
+                  this.toggle(o.secret!);
+                }
+              }}
             >
               ${hidden ? icons.eye : icons.eyeOff}
             </button>`
           : nothing
       }
-      ${o.copy ? html`<button class="icon" aria-label="Copy ${label || "value"}" @click=${() => copyText(copyValue, copyLabel)}>${icons.copy}</button>` : nothing}
+      ${
+        o.copy
+          ? html`<button
+              class="icon"
+              aria-label="Copy ${label || "value"}"
+              @click=${() => {
+                if (touch(true)) {
+                  void copyText(copyValue, copyLabel);
+                }
+              }}
+            >
+              ${icons.copy}
+            </button>`
+          : nothing
+      }
     </div>`;
   }
 }

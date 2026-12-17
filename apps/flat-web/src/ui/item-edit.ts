@@ -9,6 +9,7 @@ import type {
   IdentityDetail,
   ItemDetail,
   ItemDraft,
+  RevealedCard,
   VaultCore,
 } from "../core/types";
 
@@ -17,7 +18,6 @@ import "./generator";
 import {
   askMasterPassword,
   askSecondPassword,
-  type CardOpened,
   chooseOrCheckSecondPassword,
   repromptPassed,
 } from "./gates";
@@ -213,7 +213,7 @@ export class FlatItemEdit extends Light {
   /** The card's "lock with second password" switch. */
   declare lockOn: boolean;
   /** A locked card opened with the second password during this edit ("Change" or switching the lock off). */
-  declare opened: CardOpened | null;
+  declare opened: RevealedCard | null;
   private dirty = false;
   private nameEdited = false;
   private brandEdited = false;
@@ -418,7 +418,11 @@ export class FlatItemEdit extends Light {
       this.error = confirmCardHelp;
       return null;
     }
-    const opened = await askSecondPassword(this.core, this.itemId!, "edit");
+    const opened = await askSecondPassword(
+      this.core,
+      this.itemId!,
+      !!this.original?.card?.locked?.legacy,
+    );
     if (!opened || !this.isConnected) {
       return null;
     }
@@ -434,7 +438,7 @@ export class FlatItemEdit extends Light {
     return opened;
   }
 
-  private fillOpened(opened: CardOpened): void {
+  private fillOpened(opened: RevealedCard): void {
     if (!this.isConnected || !this.draft?.card) {
       return;
     }
@@ -448,11 +452,11 @@ export class FlatItemEdit extends Light {
   /** What the card's lock becomes on save; null when the user cancelled a prompt. */
   private async cardLock(card: NonNullable<ItemDraft["card"]>): Promise<CardLockChange | null> {
     if (this.wasLocked) {
-      if (!this.opened?.secondPassword) {
+      if (!this.opened) {
         return { mode: "keep" };
       }
       if (!this.lockOn) {
-        return { mode: "unlock", secondPassword: this.opened.secondPassword };
+        return chooseOrCheckSecondPassword(this.core, "unlock");
       }
       if (
         (card.number ?? null) === this.opened.number &&
@@ -462,18 +466,12 @@ export class FlatItemEdit extends Light {
       ) {
         return { mode: "keep" };
       }
-      return { mode: "lock", secondPassword: this.opened.secondPassword };
+      return chooseOrCheckSecondPassword(this.core);
     }
     if (!this.lockOn) {
       return { mode: "none" };
     }
-    const picked = await chooseOrCheckSecondPassword(this.core);
-    if (!picked) {
-      return null;
-    }
-    return picked.newSecondPassword
-      ? { mode: "lock", secondPassword: picked.secondPassword, newSecondPassword: true }
-      : { mode: "lock", secondPassword: picked.secondPassword };
+    return chooseOrCheckSecondPassword(this.core);
   }
 
   private async save(e?: Event): Promise<void> {
@@ -789,7 +787,7 @@ export class FlatItemEdit extends Light {
           ? html`<p class="hint pad">
               ${
                 this.core.hasSecondPassword() && this.core.hasCardCheck()
-                  ? "Saving asks for your second password."
+                  ? "Saving uses your second password."
                   : "Enter your second password twice when you save."
               }
             </p>`

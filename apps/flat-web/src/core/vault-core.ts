@@ -14,6 +14,7 @@ import type {
   Repository,
 } from "@bitwarden/sdk-internal";
 
+import { CardKeyMemory, defaultSettings, rememberDuration } from "./card-key-memory";
 import {
   buildCard,
   cardFingerprint,
@@ -51,6 +52,7 @@ import {
 import { loadSdk, type Sdk } from "./sdk";
 import {
   cardLockCheck,
+  type CardLockKey,
   isLegacyCardLockField,
   withoutLegacyCardLockField,
 } from "./second-password";
@@ -74,7 +76,6 @@ import type {
 import { decodeAccessToken, normalizeEmail, prop, randomId } from "./util";
 
 const APP_VERSION = "2026.12.0";
-const DEFAULT_SETTINGS: Settings = { autoLockMinutes: 5 };
 // The SDK decrypts lists in batches so its memory use stays bounded, as the extension does.
 const DECRYPT_BATCH = 250;
 
@@ -160,7 +161,7 @@ export class DefaultVaultCore implements VaultCore {
   private readonly store = new KeyValueStore();
   private sdk: Sdk | null = null;
   private deviceId: string | null = null;
-  private settingsValue: Settings = { ...DEFAULT_SETTINGS };
+  private settingsValue: Settings = { ...defaultSettings };
   private session: SavedSession | null = null;
   private snapshot: VaultSnapshot | null = null;
   private api: ServerApi | null = null;
@@ -175,6 +176,7 @@ export class DefaultVaultCore implements VaultCore {
   private summaries: ItemSummary[] = [];
   private folderList: Folder[] = [];
   private cardDevice: CardDevice = { choices: {} };
+  private readonly cardKey = new CardKeyMemory();
   private totpKeys = new Map<string, string | null>();
 
   // Password generation also works while locked.
@@ -191,7 +193,13 @@ export class DefaultVaultCore implements VaultCore {
       this.deviceId = randomId();
       await this.store.set(KEY_DEVICE, this.deviceId);
     }
-    this.settingsValue = { ...DEFAULT_SETTINGS, ...(await this.store.get<Settings>(KEY_SETTINGS)) };
+    const saved = await this.store.get<Settings>(KEY_SETTINGS);
+    this.settingsValue = {
+      ...defaultSettings,
+      ...saved,
+      rememberSecondPassword: rememberDuration(saved?.rememberSecondPassword),
+    };
+    this.cardKey.configure(this.settingsValue.rememberSecondPassword);
     this.session = (await this.store.get<SavedSession>(KEY_SESSION)) ?? null;
     this.snapshot = (await this.store.get<VaultSnapshot>(KEY_VAULT)) ?? null;
     if (this.snapshot != null && this.snapshot.userId !== this.session?.userId) {
@@ -520,6 +528,7 @@ export class DefaultVaultCore implements VaultCore {
 
   lock(): void {
     this.generation++;
+    this.forgetSecondPassword();
     this.cancelLogin();
     const wasUnlocked = this.client != null;
     if (this.client != null) {
@@ -624,6 +633,7 @@ export class DefaultVaultCore implements VaultCore {
     this.assertClient(client);
     const device = await this.store.get<CardDevice>(this.cardDeviceKey());
     this.assertClient(client);
+    this.cardKey.peek(device?.check);
     // A sync must not expose a usable check for the new snapshot until it matches.
     this.cardDevice = { ...device, choices: device?.choices ?? {}, check: undefined };
     this.loadRepositories();
@@ -636,6 +646,7 @@ export class DefaultVaultCore implements VaultCore {
       const verified = checkAfterSync(device, current);
       this.cardDevice = { ...device, ...verified };
       if (device.check && !verified.check) {
+        this.forgetSecondPassword();
         await this.writeDevice(this.cardDevice);
       }
     }
@@ -803,7 +814,8 @@ export class DefaultVaultCore implements VaultCore {
       }
       const fields = fieldsFromDraft(draft, original);
       let card: CardView | null = null;
-      let choice: { locked: boolean; check?: string } | undefined;
+      let choice: Awaited<ReturnType<typeof buildCard>> | undefined;
+      const firstLock = draft.type === "card" && !this.hasSecondPassword();
       if (draft.type === "card") {
         if (!draft.card) {
           throw new CoreError("InvalidCard");
@@ -821,7 +833,8 @@ export class DefaultVaultCore implements VaultCore {
           original?.card,
           !!legacy || (draft.id != null && this.treatedAsLocked(draft.id)),
           this.requireSession().userId,
-          this.hasSecondPassword() ? this.cardDevice.check : undefined,
+          firstLock ? undefined : this.cardDevice.check,
+          this.cardKey,
         );
         this.assertClient(client);
         card = built.card;
@@ -867,7 +880,11 @@ export class DefaultVaultCore implements VaultCore {
       }
       const savedId = String(saved.id);
       if (choice) {
+        const verified = firstLock || this.hasCardCheck();
         await this.recordCard(savedId, choice.locked, saved.card ?? {}, choice.check);
+        if (verified && choice.enteredKey && this.cardDevice.check) {
+          this.cardKey.remember(choice.enteredKey, this.cardDevice.check);
+        }
       }
       await this.refreshOne(savedId);
       return savedId;
@@ -975,6 +992,24 @@ export class DefaultVaultCore implements VaultCore {
     return !!this.cardDevice.stale;
   }
 
+  secondPasswordRemembered(): boolean {
+    return !!this.cardDevice.check && !!this.cardKey.peek(this.cardDevice.check);
+  }
+
+  forgetSecondPassword(): void {
+    this.cardKey.forget();
+  }
+
+  onSecondPasswordForgotten(listener: () => void) {
+    return this.cardKey.onForget(listener);
+  }
+
+  touchSecondPassword(): void {
+    if (this.cardDevice.check) {
+      this.cardKey.use(this.cardDevice.check);
+    }
+  }
+
   private async cardFingerprints(tracked?: Fingerprints): Promise<Fingerprints> {
     const client = this.requireClient();
     const hashes: Fingerprints = {};
@@ -1033,7 +1068,7 @@ export class DefaultVaultCore implements VaultCore {
     });
   }
 
-  private async confirmation(id: string, check: string) {
+  private async confirmation(id: string, check: string, key: CardLockKey) {
     const generation = this.generation;
     const preview = await this.cardFingerprints();
     return () =>
@@ -1049,10 +1084,11 @@ export class DefaultVaultCore implements VaultCore {
           throw new CoreError("SecondPasswordUnconfirmed");
         }
         await this.writeDevice({ ...this.cardDevice, stale: false, check, fingerprints });
+        this.cardKey.remember(key, check);
       });
   }
 
-  revealCard(id: string, password: string): Promise<RevealedCard | null> {
+  revealCard(id: string, password?: string): Promise<RevealedCard | null> {
     return this.exclusive(async () => {
       const client = this.requireClient();
       const view = await this.decryptOne(id);
@@ -1061,15 +1097,25 @@ export class DefaultVaultCore implements VaultCore {
         return null;
       }
       try {
-        const key = await checkedKey(this.requireSession().userId, password, this.cardDevice.check);
+        const { userId } = this.requireSession();
+        const key =
+          password !== undefined
+            ? await checkedKey(userId, password, this.cardDevice.check)
+            : !legacy && this.cardKey.use(this.cardDevice.check);
+        if (!key || key.userId !== userId) {
+          return null;
+        }
         const check = await cardLockCheck(key);
         const real = await openSecrets(view.card ?? {}, legacy, key, password);
         this.assertClient(client);
+        if (password !== undefined && this.hasCardCheck()) {
+          this.cardKey.remember(key, check);
+        }
         if (!legacy || this.cardCheckStale()) {
           return {
             ...real,
             revisionDate: view.revisionDate,
-            confirm: this.hasCardCheck() ? undefined : await this.confirmation(id, check),
+            confirm: this.hasCardCheck() ? undefined : await this.confirmation(id, check, key),
           };
         }
         // The authenticated v1 wrap already verified the password. Read-only or offline
@@ -1079,6 +1125,8 @@ export class DefaultVaultCore implements VaultCore {
           const sealed = await sealSecrets(real, key);
           this.assertClient(client);
           const revisionDate = await this.replaceSecrets(view, sealed, check);
+          this.assertClient(client);
+          this.cardKey.remember(key, check);
           return { ...real, revisionDate };
         } catch {
           this.assertClient(client);
@@ -1093,18 +1141,22 @@ export class DefaultVaultCore implements VaultCore {
     });
   }
 
-  async checkSecondPassword(password: string): Promise<SecondPasswordCheck> {
-    const client = this.requireClient();
-    if (!this.hasCardCheck()) {
-      return "wrong";
-    }
-    try {
-      await checkedKey(this.requireSession().userId, password, this.cardDevice.check);
-      this.assertClient(client);
-      return "ok";
-    } catch {
-      return "wrong";
-    }
+  checkSecondPassword(password: string): Promise<SecondPasswordCheck> {
+    return this.exclusive(async () => {
+      const client = this.requireClient();
+      const { check } = this.cardDevice;
+      if (!check) {
+        return "wrong";
+      }
+      try {
+        const key = await checkedKey(this.requireSession().userId, password, check);
+        this.assertClient(client);
+        this.cardKey.remember(key, check);
+        return "ok";
+      } catch {
+        return "wrong";
+      }
+    });
   }
 
   private async replaceSecrets(
@@ -1178,6 +1230,7 @@ export class DefaultVaultCore implements VaultCore {
         ...this.cardDevice,
         backup: { time: Date.now(), check: oldCheck, cards },
       });
+      this.forgetSecondPassword();
       for (const { view, sealed } of updates) {
         this.assertClient(client);
         try {
@@ -1199,14 +1252,18 @@ export class DefaultVaultCore implements VaultCore {
     return this.cardDevice.backup ? new Date(this.cardDevice.backup.time) : null;
   }
 
-  undoLastSecondPasswordChange(): Promise<void> {
+  undoLastSecondPasswordChange(currentPassword: string, previousPassword: string): Promise<void> {
     return this.exclusive(async () => {
       const client = this.requireClient();
       const { backup } = this.cardDevice;
       if (!backup) {
         throw new CoreError("NotEditable");
       }
-      requireCardCheck(this.cardDevice.check);
+      const { userId } = this.requireSession();
+      const currentCheck = requireCardCheck(this.cardDevice.check);
+      await checkedKey(userId, currentPassword, currentCheck);
+      await checkedKey(userId, previousPassword, backup.check);
+      this.assertClient(client);
       const restores = [];
       for (const { cipher, choice } of backup.cards) {
         const view = await this.decryptOne(String(cipher.id));
@@ -1218,14 +1275,16 @@ export class DefaultVaultCore implements VaultCore {
         }
         restores.push({ view, previous, choice });
       }
-      // Keep the backup available for a retry if an edit or a local write fails.
+      // Keep the backup and current check until all restores succeed, so a retry
+      // after a partial failure still asks for the same pair of passwords.
+      this.forgetSecondPassword();
       for (const restore of restores) {
         this.assertClient(client);
         try {
           await this.replaceSecrets(
             restore.view,
             storedSecrets(restore.previous.card ?? {}),
-            backup.check,
+            currentCheck,
             restore,
           );
         } catch (error) {
@@ -1264,8 +1323,10 @@ export class DefaultVaultCore implements VaultCore {
   async updateSettings(settings: Partial<Settings>): Promise<void> {
     const next = { ...this.settingsValue, ...settings };
     next.autoLockMinutes = Math.max(0, Math.round(Number(next.autoLockMinutes) || 0));
+    next.rememberSecondPassword = rememberDuration(next.rememberSecondPassword);
     await this.store.set(KEY_SETTINGS, next);
     this.settingsValue = next;
+    this.cardKey.configure(next.rememberSecondPassword);
   }
 
   private newClient(api: ServerApi | null): PasswordManagerClient {
@@ -1413,6 +1474,7 @@ export class DefaultVaultCore implements VaultCore {
           this.lock();
         }
         this.hiddenAt = null;
+        this.cardKey.peek(this.cardDevice.check);
       }
     });
   }

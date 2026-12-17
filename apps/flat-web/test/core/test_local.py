@@ -14,6 +14,71 @@ from playwright.sync_api import sync_playwright
 from run_harness import check, ev, open_page, start_server, step
 
 
+def memory_units(page):
+    checks = ev(page, """async () => {
+      const result = [core.settings().rememberSecondPassword === 5];
+      const clock = Date.now, schedule = window.setTimeout, cancel = window.clearTimeout;
+      let now = 0, drops = 0;
+      const timers = new Map();
+      const memory = new CardKeyMemory(), key = {userId:'fixture'};
+      memory.onForget(() => drops++);
+      try {
+        Date.now = () => now;
+        window.setTimeout = (fn, ms) => { timers.set(fn, ms); return fn; };
+        window.clearTimeout = fn => timers.delete(fn);
+        memory.remember(key, 'check');
+        now += 299999;
+        result.push(memory.use('check') === key, timers.size === 1);
+        now += 299999;
+        result.push(memory.peek('check') === key);
+        now++;
+        [...timers.keys()][0]();
+        result.push(drops === 1, !memory.peek('check'), !timers.size);
+        for (const minutes of [1, 5, 15]) {
+          memory.configure(minutes);
+          memory.remember(key, 'check');
+          result.push([...timers.values()][0] === minutes * 60000);
+          now += minutes * 60000 - 1;
+          result.push(!!memory.peek('check'));
+          now++;
+          result.push(!memory.use('check'), !timers.size); // Suspended timer
+        }
+        memory.remember(key, 'check');
+        now += 60000;
+        memory.configure(1);
+        result.push(!memory.peek('check'));
+        memory.remember(key, 'check');
+        now += 60000;
+        memory.configure('untilLock');
+        result.push(!memory.peek('check'));
+        memory.remember(key, 'check');
+        now += 86400000;
+        result.push(!timers.size, memory.use('check') === key);
+        for (const check of [undefined, 'changed']) {
+          memory.remember(key, 'check');
+          result.push(!memory.peek(check), !memory.use('check'));
+        }
+        memory.remember(key, 'check');
+        memory.configure(0);
+        result.push(!memory.peek('check'));
+        memory.remember(key, 'check');
+        result.push(!memory.peek('check'), !timers.size);
+      } finally {
+        Date.now = clock;
+        window.setTimeout = schedule;
+        window.clearTimeout = cancel;
+      }
+      for (const value of [0,1,5,15,'untilLock',-1,60,null]) {
+        await core.updateSettings({rememberSecondPassword:value});
+        const expected = [0,1,5,15,'untilLock'].includes(value) ? value : 5;
+        result.push(core.settings().rememberSecondPassword === expected,
+          (await core.store.get('settings')).rememberSecondPassword === expected);
+      }
+      return result;
+    }""")
+    check(all(checks), "memory assertion indexes " + str([i for i, v in enumerate(checks) if not v]))
+
+
 def card_write_units(page):
     """Exercise the card builder and restore projection without a vault, storage or network."""
     checks = ev(page, """async pw => {
@@ -183,7 +248,7 @@ def local_checks(page):
         return core.folders().some(f => f.id === folder.id && f.name === 'Folder (test)');
     }"""), "folder missing"))
     def card_checks():
-        checks = ev(page, r"""async ([pw, pw2]) => {
+        checks = ev(page, r"""async ([pw, pw2, master]) => {
           const card = {number:'4111111111111111', code:'070', expMonth:'07', expYear:'2030', brand:'Visa',
             lock: {mode:'lock', secondPassword:pw, newSecondPassword:true}};
           const draft = {id:null, type:'card', name:'Local card (test)', fields:[], favorite:false, card};
@@ -196,13 +261,33 @@ def local_checks(page):
             }
           }
           const id = await core.save(draft);
-          const id2 = await core.save({...draft, name:'Skipped card (test)'});
+          if (!core.secondPasswordRemembered()) return [false];
+          const id2 = await core.save({...draft, name:'Skipped card (test)',card:{...card,lock:{mode:'lock'}}});
           await core.sync();
           const summary = core.items().find(i => i.id === id);
           const detail = await core.item(id);
           const result = [summary.cardLocked, summary.subtitle === 'Visa, *1111',
              ['number','code','expMonth','expYear'].every(k => detail.card[k] == null)];
           const matches = v => ['number','code','expMonth','expYear'].every(k => v[k] === card[k]);
+          result.push(matches(await core.revealCard(id2)));
+          const db = await core.store.open();
+          const records = await new Promise(resolve => {
+            const request = db.transaction('kv').objectStore('kv').getAll();
+            request.onsuccess = () => resolve(request.result);
+          });
+          const containsSecret = value => value instanceof CryptoKey || value === pw ||
+            (value && typeof value === 'object' && Object.values(value).some(containsSecret));
+          result.push(!containsSecret(records));
+          core.forgetSecondPassword();
+          result.push(!await core.revealCard(id), !await core.revealCard(id,pw2),
+            !core.secondPasswordRemembered());
+          await core.updateSettings({rememberSecondPassword:0});
+          result.push(matches(await core.revealCard(id,pw)), !await core.revealCard(id));
+          await core.updateSettings({rememberSecondPassword:'untilLock'});
+          result.push(await core.checkSecondPassword(pw) === 'ok', core.secondPasswordRemembered());
+          core.lock();
+          result.push(!core.cardKey.entry, await core.unlock(master), !await core.revealCard(id));
+          await core.updateSettings({rememberSecondPassword:5});
           result.push(matches(await core.revealCard(id, pw)), await core.revealCard(id, pw2) === null);
           await core.save({...draft, id, card:{...card, number:null, code:null, expMonth:null,
             expYear:null, lock:{mode:'keep'}}});
@@ -214,7 +299,8 @@ def local_checks(page):
           await core.setCardLocked(id, true);
           const changed = await core.changeSecondPassword(pw, pw2, [id, id]);
           await core.sync();
-          result.push(changed.changed === 1, matches(await core.revealCard(id, pw2)),
+          result.push(changed.changed === 1, !core.secondPasswordRemembered(), !await core.revealCard(id),
+           matches(await core.revealCard(id, pw2)),
            await core.revealCard(id, pw) === null);
           await core.setCardLocked(id2, false);
           result.push(JSON.stringify((await core.item(id2)).card) === JSON.stringify(raw));
@@ -228,9 +314,9 @@ def local_checks(page):
           await core.setCardLocked(third, false);
           result.push((await core.item(third)).card.expYear === "2060");
           return result;
-        }""", [secrets.token_hex(12), secrets.token_hex(12)])
+        }""", [secrets.token_hex(12), secrets.token_hex(12), password])
         check(all(checks), "card assertion indexes " + str([i for i, v in enumerate(checks) if not v]))
-    step("card masking, keep, reveal, device choices, selective rotation and unlock", card_checks)
+    step("card masking, remembered key, IndexedDB, device choices, rotation and unlock", card_checks)
 
     test_pw, next_pw = secrets.token_hex(12), secrets.token_hex(12)
 
@@ -271,8 +357,9 @@ def local_checks(page):
             if (!await rejects(()=>save({mode,secondPassword:pw,newSecondPassword:true}))) return false;
           }
           const preview = await core.revealCard(a,pw);
-          if (!preview.confirm || !await rejects(change)) return false;
+          if (!preview.confirm || core.secondPasswordRemembered() || !await rejects(change)) return false;
           await preview.confirm();
+          if (!core.secondPasswordRemembered() || !await core.revealCard(a)) return false;
           if (!await rejects(()=>core.changeSecondPassword(next,pw,[a]),'SecondPasswordWrong')) return false;
           for (const mode of ['lock','unlock']) {
             if (!await rejects(()=>save({mode,secondPassword:next}),'SecondPasswordWrong')) return false;
@@ -298,23 +385,31 @@ def local_checks(page):
           };
           try {
             const r = await core.changeSecondPassword(pw,next,[a,b,a]);
-            return committed && r.changed===1 && r.failed===1 && !!core.lastSecondPasswordChange();
+            return committed && r.changed===1 && r.failed===1 && !!core.lastSecondPasswordChange()
+              && !core.secondPasswordRemembered();
           } finally { core.replaceSecrets = edit; }
         }""", [old,new]), "partial change or encrypted backup")
         check(writes == ids, "wrong selection")
         writes.clear()
-        check(ev(page, """async () => {
+        check(ev(page, """async ([pw,next]) => {
           await core.sync();
-          try { await core.undoLastSecondPasswordChange(); }
+          for (const args of [[pw,pw],[next,next],[]]) {
+            try { await core.undoLastSecondPasswordChange(...args); return false; }
+            catch(e) { if (e.name !== 'SecondPasswordWrong') return false; }
+          }
+          try { await core.undoLastSecondPasswordChange(next,pw); }
           catch { return !!core.lastSecondPasswordChange(); }
           return false;
-        }"""), "failed undo lost backup")
+        }""", [old,new]) and writes == ids, "failed undo lost backup or wrong password wrote data")
         challenge = "refresh"
         check(ev(page, """async ([pw,next,master])=>{
           const {a,b,key,draft} = testCards;
           core.lock();
           if (!await core.unlock(master) || !core.lastSecondPasswordChange()) return false;
-          await core.undoLastSecondPasswordChange();
+          await core.checkSecondPassword(next);
+          if (!core.secondPasswordRemembered()) return false;
+          await core.undoLastSecondPasswordChange(next,pw);
+          if (core.secondPasswordRemembered()) return false;
           await core.sync();
           if (core.lastSecondPasswordChange() || (await core.store.get(key)).backup ||
               (await core.revealCard(a,pw))?.code !== '080' || await core.revealCard(a,next) ||
@@ -325,7 +420,7 @@ def local_checks(page):
           await core.save({...draft,id:a,notes:'Keep this edit',card:{...draft.card,lock:{mode:'keep'}}});
           const last = (await core.store.get(key)).backup;
           if (last.cards.length !== 1 || last.cards[0].cipher.id !== a) return false;
-          await core.undoLastSecondPasswordChange();
+          await core.undoLastSecondPasswordChange(pw,next);
           const restored = await core.item(a);
           if (restored.card.locked || restored.notes !== 'Keep this edit') return false;
           await core.setCardLocked(a,true);
@@ -355,6 +450,9 @@ def local_checks(page):
           await core.sync();
           if (!core.hasCardCheck()) return false;
           const sender = await core.store.get(key);
+          if (!core.secondPasswordRemembered()) return false;
+          await syncAsReceiver(receiver);
+          if (!core.cardCheckStale() || core.cardKey.entry || await core.revealCard(a)) return false;
           core.lock();
           await syncAsReceiver(receiver);
           if (!await core.unlock(master) || core.hasCardCheck() || !core.cardCheckStale()) return false;
@@ -370,7 +468,8 @@ def local_checks(page):
           await save(a,null,{mode:'keep'});
           await save(null,'247',{...lock,secondPassword:next,newSecondPassword:true});
           await core.sync();
-          return !core.hasCardCheck() && core.cardCheckStale() && !!core.lastSecondPasswordChange();
+          return !core.hasCardCheck() && core.cardCheckStale() && !!core.lastSecondPasswordChange()
+            && !core.secondPasswordRemembered();
         }""", [test_pw, next_pw, password])
         check(ok, "stale persistence, sync race or additions")
         writes.clear()
@@ -405,7 +504,8 @@ def local_checks(page):
           await core.store.set(key,device);
           await core.sync();
           const migrated = await core.store.get(key);
-          return !core.hasCardCheck() && migrated.stale && !migrated.check && !!migrated.backup;
+          return !core.hasCardCheck() && migrated.stale && !migrated.check && !!migrated.backup &&
+            !core.cardKey.entry;
         }"""), "check without a baseline remained trusted")
     step("remote edits, stale previews, persistence and re-confirmation", remote_changes)
     challenge = "broken"
@@ -423,6 +523,24 @@ def local_checks(page):
         check(ok, "unlock survived a lock")
     step("lock during unlock", lock_race)
 
+    def switch_account():
+        nonlocal user_id, token
+        check(ev(page, "pw=>core.unlock(pw)", password), "unlock before switch")
+        check(ev(page, """async pw => {
+          const preview = await core.revealCard(testCards.a,pw);
+          await preview.confirm();
+          if (!core.secondPasswordRemembered()) return false;
+          await core.logout();
+          return !core.cardKey.entry && !core.secondPasswordRemembered();
+        }""", next_pw), "key survived logout")
+        user_id = str(uuid.uuid4())
+        claims["sub"] = user_id
+        token = "stub." + base64.urlsafe_b64encode(json.dumps(claims).encode()).decode() + ".stub"
+        new_device()
+        check(ev(page, """async () => !core.cardKey.entry && !core.secondPasswordRemembered() &&
+            !await core.revealCard(testCards.a)"""), "key survived account switch")
+    challenge = "new"
+    step("logout and account switch drop key", switch_account)
     for challenge, method in [("0", "authenticator"), ("1", "email")]:
         ev(page, "() => core.logout()")
         check(ev(page, "async () => !await core.store.get(testCards.key)"), "logout kept backup")
@@ -439,8 +557,10 @@ def local_checks(page):
     check(ev(page, "() => !core.hasCardCheck() && core.items().every(i=>i.cardLocked)"), "logout kept device choices")
     challenge = "remember"
     step("remembered two factor", lambda: check(login()["kind"] == "ok", "remember failed"))
+    ev(page, "() => core.updateSettings({rememberSecondPassword:15})")
     page.reload()
     ev(page, "() => core.start()")
+    check(ev(page, "() => core.settings().rememberSecondPassword === 15 && !core.cardKey.entry"), "setting reload")
     check(ev(page, "(pw) => core.unlock(pw)", password), "reload unlock failed")
     step("refresh on first sync after reload", lambda: ev(page, "() => core.sync()"))
     check(events.count("refresh") == 2, "missing refresh after reload")
@@ -466,6 +586,7 @@ if __name__ == "__main__":
                 browser = engine.launch()
                 page = open_page(browser.new_context(), url)
                 ev(page, "() => core.start()")
+                step("sliding timer, expiry and settings units", lambda: memory_units(page))
                 step("card write unit tests", lambda: card_write_units(page))
                 step("fingerprint unit tests", lambda: fingerprint_units(page))
                 local_checks(page)

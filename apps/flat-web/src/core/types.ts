@@ -154,16 +154,16 @@ export interface ItemDetail {
 /**
  * What the second-password lock of a card should become when a card is saved.
  * - keep: a locked card whose secrets were not changed. Preserve the stored fields exactly.
- * - lock: lock (or re-lock with new values) using `secondPassword`; `newSecondPassword`
- *   means the UI asked for it twice on this device.
+ * - lock: lock (or re-lock) using a supplied password or the remembered key.
+ *   Setting a password requires two entries on this device.
  * - unlock: remove the lock; the secrets in the draft are stored as ordinary fields.
  * - none: an ordinary card.
  */
 export type CardLockChange =
   | { mode: "none" }
   | { mode: "keep" }
-  | { mode: "lock"; secondPassword: string; newSecondPassword?: boolean }
-  | { mode: "unlock"; secondPassword: string };
+  | { mode: "lock"; secondPassword: string; newSecondPassword: true }
+  | { mode: "lock" | "unlock"; secondPassword?: string; newSecondPassword?: false };
 
 /** An item being created (id null) or edited. Same shapes as ItemDetail. */
 export interface ItemDraft {
@@ -199,6 +199,8 @@ export interface GeneratorOptions {
 export interface Settings {
   /** Minutes in the background before the vault locks; 0 = lock as soon as the app is hidden. */
   autoLockMinutes: number;
+  /** Idle minutes since last use. Zero prompts every time. */
+  rememberSecondPassword: 0 | 1 | 5 | 15 | "untilLock";
 }
 
 /** Thrown (as `Error` subclasses or with these `name`s) by core calls the UI should explain. */
@@ -265,7 +267,11 @@ export interface VaultCore {
   cardCheckStale(): boolean;
   /** Changes only this device's interpretation of the stored fields. */
   setCardLocked(id: string, locked: boolean): Promise<void>;
-  revealCard(id: string, secondPassword: string): Promise<RevealedCard | null>;
+  secondPasswordRemembered(): boolean;
+  forgetSecondPassword(): void;
+  onSecondPasswordForgotten(listener: () => void): () => void;
+  touchSecondPassword(): void;
+  revealCard(id: string, secondPassword?: string): Promise<RevealedCard | null>;
   checkSecondPassword(secondPassword: string): Promise<SecondPasswordCheck>;
   changeSecondPassword(
     oldPassword: string,
@@ -273,7 +279,7 @@ export interface VaultCore {
     ids: readonly string[],
   ): Promise<{ changed: number; failed: number }>;
   lastSecondPasswordChange(): Date | null;
-  undoLastSecondPasswordChange(): Promise<void>;
+  undoLastSecondPasswordChange(currentPassword: string, previousPassword: string): Promise<void>;
 
   generatePassword(options: GeneratorOptions): string;
 

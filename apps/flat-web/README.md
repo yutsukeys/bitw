@@ -58,7 +58,9 @@ New cards and cards without a local choice start locked. In the item view, **Not
 
 The shared card lock module transforms the number, security code and complete expiry dates in 2020–2059. Other clients see ordinary card fields and may fill the stored values. A verified legacy unlock replaces the old custom field on writable cards. If the save fails, the original stays readable and conversion is retried on the next reveal.
 
-The per-account choices and password check live in IndexedDB and are removed on logout. On a new device even a wrong password can yield plausible details. Compare the result with the physical card before choosing **That's right**. A reveal or copy lasts for that view. The editor keeps the password in memory for its pending save. Leaving the screen or locking drops those values.
+The per-account choices and password check live in IndexedDB and are removed on logout. On a new device even a wrong password can yield plausible details. Compare the result with the physical card before choosing **That's right**. A reveal or copy lasts at most for that view.
+
+**Settings → Remember second password** defaults to 5 minutes since the last use. Choose Every time, 1, 5 or 15 minutes, or Until the vault locks. Only the derived key is remembered, in memory. **Forget now** on a locked card clears it and hides the details again. Expiry, locking, logout, switching accounts, a stale check, changing or undoing the second password, and reloading the page also clear it. If the key expires during an edit, saving changed details asks again. Older v1 cards still need the password for conversion.
 
 Until the device has a password check, Settings disables password changes and Edit disables changes to locked details and the lock switch. You can still edit other fields. To confirm, show the expiry on a locked card and compare it with the physical card before tapping **That's right**.
 
@@ -68,7 +70,9 @@ When you confirm, the PWA saves a SHA-256 fingerprint of each locked card’s st
 
 While the check is stale, enter the current second password to preview a card. Even the old password can show plausible values. Compare the expiry and other details with the physical card before tapping **That's right**. This restores protected edits, password changes and undo. Editing unrelated fields or adding another card cannot confirm a stale password.
 
-Before updating any selected card, the app saves a timestamped copy of the encrypted records, previous check and lock choices in IndexedDB. **Settings → Undo last change** restores the previous stored details and check, preserving unrelated edits. It replaces later changes to the number, security code and expiry. The backup lasts until undo, the next change or logout.
+Before updating any selected card, the app saves a timestamped copy of the encrypted records, previous check and lock choices in IndexedDB. **Settings → Undo last change** restores the previous stored details and check, preserving unrelated edits. It replaces later changes to the number, security code and expiry. The backup lasts until undo, the next change or logout. Change and Undo always ask for both passwords.
+
+For the live memory check, set `BW_TEST_PW` for the Vaultwarden test account and run `py -3 apps/flat-web/test/core/card_memory.py`. It uses the release build and Playwright's clock on iPhone 15 WebKit, then deletes its two test cards and verifies cleanup.
 
 The optional `test/core/card_webkit.py` check uses live test accounts, launches the release build on a random loopback port and removes its own test cards. See its usage instructions before running it.
 

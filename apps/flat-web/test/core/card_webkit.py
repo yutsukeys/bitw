@@ -156,6 +156,7 @@ def fresh_profile(page, browser, device, url, master, ids, names, pw):
         visit(fresh, "edit/" + cid, ".fld.locked")
         check(change.is_enabled() and lock.is_enabled(), "edits still disabled")
         verify_change_and_undo(fresh, ids, pw, writes)
+        fresh.evaluate("()=>core.forgetSecondPassword()")
         check(not errors, "fresh browser errors")
         visit(fresh, "settings", "flat-settings")
         visit(fresh, "item/" + cid, "[aria-label='Show number']")
@@ -206,6 +207,7 @@ def verify_change_and_undo(page, ids, pw, writes):
     report("Wrong old password rejected, zero writes, both synced encrypted records and stored values identical")
     submit(page, pw, new_pw, new_pw)
     page.get_by_text("Undo last change", exact=True).wait_for()
+    check(page.evaluate("()=>!core.secondPasswordRemembered()"), "change kept key")
     check(page.evaluate("""async ([ids,old,next])=>{
       await core.sync();
       window.opens = async pw=>{
@@ -222,7 +224,10 @@ def verify_change_and_undo(page, ids, pw, writes):
     }""", [ids,pw,new_pw]) and writes == ["PUT"] * len(ids), "change failed")
     report("Changed both selected cards, verified new password and rejected old after sync")
     click(page, "Undo last change")
-    submit(page)
+    submit(page, new_pw, new_pw, wrong=True)
+    check(writes == ["PUT"] * len(ids), "wrong previous password wrote data")
+    submit(page, new_pw, pw)
+    check(page.evaluate("()=>!core.secondPasswordRemembered()"), "undo kept key")
     check(page.evaluate("""async ([id,old,next])=>{
       await core.sync();
       return !core.lastSecondPasswordChange() && JSON.stringify(before)===JSON.stringify(await snapshot())
@@ -271,12 +276,15 @@ def exercise(page, browser, device, url, master, output, names):
     click(page, "Edit")
     page.locator(".fld.locked").wait_for()
     shots(page, output, "edit")
+    remembered = page.evaluate("()=>core.secondPasswordRemembered()")
     click(page, "Change")
-    submit(page, pw)
+    if not remembered:
+        submit(page, pw)
     check(page.get_by_label("Year", exact=True).input_value() == "2032", "edit expiry")
     click(page, "Save")
     page.locator("[aria-label='Show expiry']").wait_for()
     report("Locked edit and keep passed")
+    click(page, "Forget now")
     # Observe the values passed to WebKit without bypassing its user gesture or clipboard writes.
     page.evaluate("""() => {
       const cb = navigator.clipboard;
@@ -295,7 +303,7 @@ def exercise(page, browser, device, url, master, output, names):
         click(page, "Copy " + label)
         if index == 0:
             submit(page, new_pw, wrong=True)
-        submit(page, pw)
+            submit(page, pw)
         page.wait_for_function("i=>window.copied===i", arg=index)
         check(page.evaluate("""()=> {
           const text=document.querySelector('flat-item-view').innerText;

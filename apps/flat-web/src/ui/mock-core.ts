@@ -9,6 +9,7 @@
  */
 import type { CardView } from "@bitwarden/sdk-internal";
 
+import { CardKeyMemory, defaultSettings, rememberDuration } from "../core/card-key-memory";
 import {
   buildCard,
   cardFingerprint,
@@ -340,13 +341,15 @@ export function createMockCore(params: URLSearchParams): VaultCore {
     { id: "personal", name: "Personal" },
     { id: "work", name: "Work" },
   ];
-  let settings: Settings = { autoLockMinutes: 5 };
+  let settings: Settings = { ...defaultSettings };
+  const cardKey = new CardKeyMemory();
   let lastSync: Date | null = new Date(Date.now() - 7 * 60_000);
   const stateListeners = new Set<(s: AuthState) => void>();
   const vaultListeners = new Set<() => void>();
   let hiddenAt: number | null = null;
 
   const setAuth = (s: AuthState) => {
+    cardKey.forget();
     auth = s;
     stateListeners.forEach((l) => l(s));
   };
@@ -517,6 +520,7 @@ export function createMockCore(params: URLSearchParams): VaultCore {
       }
     },
     async logout() {
+      cardKey.forget();
       resetDevice();
       await wait(50);
       setAuth({ status: "loggedOut" });
@@ -537,6 +541,7 @@ export function createMockCore(params: URLSearchParams): VaultCore {
         Object.assign(raw, await sealSecrets({ ...real, code: "234" }, key));
       }
       verification = checkAfterSync(verification, await cardFingerprints());
+      cardKey.peek(verification.check);
       lastSync = new Date();
       changed();
     },
@@ -596,15 +601,18 @@ export function createMockCore(params: URLSearchParams): VaultCore {
       const id = draft.id ?? `new-${Date.now()}`;
       let cardOut: ItemDetail["card"] = null;
       if (draft.type === "card" && draft.card) {
+        const firstLock = !core.hasSecondPassword();
+        const verified = firstLock || core.hasCardCheck();
         const built = await buildCard(
           draft.card,
           stored.get(id),
           !!existing?.card?.locked,
           userId,
-          core.hasSecondPassword() ? verification.check : undefined,
+          firstLock ? undefined : verification.check,
+          cardKey,
         );
         requireUnlocked();
-        if (built.check && !core.hasSecondPassword()) {
+        if (built.check && firstLock) {
           verification = {};
         }
         if (built.check && !verification.check && !verification.stale) {
@@ -616,6 +624,10 @@ export function createMockCore(params: URLSearchParams): VaultCore {
           built.locked ? built.card : null,
           built.check,
         );
+        requireUnlocked();
+        if (verified && built.enteredKey && verification.check) {
+          cardKey.remember(built.enteredKey, verification.check);
+        }
         stored.set(id, built.card);
         cardOut = cardFrom(built.card, built.locked, false);
       }
@@ -682,6 +694,12 @@ export function createMockCore(params: URLSearchParams): VaultCore {
     hasSecondPassword: () => auth.status === "unlocked" && items.some((i) => i.card?.locked),
     hasCardCheck: () => auth.status === "unlocked" && !!verification.check,
     cardCheckStale: () => auth.status === "unlocked" && !!verification.stale,
+    secondPasswordRemembered: () => core.hasCardCheck() && !!cardKey.peek(verification.check),
+    forgetSecondPassword: () => cardKey.forget(),
+    onSecondPasswordForgotten: (listener) => cardKey.onForget(listener),
+    touchSecondPassword() {
+      cardKey.use(verification.check);
+    },
     async setCardLocked(id, locked) {
       requireUnlocked();
       find(id).card = cardFrom(stored.get(id)!, locked, false);
@@ -691,7 +709,10 @@ export function createMockCore(params: URLSearchParams): VaultCore {
     async revealCard(id, pw) {
       requireUnlocked();
       const item = find(id);
-      const key = await checkedKey(userId, pw, verification.check).catch(() => null);
+      const key =
+        pw === undefined
+          ? cardKey.use(verification.check)
+          : await checkedKey(userId, pw, verification.check).catch(() => null);
       if (!key || !item.card?.locked) {
         return null;
       }
@@ -699,6 +720,9 @@ export function createMockCore(params: URLSearchParams): VaultCore {
       const next = await cardLockCheck(key);
       const preview = verification.check ? undefined : await cardFingerprints();
       requireUnlocked();
+      if (pw !== undefined && next === verification.check) {
+        cardKey.remember(key, next);
+      }
       return {
         ...real,
         revisionDate: item.revisionDate,
@@ -714,14 +738,22 @@ export function createMockCore(params: URLSearchParams): VaultCore {
               ) {
                 throw new MockError("SecondPasswordUnconfirmed");
               }
+              requireUnlocked();
               verification = { check: next, fingerprints };
+              cardKey.remember(key, next);
             },
       };
     },
     async checkSecondPassword(pw): Promise<SecondPasswordCheck> {
       requireUnlocked();
       const { check } = verification;
-      return check && (await checkedKey(userId, pw, check).catch(() => null)) ? "ok" : "wrong";
+      const key = check && (await checkedKey(userId, pw, check).catch(() => null));
+      requireUnlocked();
+      if (!key || !check || check !== verification.check) {
+        return "wrong";
+      }
+      cardKey.remember(key, check);
+      return "ok";
     },
     async changeSecondPassword(oldPw, newPw, ids) {
       requireUnlocked();
@@ -744,6 +776,7 @@ export function createMockCore(params: URLSearchParams): VaultCore {
           locked: !!writable(id).card?.locked,
         }));
         backup = { time: Date.now(), check: oldCheck, cards };
+        cardKey.forget();
         for (const [id, raw] of updates) {
           stored.set(id, raw);
           find(id).card = cardFrom(raw, true, false);
@@ -755,12 +788,15 @@ export function createMockCore(params: URLSearchParams): VaultCore {
     },
     lastSecondPasswordChange: () =>
       auth.status === "unlocked" && backup ? new Date(backup.time) : null,
-    async undoLastSecondPasswordChange() {
+    async undoLastSecondPasswordChange(currentPassword, previousPassword) {
       requireUnlocked();
       if (!backup) {
         throw new MockError("NotEditable");
       }
-      requireCardCheck(verification.check);
+      await checkedKey(userId, currentPassword, requireCardCheck(verification.check));
+      await checkedKey(userId, previousPassword, backup.check);
+      requireUnlocked();
+      cardKey.forget();
       const restores = backup.cards.map((c) => ({ ...c, item: writable(c.id) }));
       for (const { id, values, locked, item } of restores) {
         const raw = { ...stored.get(id), ...values };
@@ -798,6 +834,8 @@ export function createMockCore(params: URLSearchParams): VaultCore {
     settings: () => ({ ...settings }),
     async updateSettings(patch) {
       settings = { ...settings, ...patch };
+      settings.rememberSecondPassword = rememberDuration(settings.rememberSecondPassword);
+      cardKey.configure(settings.rememberSecondPassword);
     },
   };
   return core;

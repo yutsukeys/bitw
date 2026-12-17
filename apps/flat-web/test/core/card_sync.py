@@ -45,7 +45,7 @@ def blocked(page, cid, old, new, writes):
       const denied = async fn => {
         try { await fn(); return false; } catch(e) { return e.name==='SecondPasswordUnconfirmed'; }
       };
-      if (!core.cardCheckStale() || core.hasCardCheck()) return false;
+      if (!core.cardCheckStale() || core.hasCardCheck() || core.secondPasswordRemembered()) return false;
       for (const pw of [old,next]) {
         if (!await denied(()=>core.changeSecondPassword(pw,next,[id]))) return false;
         const item = await core.item(id);
@@ -106,6 +106,7 @@ def exercise(a, b, names, ids, writes, old, new):
       }
       return true;
     }""", [ids, old, new]), "new password or rejection")
+    click(b, "Forget now")
     visit(b, "edit/" + cid, ".fld.locked")
     click(b, "Change")
     submit(b, old, wrong=True)
@@ -175,15 +176,15 @@ def run(url, p):
                       await v.confirm();
                       return true;
                     }""", [ids[0], new]), "restore check")
-                check(a.evaluate("""async ([ids,old])=>{
-                  await core.undoLastSecondPasswordChange();
+                check(a.evaluate("""async ([ids,old,next])=>{
+                  await core.undoLastSecondPasswordChange(next,old);
                   await core.sync();
                   for(const id of ids) {
                     const v = await core.revealCard(id,old);
                     if(!v || v.confirm || v.code!=='123' || v.expYear!=='2032') return false;
                   }
                   return true;
-                }""", [ids, old]), "restore")
+                }""", [ids, old, new]), "restore")
                 report("Restored and verified the original password and expiry")
         finally:
             # Cleanup also handles partial creation, before either id was returned.

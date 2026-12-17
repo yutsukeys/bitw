@@ -1,5 +1,6 @@
 import type { CardView, Cipher, FieldView } from "@bitwarden/sdk-internal";
 
+import type { CardKeyMemory } from "./card-key-memory";
 import { CoreError } from "./errors";
 import {
   cardLockCheck,
@@ -92,7 +93,7 @@ export function storedSecrets({ number, code, expMonth, expYear }: CardView): Ca
 }
 
 export async function checkedKey(userId: string, password: string, check?: string) {
-  if (password.length < SECOND_PASSWORD_MIN_LENGTH) {
+  if (!password || password.length < SECOND_PASSWORD_MIN_LENGTH) {
     throw new CoreError("SecondPasswordWrong");
   }
   const key = await deriveCardLockKey(password, userId);
@@ -114,12 +115,12 @@ export async function openSecrets(
   card: CardView,
   legacy: ReturnType<typeof legacyLock>,
   key: CardLockKey,
-  password: string,
+  password?: string,
 ): Promise<CardSecrets> {
   const expMonth = card.expMonth ?? null;
   const expYear = card.expYear ?? null;
   if (legacy) {
-    const oldKey = unlockLegacySecondKey(legacy, password);
+    const oldKey = password && unlockLegacySecondKey(legacy, password);
     if (!oldKey) {
       throw new CoreError("SecondPasswordWrong");
     }
@@ -163,7 +164,8 @@ export async function buildCard(
   locked: boolean,
   userId: string,
   check?: string,
-): Promise<{ card: CardView; locked: boolean; check?: string }> {
+  memory?: CardKeyMemory,
+): Promise<{ card: CardView; locked: boolean; check?: string; enteredKey?: CardLockKey }> {
   const { lock } = input;
   const base = {
     cardholderName: input.cardholderName ?? undefined,
@@ -185,16 +187,28 @@ export async function buildCard(
   if (locked || lock.mode !== "lock" || !lock.newSecondPassword) {
     requireCardCheck(check);
   }
-  const key = await checkedKey(userId, lock.secondPassword, check);
+  const enteredKey =
+    lock.secondPassword === undefined
+      ? undefined
+      : await checkedKey(userId, lock.secondPassword, check);
+  const key = enteredKey ?? memory?.use(check);
+  if (!key || key.userId !== userId) {
+    throw new CoreError("SecondPasswordWrong");
+  }
   if (lock.mode === "unlock") {
     if (!original || !locked) {
       throw new CoreError("NotEditable");
     }
     const real =
       input.number == null ? await openSecrets(original, null, key, lock.secondPassword) : input;
-    return { card: { ...base, ...toCardView(real) }, locked: false };
+    return { card: { ...base, ...toCardView(real) }, locked: false, enteredKey };
   }
   const { number, code, expMonth, expYear } = input;
   const sealed = await sealSecrets({ number: number ?? "", code, expMonth, expYear }, key);
-  return { card: { ...base, ...sealed }, locked: true, check: await cardLockCheck(key) };
+  return {
+    card: { ...base, ...sealed },
+    locked: true,
+    check: await cardLockCheck(key),
+    enteredKey,
+  };
 }

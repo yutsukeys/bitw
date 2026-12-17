@@ -1,8 +1,8 @@
 import { SECOND_PASSWORD_MIN_LENGTH } from "@bitwarden/common/vault/second-password";
 
-import type { RevealedCard, VaultCore } from "../core/types";
+import type { CardLockChange, RevealedCard, VaultCore } from "../core/types";
 
-import { copyText, SKIP_COPY, errorText } from "./base";
+import { copyText, SKIP_COPY, errorText, toast } from "./base";
 import { openPrompt } from "./prompt";
 
 /** Items that passed the master password re-prompt; forgotten on leaving the item or locking. */
@@ -34,7 +34,6 @@ export async function askMasterPassword(core: VaultCore, itemId: string): Promis
   return ok;
 }
 
-export type CardOpened = RevealedCard & { secondPassword: string | null };
 export type CopyField = "number" | "code" | "expiry";
 export function checkCardNote(core: VaultCore) {
   return core.cardCheckStale()
@@ -46,17 +45,43 @@ export function cardExpiry(c: Pick<RevealedCard, "expMonth" | "expYear">) {
   return [c.expMonth?.padStart(2, "0"), c.expYear].filter(Boolean).join(" / ") || null;
 }
 
-/**
- * Second password for a locked card. Every reveal or copy asks again: the caller keeps the
- * result only for as long as its view is open.
- */
+/** Start clipboard writes within the tap, including when the key is already available. */
 export async function askSecondPassword(
   core: VaultCore,
   cardId: string,
-  action?: "edit" | { field: CopyField; label: string },
-): Promise<CardOpened | null> {
-  const copy = action === "edit" ? undefined : action;
-  let secrets: CardOpened | null = null;
+  legacy: boolean,
+  copy?: { field: CopyField; label: string },
+): Promise<RevealedCard | null> {
+  const reveal = (pw?: string, signal?: AbortSignal) => {
+    const result = core
+      .revealCard(cardId, pw)
+      .then((v) => (!signal?.aborted && core.state().status === "unlocked" ? v : null));
+    if (copy) {
+      void copyText(
+        result.then(
+          (v) =>
+            (v && (copy.field === "expiry" ? cardExpiry(v) : v[copy.field])) ??
+            Promise.reject(SKIP_COPY),
+          () => Promise.reject(SKIP_COPY),
+        ),
+        copy.label,
+      );
+    }
+    return result;
+  };
+  // A v1 envelope needs the original password to unwrap its separate key.
+  if (!legacy && core.secondPasswordRemembered()) {
+    try {
+      const opened = await reveal();
+      if (opened || core.state().status !== "unlocked") {
+        return opened;
+      }
+    } catch (error) {
+      toast(errorText(error), true);
+      return null;
+    }
+  }
+  let secrets: RevealedCard | null = null;
   const ok = await openPrompt({
     title: "Second password",
     message: "The card number, security code and expiry are locked with your second password.",
@@ -66,29 +91,12 @@ export async function askSecondPassword(
       if (!pw) {
         return "Enter the second password.";
       }
-      const result = core
-        .revealCard(cardId, pw)
-        .then((v) => (!signal.aborted && core.state().status === "unlocked" ? v : null));
-      if (copy) {
-        void copyText(
-          result.then(
-            (v) =>
-              (v && (copy.field === "expiry" ? cardExpiry(v) : v[copy.field])) ??
-              Promise.reject(SKIP_COPY),
-            () => Promise.reject(SKIP_COPY),
-          ),
-          copy.label,
-        );
-      }
-      return result.then(
+      return reveal(pw, signal).then(
         (v) => {
           if (!v) {
             return "Wrong second password.";
           }
-          secrets = {
-            ...v,
-            secondPassword: action === "edit" ? pw : null,
-          };
+          secrets = v;
           return null;
         },
         (error) => errorText(error),
@@ -104,10 +112,11 @@ export async function askSecondPassword(
  */
 export async function chooseOrCheckSecondPassword(
   core: VaultCore,
-): Promise<{ secondPassword: string; newSecondPassword: boolean } | null> {
-  let picked: { secondPassword: string; newSecondPassword: boolean } | null = null;
+  mode: "lock" | "unlock" = "lock",
+): Promise<CardLockChange | null> {
+  let picked: CardLockChange | null = null;
   const existing = core.hasSecondPassword();
-  if (!existing || !core.hasCardCheck()) {
+  if (mode === "lock" && (!existing || !core.hasCardCheck())) {
     const ok = await openPrompt({
       title: existing ? "Confirm second password" : "Set a second password",
       message: existing
@@ -127,17 +136,20 @@ export async function chooseOrCheckSecondPassword(
         if (err) {
           return err;
         }
-        picked = { secondPassword: a, newSecondPassword: true };
+        picked = { mode: "lock", secondPassword: a, newSecondPassword: true };
         return null;
       },
     });
     return ok ? picked : null;
   }
+  if (core.secondPasswordRemembered()) {
+    return { mode };
+  }
   const ok = await openPrompt({
     title: "Second password",
-    message: "Enter the second password your other locked cards use.",
+    message: "Enter your second password to save this card.",
     fields: [{ name: "pw", label: "Second password" }],
-    confirmLabel: "Lock and save",
+    confirmLabel: mode === "lock" ? "Lock and save" : "Unlock and save",
     submit: ({ pw }) => {
       if (!pw) {
         return "Enter the second password.";
@@ -147,7 +159,7 @@ export async function chooseOrCheckSecondPassword(
           if (r !== "ok") {
             return "Wrong second password.";
           }
-          picked = { secondPassword: pw, newSecondPassword: false };
+          picked = core.secondPasswordRemembered() ? { mode } : { mode, secondPassword: pw };
           return null;
         },
         () => "Could not check the password.",
