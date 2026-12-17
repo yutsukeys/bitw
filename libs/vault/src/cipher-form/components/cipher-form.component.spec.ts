@@ -18,6 +18,7 @@ import { ToastService } from "@bitwarden/components";
 
 import { CipherFormConfig } from "../abstractions/cipher-form-config.service";
 import { CipherFormService } from "../abstractions/cipher-form.service";
+import { CardLockCancelledError, CardLockFormService } from "../services/card-lock-form.service";
 import { CipherFormCacheService } from "../services/default-cipher-form-cache.service";
 
 import { CipherFormComponent } from "./cipher-form.component";
@@ -38,6 +39,7 @@ describe("CipherFormComponent", () => {
     await TestBed.configureTestingModule({
       imports: [CipherFormComponent, ReactiveFormsModule],
       providers: [
+        CardLockFormService,
         { provide: ChangeDetectorRef, useValue: {} },
         { provide: I18nService, useValue: { t: (key: string) => key } },
         { provide: ToastService, useValue: { showToast: jest.fn() } },
@@ -82,6 +84,32 @@ describe("CipherFormComponent", () => {
 
       component["updatedCipherView"] = new CipherView();
       component["updatedCipherView"].archivedDate = new Date();
+    });
+
+    it("keeps a protected draft out of the popup cache", () => {
+      const cache = fixture.debugElement.injector.get(CipherFormCacheService);
+      const write = jest.spyOn(cache, "cacheCipherView");
+      const clear = jest.spyOn(cache, "clearCache");
+      const lock = TestBed.inject(CardLockFormService);
+      lock.locked.setValue(true);
+      component.patchCipher((cipher) => cipher);
+      lock.locked.setValue(false);
+      lock.opened = { number: "123456", code: null };
+      component.patchCipher((cipher) => cipher);
+      expect(write).not.toHaveBeenCalled();
+      expect(clear).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the editor open without a success notification on cancellation", async () => {
+      mockAccountService.activeAccount$ = of({ id: "user-id" }) as Observable<Account | null>;
+      mockCipherArchiveService.userCanArchive$.mockReturnValue(of(true));
+      mockAddEditFormService.saveCipher = jest.fn().mockRejectedValue(new CardLockCancelledError());
+      const saved = jest.fn();
+      component.cipherSaved.subscribe(saved);
+      const toast = jest.spyOn(TestBed.inject(ToastService), "showToast");
+      await component.submit();
+      expect(saved).not.toHaveBeenCalled();
+      expect(toast).not.toHaveBeenCalled();
     });
 
     it("should remove archivedDate when user cannot archive and cipher is archived", async () => {

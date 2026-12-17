@@ -19,7 +19,7 @@ import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
 import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 import { ToastService } from "@bitwarden/components";
-import { PasswordRepromptService } from "@bitwarden/vault";
+import { PasswordRepromptService, SecondPasswordService } from "@bitwarden/vault";
 
 import { AutofillOutcome } from "../../../autofill/enums/autofill-outcome.enum";
 import {
@@ -56,6 +56,7 @@ describe("VaultPopupAutofillService", () => {
   const mockToastService = mock<ToastService>();
   const mockPlatformUtilsService = mock<PlatformUtilsService>();
   const mockPasswordRepromptService = mock<PasswordRepromptService>();
+  const secondPassword = mock<SecondPasswordService>();
   const mockCipherService = mock<CipherService>();
   const mockMessagingService = mock<MessagingService>();
   const mockInlineMenuFieldQualificationService = mock<InlineMenuFieldQualificationService>();
@@ -112,6 +113,7 @@ describe("VaultPopupAutofillService", () => {
         { provide: ToastService, useValue: mockToastService },
         { provide: PlatformUtilsService, useValue: mockPlatformUtilsService },
         { provide: PasswordRepromptService, useValue: mockPasswordRepromptService },
+        { provide: SecondPasswordService, useValue: secondPassword },
         { provide: CipherService, useValue: mockCipherService },
         { provide: MessagingService, useValue: mockMessagingService },
         { provide: ActivatedRoute, useValue: mockActivatedRoute },
@@ -333,6 +335,34 @@ describe("VaultPopupAutofillService", () => {
     });
 
     describe("doAutofill()", () => {
+      it("waits for the second password in a single-item popout, even after master re-prompt", async () => {
+        mockCipher.type = CipherType.Card;
+        jest.spyOn(BrowserPopupUtils, "inSingleActionPopout").mockReturnValue(true);
+        const close = jest.spyOn(BrowserApi, "closePopup").mockImplementation();
+        secondPassword.prompt.mockResolvedValueOnce("test-entry");
+        jest
+          .mocked(BrowserApi.sendMessageWithResponse)
+          .mockImplementation(async (command, message) => {
+            if (command !== "fillCipherForPopup") {
+              return { result: [] };
+            }
+            if (!message.repromptChecked) {
+              return { result: { repromptRequired: true } };
+            }
+            return {
+              result:
+                message.secondPassword === "test-entry"
+                  ? fillOutcome
+                  : { secondPasswordRequired: true },
+            };
+          });
+
+        expect(await service.doAutofill(mockCipher, false)).toBe(true);
+        expect(mockPasswordRepromptService.showPasswordPrompt).toHaveBeenCalledTimes(1);
+        expect(secondPassword.prompt).toHaveBeenCalledWith("enter");
+        expect(close).not.toHaveBeenCalled();
+      });
+
       it("should return true if autofill is successful", async () => {
         mockCipher.id = "test-cipher-id";
         const result = await service.doAutofill(mockCipher);
@@ -555,6 +585,43 @@ describe("VaultPopupAutofillService", () => {
         // The background copies the code and records the use.
         expect(mockPlatformUtilsService.copyToClipboard).not.toHaveBeenCalled();
         expect(mockCipherService.updateLastUsedDate).not.toHaveBeenCalled();
+      });
+
+      it("keeps the toolbar open through rejection and closes only once the retry is accepted", async () => {
+        answer = { result: { secondPasswordRequired: true } };
+        secondPassword.prompt
+          .mockImplementationOnce(async () => {
+            expect(BrowserApi.closePopup).not.toHaveBeenCalled();
+            answer = { result: { secondPasswordRejected: true } };
+            return "first-entry";
+          })
+          .mockImplementationOnce(async () => {
+            expect(BrowserApi.closePopup).not.toHaveBeenCalled();
+            answer = { result: { accepted: true } };
+            return "next-entry";
+          });
+
+        expect(await service.fillAndCloseAtOnce("card-id", CipherRepromptType.None)).toBe(true);
+        expect(secondPassword.prompt.mock.calls).toEqual([["enter"], ["retry"]]);
+        expect(BrowserApi.sendMessageWithResponse).toHaveBeenLastCalledWith("fillCipherForPopup", {
+          tabId: 7,
+          tabUrl: "https://example.com/login",
+          cipherId: "card-id",
+          finishInBackground: true,
+          repromptChecked: false,
+          secondPassword: "next-entry",
+        });
+        expect(BrowserApi.closePopup).toHaveBeenCalledTimes(1);
+      });
+
+      it("does not close or send another fill on cancellation", async () => {
+        answer = { result: { secondPasswordRequired: true } };
+        secondPassword.prompt.mockResolvedValueOnce(undefined);
+
+        expect(await service.doAutofill(mockCipher)).toBe(false);
+        expect(BrowserApi.closePopup).not.toHaveBeenCalled();
+        expect(mockToastService.showToast).not.toHaveBeenCalled();
+        expect(secondPassword.prompt).toHaveBeenCalledTimes(1);
       });
 
       it("stays open with an error when the background refuses the fill", async () => {

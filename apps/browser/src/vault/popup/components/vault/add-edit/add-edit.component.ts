@@ -36,14 +36,18 @@ import {
   DialogService,
   ToastService,
 } from "@bitwarden/components";
+import { safeProvider } from "@bitwarden/ui-common";
 import {
+  CardLockFormService,
   CipherFormComponent,
   CipherFormConfig,
   CipherFormConfigService,
   CipherFormGenerationService,
   CipherFormMode,
   CipherFormModule,
+  CipherFormService,
   DefaultCipherFormConfigService,
+  DefaultCipherFormService,
   OptionalInitialValues,
   TotpCaptureService,
 } from "@bitwarden/vault";
@@ -60,6 +64,7 @@ import {
 } from "../../../../../platform/popup/view-cache/popup-router-cache.service";
 import { PopupCloseWarningService } from "../../../../../popup/services/popup-close-warning.service";
 import { BrowserCipherFormGenerationService } from "../../../services/browser-cipher-form-generation.service";
+import { BrowserCipherFormService } from "../../../services/browser-cipher-form.service";
 import { BrowserTotpCaptureService } from "../../../services/browser-totp-capture.service";
 import {
   ROUTES_AFTER_EDIT_DELETION,
@@ -165,6 +170,9 @@ export type AddEditQueryParams = Partial<Record<keyof QueryParams, string>>;
   selector: "app-add-edit",
   templateUrl: "add-edit.component.html",
   providers: [
+    CardLockFormService,
+    DefaultCipherFormService,
+    safeProvider({ provide: CipherFormService, useClass: BrowserCipherFormService, deps: [] }),
     { provide: CipherFormConfigService, useClass: DefaultCipherFormConfigService },
     { provide: TotpCaptureService, useClass: BrowserTotpCaptureService },
     { provide: CipherFormGenerationService, useClass: BrowserCipherFormGenerationService },

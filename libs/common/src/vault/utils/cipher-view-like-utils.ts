@@ -19,6 +19,7 @@ import { CardView } from "../models/view/card.view";
 import { CipherView } from "../models/view/cipher.view";
 import { LoginUriView } from "../models/view/login-uri.view";
 import { LoginView } from "../models/view/login.view";
+import { cardLockSubtitle, findCardLock } from "../second-password";
 
 /**
  * Type union of {@link CipherView} and {@link CipherListView}.
@@ -169,6 +170,12 @@ export class CipherViewLikeUtils {
    * unnecessary or unavailable.
    */
   static subtitle = (cipher: CipherViewLike, i18nService?: I18nService): string | undefined => {
+    const card = this.getCard(cipher);
+    const envelope = card && findCardLock(cipher.fields);
+    if (envelope) {
+      return cardLockSubtitle(card.brand, envelope);
+    }
+
     const baseSubtitle = this.isCipherListView(cipher) ? cipher.subtitle : cipher.subTitle;
 
     if (!i18nService) {

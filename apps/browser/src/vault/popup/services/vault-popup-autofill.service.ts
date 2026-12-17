@@ -1,6 +1,6 @@
 // FIXME: Update this file to be type safe and remove this and next line
 // @ts-strict-ignore
-import { Injectable } from "@angular/core";
+import { inject, Injectable } from "@angular/core";
 import { ActivatedRoute } from "@angular/router";
 import {
   combineLatest,
@@ -34,7 +34,7 @@ import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
 import { CipherViewLike } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { ToastService } from "@bitwarden/components";
-import { PasswordRepromptService } from "@bitwarden/vault";
+import { PasswordRepromptService, SecondPasswordService } from "@bitwarden/vault";
 
 import { AutofillOutcome } from "../../../autofill/enums/autofill-outcome.enum";
 import { PageDetail } from "../../../autofill/services/abstractions/autofill.service";
@@ -45,13 +45,14 @@ import BrowserPopupUtils from "../../../platform/browser/browser-popup-utils";
 import { devFlagEnabled } from "../../../platform/flags";
 import { closeViewVaultItemPopout, VaultPopoutType } from "../utils/vault-popout-window";
 
-/** The user was asked for the master password before a fill and did not give it. */
+/** The user cancelled a password prompt before the fill. */
 const FILL_NOT_CONFIRMED = Symbol("fill not confirmed");
 
 @Injectable({
   providedIn: "root",
 })
 export class VaultPopupAutofillService {
+  private readonly secondPassword = inject(SecondPasswordService);
   private _refreshCurrentTab$ = new Subject<void>();
   /** Whether the page has anything to fill; `undefined` until the page has answered. */
   private pageHasFields: boolean | undefined;
@@ -319,7 +320,7 @@ export class VaultPopupAutofillService {
     }
 
     try {
-      // The cipher is sent by id so decrypted vault data stays off the message channel.
+      // The background reloads the current cipher by id.
       const answer = await this.requestFill<FillResult>(
         { tabId: tab.id, tabUrl: tab.url, cipherId: cipher.id },
         skipPasswordReprompt || protectedItem,
@@ -476,7 +477,7 @@ export class VaultPopupAutofillService {
     }
 
     try {
-      // The cipher is sent by id so decrypted vault data stays off the message channel.
+      // Wait for any challenges before handing off the fill and closing.
       const answer = await this.requestFill<{ accepted?: boolean }>(
         { tabId: tab.id, tabUrl: tab.url, cipherId, finishInBackground: true },
         skipPasswordReprompt || reprompt !== CipherRepromptType.None,
@@ -497,35 +498,47 @@ export class VaultPopupAutofillService {
     return true;
   }
 
-  /**
-   * Asks the background to fill. The background looks at the item as it is stored now: when that
-   * one asks for the master password and the popup has not asked (its copy of the item is older
-   * than the setting), the popup asks here and sends the request again.
-   *
-   * @param repromptChecked - Whether the master password was already asked for, or need not be
-   * @returns The background's answer, or {@link FILL_NOT_CONFIRMED} when the user did not give
-   * the master password
-   */
-  private async requestFill<T>(
+  /** The stored cipher can require either or both passwords, even when the list is stale. */
+  private async requestFill<T extends object>(
     request: { tabId: number; tabUrl?: string; cipherId: string; finishInBackground?: boolean },
     repromptChecked: boolean,
   ): Promise<T | undefined | typeof FILL_NOT_CONFIRMED> {
-    const send = (checked: boolean) =>
-      BrowserApi.sendMessageWithResponse<{ result?: T | { repromptRequired: true } }>(
+    type Challenge =
+      | { repromptRequired: true }
+      | { secondPasswordRequired: true }
+      | { secondPasswordRejected: true };
+    const send = async (secondPassword?: string) => {
+      const response = await BrowserApi.sendMessageWithResponse<{ result?: T | Challenge }>(
         "fillCipherForPopup",
-        { ...request, repromptChecked: checked },
+        { ...request, repromptChecked, ...(secondPassword ? { secondPassword } : {}) },
       );
-    const repromptRequired = (result: unknown): result is { repromptRequired: true } =>
-      typeof result === "object" && result != null && "repromptRequired" in result;
+      return response?.result;
+    };
 
-    let result = (await send(repromptChecked))?.result;
-    if (repromptRequired(result)) {
-      if (!(await this.passwordRepromptService.showPasswordPrompt())) {
-        return FILL_NOT_CONFIRMED;
+    let result = await send();
+    while (result) {
+      if ("repromptRequired" in result) {
+        if (repromptChecked) {
+          return undefined;
+        }
+        if (!(await this.passwordRepromptService.showPasswordPrompt())) {
+          return FILL_NOT_CONFIRMED;
+        }
+        repromptChecked = true;
+        result = await send();
+      } else if ("secondPasswordRequired" in result || "secondPasswordRejected" in result) {
+        const password = await this.secondPassword.prompt(
+          "secondPasswordRejected" in result ? "retry" : "enter",
+        );
+        if (!password) {
+          return FILL_NOT_CONFIRMED;
+        }
+        result = await send(password);
+      } else {
+        return result;
       }
-      result = (await send(true))?.result;
     }
-    return repromptRequired(result) ? undefined : result;
+    return undefined;
   }
 
   /**

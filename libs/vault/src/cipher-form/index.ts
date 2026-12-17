@@ -1,4 +1,7 @@
 export { CipherFormModule } from "./cipher-form.module";
+export { CipherFormService } from "./abstractions/cipher-form.service";
+export { DefaultCipherFormService } from "./services/default-cipher-form.service";
+export { CardLockFormService, CardLockCancelledError } from "./services/card-lock-form.service";
 export {
   CipherFormConfigService,
   CipherFormConfig,

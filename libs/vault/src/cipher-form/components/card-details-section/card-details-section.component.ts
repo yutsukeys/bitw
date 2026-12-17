@@ -1,7 +1,7 @@
 // FIXME: Update this file to be type safe and remove this and next line
 // @ts-strict-ignore
 import { CommonModule } from "@angular/common";
-import { Component, Input, OnInit } from "@angular/core";
+import { Component, DestroyRef, inject, Input, OnInit } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { FormBuilder, ReactiveFormsModule } from "@angular/forms";
 
@@ -11,8 +11,11 @@ import { EventCollectionService, EventType } from "@bitwarden/common/dirt/event-
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { CardView } from "@bitwarden/common/vault/models/view/card.view";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
+import { findCardLock } from "@bitwarden/common/vault/second-password";
 import {
   CardComponent,
+  CheckboxModule,
+  LinkModule,
   FormFieldModule,
   IconButtonModule,
   SectionHeaderComponent,
@@ -20,7 +23,9 @@ import {
   TypographyModule,
 } from "@bitwarden/components";
 
+import { SecondPasswordService } from "../../../services/second-password.service";
 import { CipherFormContainer } from "../../cipher-form-container";
+import { CardLockFormService } from "../../services/card-lock-form.service";
 
 // FIXME(https://bitwarden.atlassian.net/browse/CL-764): Migrate to OnPush
 // eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
@@ -29,6 +34,8 @@ import { CipherFormContainer } from "../../cipher-form-container";
   templateUrl: "./card-details-section.component.html",
   imports: [
     CardComponent,
+    CheckboxModule,
+    LinkModule,
     TypographyModule,
     FormFieldModule,
     ReactiveFormsModule,
@@ -40,6 +47,10 @@ import { CipherFormContainer } from "../../cipher-form-container";
   ],
 })
 export class CardDetailsSectionComponent implements OnInit {
+  protected readonly cardLock = inject(CardLockFormService, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly secondPassword = this.cardLock ? inject(SecondPasswordService) : null;
+
   /** The original cipher */
   // FIXME(https://bitwarden.atlassian.net/browse/CL-903): Migrate to Signals
   // eslint-disable-next-line @angular-eslint/prefer-signals
@@ -110,6 +121,16 @@ export class CardDetailsSectionComponent implements OnInit {
     private eventCollectionService: EventCollectionService,
   ) {
     this.cipherFormContainer.registerChildForm("cardDetails", this.cardDetailsForm);
+    this.destroyRef.onDestroy(() => this.cardLock?.reset(null));
+    this.cardLock?.locked.valueChanges.pipe(takeUntilDestroyed()).subscribe((locked) => {
+      if (!locked && this.cardLock.sealed) {
+        // Keep protection on until the user has successfully opened the original card.
+        this.cardLock.locked.setValue(true, { emitEvent: false });
+        void this.changeLockedCard(true);
+      } else {
+        this.cardDetailsForm.updateValueAndValidity();
+      }
+    });
 
     this.cardDetailsForm.valueChanges
       .pipe(takeUntilDestroyed())
@@ -141,6 +162,7 @@ export class CardDetailsSectionComponent implements OnInit {
 
   ngOnInit() {
     const prefillCipher = this.cipherFormContainer.getInitialCipherView();
+    this.cardLock?.reset(findCardLock(this.originalCipherView?.fields ?? prefillCipher?.fields));
 
     if (prefillCipher) {
       this.initFromExistingCipher(prefillCipher.card);
@@ -153,14 +175,29 @@ export class CardDetailsSectionComponent implements OnInit {
     }
   }
 
+  protected async changeLockedCard(removeLock = false) {
+    const envelope = this.cardLock.original;
+    const values = await this.secondPassword.reveal(envelope);
+    if (!values || this.destroyRef.destroyed || this.cardLock.original !== envelope) {
+      return;
+    }
+    this.cardLock.opened = values;
+    // Loading the saved number must not auto-select a different brand.
+    this.cardDetailsForm.patchValue(values, { emitEvent: false });
+    if (removeLock) {
+      this.cardLock.locked.setValue(false, { emitEvent: false });
+    }
+    this.cardDetailsForm.updateValueAndValidity();
+  }
+
   private initFromExistingCipher(existingCard: CardView) {
     this.cardDetailsForm.patchValue({
       cardholderName: this.initialValues?.cardholderName ?? existingCard.cardholderName,
-      number: this.initialValues?.number ?? existingCard.number,
+      number: this.cardLock?.sealed ? "" : (this.initialValues?.number ?? existingCard.number),
       brand: this.initialValues?.brand ?? existingCard.brand,
       expMonth: this.initialValues?.expMonth ?? existingCard.expMonth,
       expYear: this.initialValues?.expYear ?? existingCard.expYear,
-      code: this.initialValues?.code ?? existingCard.code,
+      code: this.cardLock?.sealed ? "" : (this.initialValues?.code ?? existingCard.code),
     });
   }
 

@@ -27,6 +27,7 @@ import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
 import { SecurityTask, SecurityTaskType, TaskService } from "@bitwarden/common/vault/tasks";
 
+import { lockedCard } from "../spec/locked-card";
 import { CIPHER_VIEW_BANNER } from "../tokens/cipher-view-banner.token";
 
 import { CipherViewComponent } from "./cipher-view.component";
@@ -325,6 +326,14 @@ describe("CipherViewComponent", () => {
         .componentInstance as TestBannerComponent;
       expect(banner.cipher()).toBe(cipher);
       expect(banner.isAdminConsole()).toBe(true);
+    });
+
+    it("shows an envelope-only card without an empty custom fields section", async () => {
+      await setupRealTemplate(false);
+      fixture.componentRef.setInput("cipher", lockedCard());
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector("app-card-details-view")).not.toBeNull();
+      expect(fixture.nativeElement.querySelector("app-custom-fields-v2")).toBeNull();
     });
 
     it("keeps the general vault callouts above the item details", async () => {

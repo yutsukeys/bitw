@@ -24,6 +24,7 @@ import {
   BitIconButtonComponent,
 } from "@bitwarden/components";
 
+import { lockedCard } from "../../../spec/locked-card";
 import { CipherFormConfig } from "../../abstractions/cipher-form-config.service";
 import { CipherFormContainer } from "../../cipher-form-container";
 
@@ -94,6 +95,17 @@ describe("CustomFieldsComponent", () => {
   });
 
   describe("initializing", () => {
+    it("hides the envelope while ordinary fields remain editable", () => {
+      originalCipherView = lockedCard();
+      const envelope = originalCipherView.fields[0];
+      originalCipherView.fields.push(mockFieldViews[0]);
+      component.ngOnInit();
+      expect(component.fields.length).toBe(1);
+      component.fields.at(0).patchValue({ value: "updated" });
+      const updated = patchCipher.mock.lastCall[0](originalCipherView);
+      expect(updated.fields).toEqual([expect.objectContaining({ value: "updated" }), envelope]);
+    });
+
     it("populates customFieldsForm", () => {
       originalCipherView.fields = mockFieldViews;
 

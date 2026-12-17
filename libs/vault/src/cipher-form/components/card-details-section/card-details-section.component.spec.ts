@@ -9,7 +9,10 @@ import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.servic
 import { CardView } from "@bitwarden/common/vault/models/view/card.view";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 
+import { SecondPasswordService } from "../../../services/second-password.service";
+import { lockedCard } from "../../../spec/locked-card";
 import { CipherFormContainer } from "../../cipher-form-container";
+import { CardLockFormService } from "../../services/card-lock-form.service";
 
 import { CardDetailsSectionComponent } from "./card-details-section.component";
 
@@ -21,6 +24,7 @@ describe("CardDetailsSectionComponent", () => {
   let patchCipherSpy: jest.SpyInstance;
 
   const getInitialCipherView = jest.fn((): any => null);
+  const passwords = mock<SecondPasswordService>();
 
   beforeEach(async () => {
     cipherFormProvider = mock<CipherFormContainer>({ getInitialCipherView });
@@ -32,6 +36,8 @@ describe("CardDetailsSectionComponent", () => {
       providers: [
         { provide: EventCollectionService, useValue: mock<EventCollectionService>() },
         { provide: CipherFormContainer, useValue: cipherFormProvider },
+        CardLockFormService,
+        { provide: SecondPasswordService, useValue: passwords },
         { provide: I18nService, useValue: { t: (key: string) => key } },
       ],
     }).compileComponents();
@@ -132,6 +138,42 @@ describe("CardDetailsSectionComponent", () => {
       expMonth,
       expYear,
     });
+  });
+
+  it("starts locked from the original even with no envelope in the cached draft", async () => {
+    const lock = TestBed.inject(CardLockFormService);
+    component.originalCipherView = lockedCard();
+    getInitialCipherView.mockReturnValueOnce(new CipherView());
+    component.ngOnInit();
+    fixture.detectChanges();
+    expect(lock.locked.value).toBe(true);
+    expect(component.cardDetailsForm.value.number).toBe("");
+    expect(component.cardDetailsForm.value.code).toBe("");
+    expect(fixture.nativeElement.querySelector("#cardNumber").readOnly).toBe(true);
+    passwords.reveal.mockResolvedValueOnce({ number: "123456", code: "123" });
+    fixture.nativeElement.querySelector("#card-details_button_change").click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.cardDetailsForm.value.number).toBe("123456");
+    expect(component.cardDetailsForm.value.code).toBe("123");
+    expect(lock.locked.value).toBe(true);
+    expect(fixture.nativeElement.querySelector("#cardNumber").readOnly).toBe(false);
+  });
+
+  it("restores the toggle on cancel and opens both inputs on successful removal", async () => {
+    getInitialCipherView.mockReturnValueOnce(lockedCard());
+    component.ngOnInit();
+    fixture.detectChanges();
+    const toggle = fixture.nativeElement.querySelector("#card-details_input_lock");
+    passwords.reveal.mockResolvedValueOnce(undefined);
+    toggle.click();
+    await fixture.whenStable();
+    expect(toggle.checked).toBe(true);
+    passwords.reveal.mockResolvedValueOnce({ number: "123456", code: "123" });
+    toggle.click();
+    await fixture.whenStable();
+    expect(toggle.checked).toBe(false);
+    expect(component.cardDetailsForm.value).toMatchObject({ number: "123456", code: "123" });
   });
 
   it("sets brand based on number changes", () => {

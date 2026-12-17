@@ -30,6 +30,7 @@ import { VaultSettingsService } from "@bitwarden/common/vault/abstractions/vault
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { FolderView } from "@bitwarden/common/vault/models/view/folder.view";
+import { findCardLock, withoutCardLockField } from "@bitwarden/common/vault/second-password";
 import { SecurityTaskType, TaskService } from "@bitwarden/common/vault/tasks";
 import { CalloutModule, SearchModule, TypographyModule } from "@bitwarden/components";
 
@@ -264,6 +265,13 @@ export class CipherViewComponent {
     { initialValue: false },
   );
 
+  readonly hasCustomFields = computed(() => {
+    const cipher = this.cipher();
+    return cipher?.type === CipherType.Card
+      ? withoutCardLockField(cipher.fields).length > 0
+      : cipher?.hasFields;
+  });
+
   readonly hasCard = computed(() => {
     const cipher = this.cipher();
     if (!cipher) {
@@ -271,7 +279,14 @@ export class CipherViewComponent {
     }
 
     const { cardholderName, code, expMonth, expYear, number } = cipher.card;
-    return cardholderName || code || expMonth || expYear || number;
+    return (
+      cardholderName ||
+      code ||
+      expMonth ||
+      expYear ||
+      number ||
+      (cipher.type === CipherType.Card && !!findCardLock(cipher.fields))
+    );
   });
 
   readonly cardIsExpired = computed(() => {

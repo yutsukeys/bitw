@@ -28,6 +28,7 @@ import { CardView } from "@bitwarden/common/vault/models/view/card.view";
 import { FieldView } from "@bitwarden/common/vault/models/view/field.view";
 import { IdentityView } from "@bitwarden/common/vault/models/view/identity.view";
 import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
+import { isCardLockField, withoutCardLockField } from "@bitwarden/common/vault/second-password";
 import {
   DialogRef,
   CardComponent,
@@ -181,7 +182,11 @@ export class CustomFieldsComponent implements OnInit, AfterViewInit {
     const prefillCipher = this.cipherFormContainer.getInitialCipherView();
 
     // When available, populate the form with the existing fields
-    prefillCipher?.fields?.forEach((field) => {
+    const fields =
+      prefillCipher?.type === CipherType.Card
+        ? withoutCardLockField(prefillCipher.fields)
+        : prefillCipher?.fields;
+    fields?.forEach((field) => {
       let value: string | boolean = field.value;
 
       if (field.type === FieldType.Boolean) {
@@ -406,7 +411,9 @@ export class CustomFieldsComponent implements OnInit, AfterViewInit {
     this.numberOfFieldsChange.emit(newFields.length);
 
     this.cipherFormContainer.patchCipher((cipher) => {
-      cipher.fields = newFields;
+      // Keep the hidden field intact even in clients using the default save service.
+      const hidden = cipher.type === CipherType.Card ? cipher.fields?.filter(isCardLockField) : [];
+      cipher.fields = [...newFields, ...(hidden ?? [])];
       return cipher;
     });
   }

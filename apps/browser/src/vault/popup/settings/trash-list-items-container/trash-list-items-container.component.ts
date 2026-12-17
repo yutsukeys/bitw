@@ -15,6 +15,7 @@ import { LogService } from "@bitwarden/common/platform/abstractions/log.service"
 import { CipherId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherAuthorizationService } from "@bitwarden/common/vault/services/cipher-authorization.service";
+import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import {
   DialogService,
   IconButtonModule,
@@ -105,10 +106,7 @@ export class TrashListItemsContainerComponent {
    * while CipherListView has a subtitle property.
    */
   getSubtitle(cipher: PopupCipherViewLike): string | undefined {
-    if ("subTitle" in cipher) {
-      return cipher.subTitle;
-    }
-    return cipher.subtitle;
+    return CipherViewLikeUtils.subtitle(cipher);
   }
 
   /**

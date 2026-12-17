@@ -49,6 +49,7 @@ import {
 import { CipherFormConfig } from "../abstractions/cipher-form-config.service";
 import { CipherFormService } from "../abstractions/cipher-form.service";
 import { CipherForm, CipherFormContainer } from "../cipher-form-container";
+import { CardLockCancelledError, CardLockFormService } from "../services/card-lock-form.service";
 import { CipherFormCacheService } from "../services/default-cipher-form-cache.service";
 import { shortWebsiteName } from "../short-website-name";
 
@@ -104,6 +105,7 @@ export class CipherFormComponent implements AfterViewInit, OnInit, OnChanges, Ci
   @ViewChild(BitSubmitDirective)
   private bitSubmit: BitSubmitDirective;
   private destroyRef = inject(DestroyRef);
+  private readonly cardLock = inject(CardLockFormService, { optional: true });
   private _firstInitialized = false;
 
   /**
@@ -290,7 +292,11 @@ export class CipherFormComponent implements AfterViewInit, OnInit, OnChanges, Ci
    */
   patchCipher(updateFn: (current: CipherView) => CipherView): void {
     this.updatedCipherView = updateFn(this.updatedCipherView);
-    // Cache the updated cipher
+    // A restored popup must never contain a revealed card or lose a pending lock selection.
+    if (this.cardLock?.opened || (this.cardLock?.locked.value && !this.cardLock.original)) {
+      this.cipherFormCacheService.clearCache();
+      return;
+    }
     this.cipherFormCacheService.cacheCipherView(this.updatedCipherView);
   }
 
@@ -498,6 +504,9 @@ export class CipherFormComponent implements AfterViewInit, OnInit, OnChanges, Ci
     try {
       savedCipher = await this.addEditFormService.saveCipher(this.updatedCipherView, this.config);
     } catch (e) {
+      if (e instanceof CardLockCancelledError) {
+        return;
+      }
       if (e instanceof RestrictedCipherWriteError) {
         this.toastService.showToast({
           variant: "error",

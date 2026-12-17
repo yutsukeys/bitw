@@ -27,7 +27,14 @@
         ></button>
       </bit-form-field>
     }
-    @if (card.number) {
+    @if (envelope) {
+      <ng-container
+        *ngTemplateOutlet="
+          lockedField;
+          context: { $implicit: 'number', value: revealed?.number ?? '•••• ' + envelope.last6 }
+        "
+      ></ng-container>
+    } @else if (card.number) {
       <bit-form-field>
         <bit-label [appTextDrag]="card.number">{{ "number" | i18n }}</bit-label>
         <input
@@ -75,7 +82,14 @@
         />
       </bit-form-field>
     }
-    @if (card.code) {
+    @if (envelope?.code) {
+      <ng-container
+        *ngTemplateOutlet="
+          lockedField;
+          context: { $implicit: 'code', value: revealed?.code ?? '•••' }
+        "
+      ></ng-container>
+    } @else if (!envelope && card.code) {
       <bit-form-field>
         <bit-label [appTextDrag]="card.code">{{ "securityCode" | i18n }}</bit-label>
         <input
@@ -112,3 +126,36 @@
     }
   </read-only-cipher-card>
 </section>
+<ng-template #lockedField let-field let-value="value">
+  @let number = field === "number";
+  <bit-form-field>
+    <bit-label>{{ (number ? "number" : "securityCode") | i18n }}</bit-label>
+    <input
+      readonly
+      bitInput
+      type="text"
+      class="tw-font-mono"
+      [id]="number ? 'cardNumber' : 'securityCode'"
+      [attr.data-testid]="number ? 'cardholder-number' : 'cardholder-code'"
+      [value]="value"
+    />
+    <button
+      type="button"
+      bitSuffix
+      [id]="'locked-card_button_toggle-' + field"
+      [bitIconButton]="revealed ? 'bwi-eye-slash' : 'bwi-eye'"
+      [label]="(revealed ? 'hideCardValues' : 'revealCardValues') | i18n"
+      [attr.data-testid]="'toggle-' + field"
+      (click)="useLockedCard()"
+    ></button>
+    <button
+      type="button"
+      bitSuffix
+      bitIconButton="bwi-clone"
+      [id]="'locked-card_button_copy-' + field"
+      [label]="(number ? 'copyNumber' : 'copySecurityCode') | i18n"
+      [attr.data-testid]="'copy-' + field"
+      (click)="useLockedCard(field)"
+    ></button>
+  </bit-form-field>
+</ng-template>

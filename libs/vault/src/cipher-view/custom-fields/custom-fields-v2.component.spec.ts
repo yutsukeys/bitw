@@ -9,6 +9,8 @@ import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { IdentityView } from "@bitwarden/common/vault/models/view/identity.view";
 import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 
+import { lockedCard } from "../../spec/locked-card";
+
 import { CustomFieldV2Component } from "./custom-fields-v2.component";
 
 describe("CustomFieldV2Component", () => {
@@ -31,6 +33,14 @@ describe("CustomFieldV2Component", () => {
     component = fixture.componentInstance;
     component.cipher = currentCipher;
     fixture.detectChanges();
+  });
+
+  it("excludes the envelope from the rendered fields", () => {
+    const card = lockedCard();
+    fixture.componentRef.setInput("cipher", card);
+    fixture.detectChanges();
+    expect(component.fields).toEqual([]);
+    expect(card.fields).toHaveLength(1);
   });
 
   it("updates fieldOptions on cipher change", () => {

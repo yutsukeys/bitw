@@ -951,6 +951,54 @@
   "invalidMasterPassword": {
     "message": "Invalid master password"
   },
+  "inlineMenuSecondPassword": {
+    "message": "Second password",
+    "description": "Label and placeholder of the inline menu field where the user types the second password of a card whose number and security code are locked with it."
+  },
+  "inlineMenuSecondPasswordInvalid": {
+    "message": "Invalid second password",
+    "description": "Shown in the inline menu when the second password typed for a locked card is wrong."
+  },
+  "inlineMenuSecondPasswordSubtitle": {
+    "message": "Enter the second password to fill the card number and security code",
+    "description": "Subtitle of the inline menu panel that asks for the second password before filling a locked card."
+  },
+  "lockCardWithSecondPassword": {
+    "message": "Lock number and security code with second password"
+  },
+  "lockedCardEnds": {
+    "message": "Locked · ends $DIGITS$",
+    "placeholders": {
+      "digits": { "content": "$1", "example": "123456" }
+    }
+  },
+  "setCardSecondPassword": {
+    "message": "Set a second password"
+  },
+  "cardSecondPasswordHint": {
+    "message": "Use at least $COUNT$ characters. This password will unlock all locked cards in this account.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "6" }
+    }
+  },
+  "confirmCardSecondPassword": {
+    "message": "Confirm second password"
+  },
+  "cardSecondPasswordMismatch": {
+    "message": "The second passwords do not match."
+  },
+  "revealCardValues": {
+    "message": "Reveal number and security code"
+  },
+  "hideCardValues": {
+    "message": "Hide number and security code"
+  },
+  "reservedCardFieldName": {
+    "message": "This field name is reserved for locked cards. Choose a different name."
+  },
+  "cardLockError": {
+    "message": "Could not open or update the locked card. No changes were saved."
+  },
   "invalidMasterPasswordConfirmEmailAndHost": {
     "message": "Invalid master password. Confirm your email is correct and your account was created on $HOST$.",
     "placeholders": {

@@ -102,7 +102,7 @@
   }
 
   <!-- CUSTOM FIELDS -->
-  @if (cipher()?.hasFields) {
+  @if (hasCustomFields()) {
     <app-custom-fields-v2 [cipher]="cipher()"> </app-custom-fields-v2>
   }
 

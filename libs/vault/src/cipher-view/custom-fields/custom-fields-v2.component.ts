@@ -11,6 +11,7 @@ import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { FieldView } from "@bitwarden/common/vault/models/view/field.view";
 import { IdentityView } from "@bitwarden/common/vault/models/view/identity.view";
 import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
+import { withoutCardLockField } from "@bitwarden/common/vault/second-password";
 import {
   CardComponent,
   IconButtonModule,
@@ -47,6 +48,7 @@ export class CustomFieldV2Component implements OnInit, OnChanges {
   // FIXME(https://bitwarden.atlassian.net/browse/CL-903): Migrate to Signals
   // eslint-disable-next-line @angular-eslint/prefer-signals
   @Input({ required: true }) cipher!: CipherView;
+  fields: FieldView[] = [];
   fieldType = FieldType;
   fieldOptions: Map<number, LinkedMetadata> | undefined;
 
@@ -69,6 +71,10 @@ export class CustomFieldV2Component implements OnInit, OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes["cipher"]) {
+      this.fields =
+        this.cipher.type === CipherType.Card
+          ? withoutCardLockField(this.cipher.fields)
+          : this.cipher.fields;
       this.revealedHiddenFields = [];
       this.fieldOptions = this.getLinkedFieldsOptionsForCipher();
     }

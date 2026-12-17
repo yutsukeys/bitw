@@ -15,8 +15,10 @@ import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.servi
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { CipherAuthorizationService } from "@bitwarden/common/vault/services/cipher-authorization.service";
 import { DialogService, ToastService } from "@bitwarden/components";
+import { CipherListView } from "@bitwarden/sdk-internal";
 import { PasswordRepromptService } from "@bitwarden/vault";
 
+import { createLockedCardCipher } from "../../../../autofill/spec/locked-card-fixtures";
 import { PopupCipherViewLike } from "../../views/popup-cipher.view";
 
 import { TrashListItemsContainerComponent } from "./trash-list-items-container.component";
@@ -60,6 +62,16 @@ describe("TrashListItemsContainerComponent", () => {
   });
 
   const moreOptionsButton = () => fixture.debugElement.query(By.css("button[bitIconButton]"));
+
+  it("uses the six-digit subtitle for full and SDK list cards in trash", () => {
+    const card = createLockedCardCipher({ brand: "Visa" });
+    const list = mock<CipherListView>({
+      type: { card: { brand: undefined } },
+      fields: card.fields.map((f) => f.toSdkFieldView()),
+    });
+    expect(fixture.componentInstance.getSubtitle(card)).toBe("Visa, *111111");
+    expect(fixture.componentInstance.getSubtitle(list)).toBe("*111111");
+  });
 
   it("shows the row menu when the cipher can be restored", () => {
     cipherAuthorizationService.canRestoreCipher$.mockReturnValue(of(true));
