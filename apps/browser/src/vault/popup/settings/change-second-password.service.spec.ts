@@ -9,6 +9,7 @@ import { AbstractStorageService } from "@bitwarden/common/platform/abstractions/
 import { mockAccountServiceWith } from "@bitwarden/common/spec";
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
+import { CipherData } from "@bitwarden/common/vault/models/data/cipher.data";
 import { Cipher } from "@bitwarden/common/vault/models/domain/cipher";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import {
@@ -23,7 +24,7 @@ import {
   LOCKED_CARD_VALUES,
 } from "../../../autofill/spec/locked-card-fixtures";
 import { BrowserApi } from "../../../platform/browser/browser-api";
-import { cardLocks, cardValues, DeviceState } from "../../card-lock";
+import { cardFingerprint, cardLocks, cardValues, DeviceState } from "../../card-lock";
 
 import { ChangeSecondPasswordService } from "./change-second-password.service";
 
@@ -52,6 +53,22 @@ describe("ChangeSecondPasswordService", () => {
     ciphers = mock<CipherService>();
     cards = [editable("first"), editable("second")];
     ciphers.cipherListViews$.mockReturnValue(of(cards));
+    const current = new Map(cards.map((card) => [card.id, card]));
+    ciphers.ciphers$.mockReturnValue(
+      of(
+        Object.fromEntries(
+          cards.map((card) => [
+            card.id,
+            Object.assign(new CipherData(), { id: card.id, type: card.type }),
+          ]),
+        ),
+      ),
+    );
+    ciphers.decryptByIds.mockImplementation(async (_, ids) => ids.map((id) => current.get(id)!));
+    ciphers.updateWithServer.mockImplementation(async (item) => {
+      current.set(item.id, item);
+      return item;
+    });
     ciphers.get.mockImplementation(async (id) => Object.assign(new Cipher(), { id }));
     ciphers.decrypt.mockImplementation(async (stored) => cards.find((c) => c.id === stored.id)!);
     TestBed.configureTestingModule({
@@ -69,13 +86,17 @@ describe("ChangeSecondPasswordService", () => {
     jest.spyOn(BrowserApi, "storageChangeListener").mockImplementation(() => {});
     state = {
       cards: {},
+      fingerprints: {
+        first: await cardFingerprint(cards[0]),
+        second: await cardFingerprint(cards[1]),
+      },
       check: await cardLockCheck(await deriveCardLockKey(LOCKED_CARD_PASSWORD, userId)),
     };
     storage.get.mockImplementation(async () => state);
     storage.save.mockImplementation(async (_, nextState) => {
       state = JSON.parse(JSON.stringify(nextState));
     });
-    await cardLocks.init(storage, TestBed.inject(AccountService));
+    await cardLocks.init(storage, TestBed.inject(AccountService), ciphers);
   });
 
   it("converts only ticked cards, preserving ordinary fields and untouched originals", async () => {
@@ -109,6 +130,17 @@ describe("ChangeSecondPasswordService", () => {
     });
     expect(storage.save).not.toHaveBeenCalled();
     expect(ciphers.get).not.toHaveBeenCalled();
+    expect(ciphers.updateWithServer).not.toHaveBeenCalled();
+  });
+
+  it("blocks a change when a sync has changed protected values before the watcher runs", async () => {
+    cards[0].card.expMonth = "03";
+    expect(await service.change(userId, LOCKED_CARD_PASSWORD, next, ["second"])).toMatchObject({
+      changed: 0,
+      rejected: 1,
+    });
+    expect(state.stale).toBe(true);
+    expect(state.check).toBeUndefined();
     expect(ciphers.updateWithServer).not.toHaveBeenCalled();
   });
 
@@ -155,7 +187,10 @@ describe("ChangeSecondPasswordService", () => {
       .mockResolvedValueOnce(second)
       .mockResolvedValueOnce(cards[1]);
     ciphers.updateWithServer
-      .mockResolvedValueOnce(first)
+      .mockImplementationOnce(async (item) => {
+        ciphers.decryptByIds.mockResolvedValue([cards[0], second]);
+        return item;
+      })
       .mockRejectedValueOnce(new Error("offline"));
     expect(await service.undo(userId, time)).toEqual({ restored: 1, failed: 1 });
     const restored = ciphers.updateWithServer.mock.calls[2][0];
@@ -165,7 +200,14 @@ describe("ChangeSecondPasswordService", () => {
     expect(state.backup?.entries.map((entry) => entry.cipher.id)).toEqual(["second"]);
     ciphers.decrypt.mockResolvedValueOnce(second).mockResolvedValueOnce(cards[1]);
     expect(await service.undo(userId, time)).toEqual({ restored: 1, failed: 0 });
-    expect(state).toEqual({ cards: { second: "locked" }, check: oldCheck });
+    expect(state).toEqual({
+      cards: { second: "locked" },
+      check: oldCheck,
+      fingerprints: {
+        first: await cardFingerprint(cards[0]),
+        second: await cardFingerprint(cards[1]),
+      },
+    });
     await expect(service.undo(userId, time)).rejects.toThrow();
   });
 

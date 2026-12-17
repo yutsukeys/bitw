@@ -342,7 +342,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     tabUrl: string;
     /** The master password of an item that re-prompts was already confirmed for this fill. */
     masterPasswordVerified: boolean;
-    preview?: { values: CardSecrets; check: string; revision?: number };
+    preview?: {
+      values: CardSecrets;
+      check: { check: string; snapshot: string };
+      revision?: number;
+    };
   } | null = null;
   private unlockedUserId?: UserId;
   private passkeyAuth: { tabId: number; signal: AbortSignal } | null = null;
@@ -4610,6 +4614,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
           command: "showInlineMenuSecondPasswordPrompt",
           inlineMenuCipherId,
           preview: opened.values,
+          stale: opened.stale,
         });
         return;
       }
@@ -4783,6 +4788,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         "inlineMenuSecondPasswordInvalid",
         "cardLockCorrect",
         "cardLockVerify",
+        "cardLockVerifyAgain",
         "inlineMenuSecondPasswordSubtitle",
         "opensInANewWindow",
         "typePasskey",

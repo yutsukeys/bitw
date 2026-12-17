@@ -17,7 +17,7 @@ describe("loginRows", () => {
   };
 
   it("never leaves an empty row or repeats the primary text", () => {
-    const blank = { ...login, name: " ", login: undefined };
+    const blank = { ...login, name: " ", login: undefined as string | undefined };
     expect(loginRows([blank], i18n)[0].name).toBe(login.host);
     expect(loginRows([{ ...blank, host: undefined }], i18n)[0].name).toBe(i18n.typeLogin);
     expect(loginRows([{ ...login, name: "casey" }], i18n)[0].login).toBeUndefined();

@@ -506,7 +506,7 @@ export class VaultPopupAutofillService {
   ): Promise<T | undefined | typeof FILL_NOT_CONFIRMED> {
     type Challenge =
       | { repromptRequired: true }
-      | { verifyCard: CardSecrets; check: string }
+      | { verifyCard: CardSecrets; check: string; stale?: boolean }
       | { secondPasswordRequired: true }
       | { secondPasswordRejected: true };
     const send = async (secondPassword?: string, confirmCheck?: string) => {
@@ -542,7 +542,7 @@ export class VaultPopupAutofillService {
         }
         result = await send(password);
         if (result && "verifyCard" in result) {
-          if (!(await this.secondPassword.confirm(result.verifyCard))) {
+          if (!(await this.secondPassword.confirm(result.verifyCard, result.stale))) {
             return FILL_NOT_CONFIRMED;
           }
           result = await send(password, result.check);

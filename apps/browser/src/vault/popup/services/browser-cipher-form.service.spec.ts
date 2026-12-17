@@ -31,7 +31,7 @@ import {
   LOCKED_CARD_PASSWORD,
   LOCKED_CARD_VALUES,
 } from "../../../autofill/spec/locked-card-fixtures";
-import { cardLocks, cardValues } from "../../card-lock";
+import { cardFingerprint, cardLocks, cardValues } from "../../card-lock";
 
 import { BrowserCipherFormService } from "./browser-cipher-form.service";
 
@@ -43,6 +43,7 @@ jest.mock("@bitwarden/common/platform/abstractions/sdk/sdk-load.service", () => 
 }));
 
 describe("BrowserCipherFormService", () => {
+  const persist = jest.fn().mockResolvedValue(undefined);
   const delegate = mock<DefaultCipherFormService>();
   const ciphers = mock<CipherService>();
   const userId = "account" as UserId;
@@ -89,7 +90,17 @@ describe("BrowserCipherFormService", () => {
     draft.type = CipherType.Card;
     draft.id = "saved";
     jest.spyOn(cardLocks, "read").mockResolvedValue({ cards: {} });
-    jest.spyOn(cardLocks, "update").mockResolvedValue();
+    jest
+      .spyOn(cardLocks, "withState")
+      .mockImplementation(async (user, run) => run(await cardLocks.read(user), persist));
+    jest
+      .spyOn(cardLocks, "afterSave")
+      .mockImplementation(async (_user, state, item, locked, check) => ({
+        ...state,
+        cards: { [item.id]: locked ? "locked" : "plain" },
+        check,
+        fingerprints: locked ? { [item.id]: await cardFingerprint(item) } : {},
+      }));
     Object.assign(draft.card, LOCKED_CARD_VALUES);
     delegate.saveCipher.mockClear().mockImplementation(async (item) => item);
     delegate.decryptCipher.mockResolvedValue(original);
@@ -106,11 +117,11 @@ describe("BrowserCipherFormService", () => {
       number: "4111111111111111",
       expMonth: "01",
     });
-    expect(cardLocks.update).toHaveBeenCalledWith(
-      userId,
-      { saved: "locked" },
-      await cardLockCheck(key),
-    );
+    expect(persist).toHaveBeenCalledWith({
+      cards: { saved: "locked" },
+      check: await cardLockCheck(key),
+      fingerprints: { saved: await cardFingerprint(saved) },
+    });
     expect(draft.card.number).toBe(LOCKED_CARD_VALUES.number);
   });
 
@@ -136,6 +147,20 @@ describe("BrowserCipherFormService", () => {
       expect(prompt).not.toHaveBeenCalled();
     },
   );
+
+  it("refuses a save if sync invalidates the check while sealing the edit", async () => {
+    original.fields = [];
+    lock.reset(original);
+    lock.opened = { ...LOCKED_CARD_VALUES };
+    lock.openedWith = await cardLockCheck(await deriveCardLockKey(LOCKED_CARD_PASSWORD, userId));
+    draft.card.code = "456";
+    jest
+      .mocked(cardLocks.read)
+      .mockResolvedValueOnce({ cards: {}, check: lock.openedWith })
+      .mockResolvedValue({ cards: {}, stale: true });
+    await expect(service.saveCipher(draft, edit)).rejects.toThrow(CardLockCancelledError);
+    expect(delegate.saveCipher).not.toHaveBeenCalled();
+  });
 
   it("checks an existing password before saving", async () => {
     ciphers.cipherListViews$.mockReturnValue(of([original]));
@@ -171,9 +196,9 @@ describe("BrowserCipherFormService", () => {
     lock.locked.setValue(false);
     delegate.saveCipher.mockRejectedValueOnce(new Error("offline"));
     await expect(service.saveCipher(draft, add)).rejects.toThrow("offline");
-    expect(cardLocks.update).not.toHaveBeenCalled();
+    expect(persist).not.toHaveBeenCalled();
     expect((await service.saveCipher(draft, add)).card).toMatchObject(LOCKED_CARD_VALUES);
-    expect(cardLocks.update).toHaveBeenCalledWith(userId, { saved: "plain" }, undefined);
+    expect(persist).toHaveBeenCalledWith(expect.objectContaining({ cards: { saved: "plain" } }));
     draft.type = CipherType.Login;
     expect(await service.saveCipher(draft, add)).toBe(draft);
     expect(prompt).not.toHaveBeenCalled();

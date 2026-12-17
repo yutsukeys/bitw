@@ -20,7 +20,13 @@ import {
   CipherViewLikeUtils,
 } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 
-import { cardLocks, cardValues, readSecrets, withCardValues } from "../../card-lock";
+import {
+  cardFingerprint,
+  cardLocks,
+  cardValues,
+  readSecrets,
+  withCardValues,
+} from "../../card-lock";
 
 function editableCard(item: CipherViewLike) {
   return item.edit && !CipherViewLikeUtils.isDeleted(item) && CipherViewLikeUtils.getCard(item);
@@ -93,6 +99,8 @@ export class ChangeSecondPasswordService {
           const original = await this.ciphers.decrypt(stored, userId);
           if (
             !editableCard(original) ||
+            (state.fingerprints?.[id] &&
+              state.fingerprints[id] !== (await cardFingerprint(original))) ||
             legacy !== original.fields.find(isLegacyCardLockField)?.value ||
             (revision && new Date(revision).getTime() !== original.revisionDate?.getTime())
           ) {
@@ -125,6 +133,7 @@ export class ChangeSecondPasswordService {
       };
       await save({ ...state, backup });
       const modes = { ...state.cards };
+      const fingerprints = { ...state.fingerprints };
       for (const { draft, original } of pending) {
         try {
           if (!(await this.active(userId))) {
@@ -133,13 +142,14 @@ export class ChangeSecondPasswordService {
           }
           await this.ciphers.updateWithServer(draft, userId, original);
           modes[original.id] = "locked";
+          fingerprints[original.id] = await cardFingerprint(draft);
           result.changed++;
         } catch {
           result.failed++;
         }
       }
       if (result.changed) {
-        await save({ cards: modes, check: newCheck, backup });
+        await save({ cards: modes, check: newCheck, backup, fingerprints });
       }
       return result;
     });
@@ -152,10 +162,16 @@ export class ChangeSecondPasswordService {
         throw new Error("No matching card backup");
       }
       const modes = { ...state.cards };
+      const fingerprints = { ...state.fingerprints };
       const remaining: typeof backup.entries = [];
       for (const entry of backup.entries) {
         try {
-          await this.restore(userId, entry.cipher);
+          const restored = await this.restore(userId, entry.cipher);
+          if (entry.mode === "plain") {
+            delete fingerprints[entry.cipher.id];
+          } else {
+            fingerprints[entry.cipher.id] = await cardFingerprint(restored);
+          }
           if (entry.mode) {
             modes[entry.cipher.id] = entry.mode;
           } else {
@@ -168,6 +184,7 @@ export class ChangeSecondPasswordService {
       // Failed restores remain retryable. Never overwrite a successfully restored card on retry.
       await save({
         cards: modes,
+        fingerprints,
         check: remaining.length ? state.check : backup.check,
         backup: remaining.length ? { ...backup, entries: remaining } : undefined,
       });
@@ -197,12 +214,13 @@ export class ChangeSecondPasswordService {
       JSON.stringify(cardValues(current.card)) === JSON.stringify(values) &&
       current.fields.find(isLegacyCardLockField)?.value === previous.fields[index]?.value
     ) {
-      return;
+      return previous;
     }
     const draft = withCardValues(current, values);
     if (index >= 0) {
       draft.fields.splice(index, 0, previous.fields[index]);
     }
     await this.ciphers.updateWithServer(draft, userId, current);
+    return previous;
   }
 }

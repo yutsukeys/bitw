@@ -47,7 +47,7 @@ export class BrowserCipherFormService implements CipherFormService {
     let original = config.originalCipher ? await this.decryptCipher(config.originalCipher) : null;
     const opened = this.lock.opened;
     const locked = this.lock.locked.value;
-    const state = await cardLocks.read(userId);
+    const state = await cardLocks.checkedState(userId);
     if (original) {
       const legacy = original.fields?.find(isLegacyCardLockField);
       const protectedCard = !!legacy || state.cards[original.id] !== "plain";
@@ -109,18 +109,22 @@ export class BrowserCipherFormService implements CipherFormService {
       }
     }
 
-    if (
-      this.destroyRef.destroyed ||
-      (await firstValueFrom(this.accounts.activeAccount$))?.id !== userId ||
-      (opened && (await cardLocks.read(userId)).check !== state.check)
-    ) {
-      throw new CardLockCancelledError();
-    }
-    const saved = await this.delegate.saveCipher(draft, config);
-    if (saved?.id) {
-      await cardLocks.update(userId, { [saved.id]: locked ? "locked" : "plain" }, check);
-    }
-    return saved;
+    return cardLocks.withState(userId, async (current, save) => {
+      if (
+        this.destroyRef.destroyed ||
+        (await firstValueFrom(this.accounts.activeAccount$))?.id !== userId ||
+        current.check !== state.check ||
+        current.stale !== state.stale ||
+        (original && current.cards[original.id] !== state.cards[original.id])
+      ) {
+        throw new CardLockCancelledError();
+      }
+      const saved = await this.delegate.saveCipher(draft, config);
+      if (saved?.id) {
+        await save(await cardLocks.afterSave(userId, current, saved, locked, check));
+      }
+      return saved;
+    });
   }
 
   private async hasLockedCard(userId: UserId, choices: Record<string, string>) {

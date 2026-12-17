@@ -330,18 +330,23 @@ describe("RuntimeBackground collection dispatch", () => {
         serveCiphers(fillCipherPolicy, [markerFree]);
         jest.spyOn(cardLocks, "read").mockResolvedValue({ cards: {} });
         const update = jest.spyOn(cardLocks, "update").mockResolvedValue();
-        jest
-          .mocked(cardLocks.open)
-          .mockResolvedValue({ values: LOCKED_CARD_VALUES, confirm: "check" });
+        jest.mocked(cardLocks.open).mockResolvedValue({
+          values: LOCKED_CARD_VALUES,
+          confirm: { check: "check", snapshot: "snapshot" },
+        });
         expect(await request()).toEqual({ secondPasswordRequired: true });
         expect(await request({ secondPassword: LOCKED_CARD_PASSWORD })).toEqual({
           verifyCard: LOCKED_CARD_VALUES,
-          check: "check",
+          check: "check:snapshot",
         });
         expect(update).not.toHaveBeenCalled();
         expect(autofillOrchestrator.unsafeAutofillTabWithCipher).not.toHaveBeenCalled();
-        await request({ secondPassword: LOCKED_CARD_PASSWORD, confirmCheck: "check" });
-        expect(update).toHaveBeenCalledWith("user-1", { [markerFree.id]: "locked" }, "check");
+        await request({ secondPassword: LOCKED_CARD_PASSWORD, confirmCheck: "check:snapshot" });
+        expect(update).toHaveBeenCalledWith(
+          "user-1",
+          { [markerFree.id]: "locked" },
+          { check: "check", snapshot: "snapshot" },
+        );
         expect(autofillOrchestrator.unsafeAutofillTabWithCipher).toHaveBeenCalledTimes(1);
       });
 

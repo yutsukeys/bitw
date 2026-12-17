@@ -984,6 +984,9 @@
   "cardLockChangeError": {
     "message": "Could not complete the change. Check the saved cards and retry or use Undo last change."
   },
+  "cardLockVerifyAgain": {
+    "message": "The second password or this card may have changed on another device. Check the expiry and other details against your card before confirming."
+  },
   "cardLockVerify": {
     "message": "First unlock on this device. Check the expiry and other details against your card before confirming."
   },

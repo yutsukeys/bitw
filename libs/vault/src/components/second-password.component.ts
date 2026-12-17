@@ -36,8 +36,10 @@ export type SecondPasswordChange = { current: string; password: string; selected
 export class SecondPasswordComponent {
   private readonly dialog = inject<DialogRef<string | SecondPasswordChange | boolean>>(DialogRef);
   private readonly data = inject<
-    SecondPasswordMode | { cards: CardSelection[] } | { values: CardSecrets }
+    SecondPasswordMode | { cards: CardSelection[] } | { values: CardSecrets; stale?: boolean }
   >(DIALOG_DATA);
+  protected readonly stale =
+    typeof this.data === "object" && "stale" in this.data && this.data.stale;
   protected readonly preview =
     typeof this.data === "object" && "values" in this.data ? this.data.values : null;
   protected readonly cards =

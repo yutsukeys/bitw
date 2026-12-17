@@ -177,6 +177,7 @@ export const overlayPagesTranslations = {
   unlockMethods: "unlockMethods",
   invalidMasterPassword: "invalidMasterPassword",
   cardLockVerify: "cardLockVerify",
+  cardLockVerifyAgain: "cardLockVerifyAgain",
   cardLockCorrect: "cardLockCorrect",
   inlineMenuSecondPassword: "inlineMenuSecondPassword",
   inlineMenuSecondPasswordInvalid: "inlineMenuSecondPasswordInvalid",

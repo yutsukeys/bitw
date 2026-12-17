@@ -1907,7 +1907,7 @@ export default class MainBackground {
     const accounts = await firstValueFrom(this.accountService.accounts$);
     const userIds = Object.keys(accounts) as UserId[];
     await this.tokenService.cleanupTokenStorage(userIds);
-    await cardLocks.init(this.storageService, this.accountService);
+    await cardLocks.init(this.storageService, this.accountService, this.cipherService, true);
 
     // Shared unlock starts before auto unlock, so the peer's unlock hook reports the restored unlock.
     await this.ipcContentScriptManagerService.init();

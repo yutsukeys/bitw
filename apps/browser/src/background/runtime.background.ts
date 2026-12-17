@@ -296,8 +296,9 @@ export default class RuntimeBackground {
               return { secondPasswordRejected: true };
             }
             if (opened.confirm) {
-              if (msg.confirmCheck !== opened.confirm) {
-                return { verifyCard: opened.values, check: opened.confirm };
+              const check = opened.confirm.check + ":" + opened.confirm.snapshot;
+              if (msg.confirmCheck !== check) {
+                return { verifyCard: opened.values, check, stale: opened.stale };
               }
               await cardLocks.update(activeUserId, { [cipher.id]: "locked" }, opened.confirm);
             }

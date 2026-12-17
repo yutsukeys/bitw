@@ -728,7 +728,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       confirmOnly: !!message.preview,
       subtitle: message.preview
         ? [
-            this.getTranslation("cardLockVerify"),
+            this.getTranslation(message.stale ? "cardLockVerifyAgain" : "cardLockVerify"),
             message.preview.number,
             message.preview.code,
             [message.preview.expMonth || "__", message.preview.expYear || "____"].join("/"),

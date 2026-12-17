@@ -28,7 +28,7 @@ export abstract class CardLockDevice {
   abstract update(
     userId: UserId,
     cards: Record<string, "locked" | "plain">,
-    check?: string,
+    confirm?: { check: string; snapshot: string },
   ): Promise<void>;
   abstract open(
     cipher: CipherView,
@@ -38,7 +38,8 @@ export abstract class CardLockDevice {
     requiredCheck?: string,
   ): Promise<{
     values: CardSecrets;
-    confirm?: string;
+    confirm?: { check: string; snapshot: string };
+    stale?: boolean;
     converted?: CipherView;
   } | null>;
 }
@@ -71,11 +72,14 @@ export class SecondPasswordService {
     return firstValueFrom(dialog.closed);
   }
 
-  async confirm(values: CardSecrets) {
-    const dialog = this.dialogs.open<boolean, { values: CardSecrets }>(SecondPasswordComponent, {
-      ariaModal: true,
-      data: { values },
-    });
+  async confirm(values: CardSecrets, stale = false) {
+    const dialog = this.dialogs.open<boolean, { values: CardSecrets; stale: boolean }>(
+      SecondPasswordComponent,
+      {
+        ariaModal: true,
+        data: { values, stale },
+      },
+    );
     return (await firstValueFrom(dialog.closed)) === true;
   }
 
@@ -116,7 +120,7 @@ export class SecondPasswordService {
           continue;
         }
         if (result.confirm) {
-          if (!(await this.confirm(result.values))) {
+          if (!(await this.confirm(result.values, result.stale))) {
             return;
           }
           await this.device.update(account.id, { [cipher.id]: "locked" }, result.confirm);

@@ -11,6 +11,7 @@ import { SdkLoadService } from "@bitwarden/common/platform/abstractions/sdk/sdk-
 import { AbstractStorageService } from "@bitwarden/common/platform/abstractions/storage.service";
 import { IpcService } from "@bitwarden/common/platform/ipc";
 import { MigrationRunner } from "@bitwarden/common/platform/services/migration-runner";
+import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { limitPerformanceMeasurements } from "@bitwarden/logging";
 import { FlightRecorderForwardingService } from "@bitwarden/logging-angular";
 
@@ -25,6 +26,7 @@ import { cardLocks } from "../../vault/card-lock";
 export class InitService {
   private readonly storage = inject(AbstractStorageService);
   private readonly accounts = inject(AccountService);
+  private readonly ciphers = inject(CipherService);
   private sizeService = inject(PopupSizeService);
   private themeService = inject(PopupThemeService);
   private automationDriver = inject(AutomationDriver);
@@ -54,7 +56,7 @@ export class InitService {
         BrowserBackground: { id: "Own" },
       });
       await this.migrationRunner.waitForCompletion(); // Browser background is responsible for migrations
-      await cardLocks.init(this.storage, this.accounts);
+      await cardLocks.init(this.storage, this.accounts, this.ciphers);
       await this.i18nService.init();
       this.twoFactorService.init();
       await this.viewCacheService.init();
