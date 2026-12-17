@@ -1,8 +1,8 @@
 import { CommonModule } from "@angular/common";
-import { Component, inject, OnDestroy, OnInit } from "@angular/core";
+import { Component, inject, OnDestroy, OnInit, signal } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { Router, RouterModule } from "@angular/router";
-import { firstValueFrom, map, switchMap } from "rxjs";
+import { firstValueFrom, map, startWith, switchMap } from "rxjs";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { NudgesService, NudgeType } from "@bitwarden/angular/vault";
@@ -21,6 +21,7 @@ import {
   ToastOptions,
   ToastService,
 } from "@bitwarden/components";
+import { SecondPasswordService } from "@bitwarden/vault";
 
 import { FORCE_TARGETING_RULES_UPDATE_COMMAND } from "../../../autofill/services/targeting-rules-data.service";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
@@ -28,10 +29,13 @@ import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.co
 import { ImportUpgradeNavigationService } from "../../../tools/popup/settings/import/import-upgrade-navigation.service";
 import { VaultManageNavigationService } from "../services/vault-manage-navigation.service";
 
+import { ChangeSecondPasswordService } from "./change-second-password.service";
+
 // FIXME(https://bitwarden.atlassian.net/browse/CL-764): Migrate to OnPush
 // eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
 @Component({
   templateUrl: "vault-settings.component.html",
+  providers: [ChangeSecondPasswordService],
   imports: [
     CommonModule,
     JslibModule,
@@ -46,10 +50,52 @@ import { VaultManageNavigationService } from "../services/vault-manage-navigatio
 export class VaultSettingsComponent implements OnInit, OnDestroy {
   private readonly importUpgradeNavigationService = inject(ImportUpgradeNavigationService);
   private readonly vaultManageNavigationService = inject(VaultManageNavigationService);
+  private readonly secondPassword = inject(SecondPasswordService);
+  private readonly passwordChange = inject(ChangeSecondPasswordService);
 
   lastSync = "--";
   syncLoading = false;
   private userId$ = this.accountService.activeAccount$.pipe(getUserId);
+
+  protected readonly changing = signal(false);
+  protected readonly changeResult = signal("");
+  protected readonly lockedCardAccount = toSignal(
+    this.userId$.pipe(
+      switchMap((userId) =>
+        this.passwordChange.lockedCards$(userId).pipe(
+          map((cards) => (cards.length ? userId : null)),
+          startWith(undefined),
+        ),
+      ),
+    ),
+  );
+
+  protected async changeSecondPassword() {
+    const userId = this.lockedCardAccount();
+    if (!userId || this.changing()) {
+      return;
+    }
+    const input = await this.secondPassword.promptChange();
+    if (!input || this.lockedCardAccount() !== userId) {
+      return;
+    }
+    this.changing.set(true);
+    try {
+      const { changed, rejected, failed } = await this.passwordChange.change(
+        userId,
+        input.current,
+        input.password,
+      );
+      const summary = this.i18nService.t("cardPasswordChangeResult", changed, rejected);
+      this.changeResult.set(
+        failed ? summary + " · " + this.i18nService.t("cardPasswordSaveFailures", failed) : summary,
+      );
+    } catch {
+      this.changeResult.set(this.i18nService.t("cardLockError"));
+    } finally {
+      this.changing.set(false);
+    }
+  }
 
   protected readonly userCanArchive = toSignal(
     this.userId$.pipe(switchMap((userId) => this.cipherArchiveService.userCanArchive$(userId))),

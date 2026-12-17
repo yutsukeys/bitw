@@ -14,6 +14,7 @@ import {
 } from "@bitwarden/components";
 
 export type SecondPasswordMode = "enter" | "retry" | "set";
+export type SecondPasswordChange = { current: string; password: string };
 
 @Component({
   selector: "vault-second-password",
@@ -30,30 +31,33 @@ export type SecondPasswordMode = "enter" | "retry" | "set";
   templateUrl: "second-password.component.html",
 })
 export class SecondPasswordComponent {
-  private readonly dialog = inject<DialogRef<string>>(DialogRef);
-  protected readonly mode = inject<SecondPasswordMode>(DIALOG_DATA);
+  private readonly dialog = inject<DialogRef<string | SecondPasswordChange>>(DialogRef);
+  protected readonly mode = inject<SecondPasswordMode | "change">(DIALOG_DATA);
+  protected readonly changing = this.mode === "change";
+  protected readonly needsConfirmation = this.changing || this.mode === "set";
   protected readonly minimum = SECOND_PASSWORD_MIN_LENGTH;
   protected readonly mismatch = signal(false);
   protected readonly form = inject(FormBuilder).nonNullable.group({
+    current: ["", this.changing ? Validators.required : null],
     password: [
       "",
-      this.mode === "set"
+      this.needsConfirmation
         ? [Validators.required, Validators.minLength(this.minimum)]
         : Validators.required,
     ],
-    confirm: ["", this.mode === "set" ? Validators.required : null],
+    confirm: ["", this.needsConfirmation ? Validators.required : null],
   });
 
   protected readonly submit = async () => {
     if (this.form.invalid) {
       return;
     }
-    const { password, confirm } = this.form.getRawValue();
-    if (this.mode === "set" && password !== confirm) {
+    const { current, password, confirm } = this.form.getRawValue();
+    if (this.needsConfirmation && password !== confirm) {
       this.mismatch.set(true);
       return;
     }
     this.form.reset();
-    await this.dialog.close(password);
+    await this.dialog.close(this.changing ? { current, password } : password);
   };
 }

@@ -12,10 +12,13 @@ import { ConfigService } from "@bitwarden/common/platform/abstractions/config/co
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { MessagingService } from "@bitwarden/common/platform/abstractions/messaging.service";
 import { CipherArchiveService } from "@bitwarden/common/vault/abstractions/cipher-archive.service";
+import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { SyncService } from "@bitwarden/common/vault/abstractions/sync/sync.service.abstraction";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { ToastService } from "@bitwarden/components";
+import { SecondPasswordService } from "@bitwarden/vault";
 
+import { createLockedCardCipher } from "../../../autofill/spec/locked-card-fixtures";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 import { ImportUpgradeNavigationService } from "../../../tools/popup/settings/import/import-upgrade-navigation.service";
@@ -52,6 +55,8 @@ describe("VaultSettingsComponent", () => {
   const mockUserCanArchive$ = new BehaviorSubject<boolean>(false);
   const mockArchivedCiphers$ = new BehaviorSubject<CipherView[]>([]);
   const mockShowNudgeBadge$ = new BehaviorSubject<boolean>(false);
+  const cards = new BehaviorSubject<CipherView[]>([]);
+  const passwords = mock<SecondPasswordService>();
 
   const queryByTestId = (testId: string): DebugElement | null => {
     return fixture.debugElement.query(By.css(`[data-test-id="${testId}"]`));
@@ -68,6 +73,7 @@ describe("VaultSettingsComponent", () => {
     mockUserCanArchive$.next(false);
     mockArchivedCiphers$.next([]);
     mockShowNudgeBadge$.next(false);
+    cards.next([]);
 
     mockImportUpgradeNavigationService = mock<ImportUpgradeNavigationService>();
 
@@ -93,6 +99,11 @@ describe("VaultSettingsComponent", () => {
         { provide: ImportUpgradeNavigationService, useValue: mockImportUpgradeNavigationService },
         { provide: I18nService, useValue: { t: (key: string) => key } },
         { provide: CipherArchiveService, useValue: mockCipherArchiveService },
+        { provide: SecondPasswordService, useValue: passwords },
+        {
+          provide: CipherService,
+          useValue: mock<CipherService>({ cipherListViews$: () => cards }),
+        },
         {
           provide: NudgesService,
           useValue: { showNudgeBadge$: jest.fn().mockReturnValue(mockShowNudgeBadge$) },
@@ -122,6 +133,19 @@ describe("VaultSettingsComponent", () => {
     component = fixture.componentInstance;
     router = TestBed.inject(Router);
     jest.spyOn(router, "navigate");
+  });
+
+  it("explains when there are no editable locked cards and enables the action on sync", () => {
+    fixture.detectChanges();
+    const action = fixture.nativeElement.querySelector(
+      "#vault-settings_button_change-second-password",
+    );
+    expect(action.disabled).toBe(true);
+    expect(action.textContent).toContain("noEditableLockedCards");
+    cards.next([Object.assign(createLockedCardCipher(), { edit: true })]);
+    fixture.detectChanges();
+    expect(action.disabled).toBe(false);
+    expect(action.textContent).not.toContain("noEditableLockedCards");
   });
 
   describe("archive link", () => {

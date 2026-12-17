@@ -16,6 +16,7 @@ import {
 import { DialogService, ToastService } from "@bitwarden/components";
 
 import {
+  SecondPasswordChange,
   SecondPasswordComponent,
   SecondPasswordMode,
 } from "../components/second-password.component";
@@ -30,6 +31,14 @@ export class SecondPasswordService {
     const dialog = this.dialogs.open<string, SecondPasswordMode>(SecondPasswordComponent, {
       ariaModal: true,
       data: mode,
+    });
+    return firstValueFrom(dialog.closed);
+  }
+
+  promptChange(): Promise<SecondPasswordChange | undefined> {
+    const dialog = this.dialogs.open<SecondPasswordChange, "change">(SecondPasswordComponent, {
+      ariaModal: true,
+      data: "change",
     });
     return firstValueFrom(dialog.closed);
   }

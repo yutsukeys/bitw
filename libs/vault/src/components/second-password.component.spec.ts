@@ -2,6 +2,7 @@ import { TestBed } from "@angular/core/testing";
 import { mock } from "jest-mock-extended";
 
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
+import { SECOND_PASSWORD_MIN_LENGTH } from "@bitwarden/common/vault/second-password";
 import { DIALOG_DATA, DialogRef } from "@bitwarden/components";
 
 import { SecondPasswordComponent, SecondPasswordMode } from "./second-password.component";
@@ -9,7 +10,7 @@ import { SecondPasswordComponent, SecondPasswordMode } from "./second-password.c
 describe("SecondPasswordComponent", () => {
   const dialog = mock<DialogRef<string>>();
 
-  function setup(mode: SecondPasswordMode) {
+  function setup(mode: SecondPasswordMode | "change") {
     dialog.close.mockClear();
     TestBed.configureTestingModule({
       imports: [SecondPasswordComponent],
@@ -27,16 +28,37 @@ describe("SecondPasswordComponent", () => {
   it("requires six characters and confirmation on setup only", async () => {
     const fixture = setup("set");
     const component = fixture.componentInstance;
-    component["form"].setValue({ password: "short", confirm: "short" });
+    component["form"].patchValue({ password: "short", confirm: "short" });
     await component["submit"]();
-    component["form"].setValue({ password: "longer", confirm: "different" });
+    component["form"].patchValue({ password: "longer", confirm: "different" });
     await component["submit"]();
     expect(dialog.close).not.toHaveBeenCalled();
     expect(component["mismatch"]()).toBe(true);
-    component["form"].setValue({ password: "longer", confirm: "longer" });
+    component["form"].patchValue({ password: "longer", confirm: "longer" });
     await component["submit"]();
     expect(dialog.close).toHaveBeenCalledWith("longer");
     expect(component["form"].value.password).toBe("");
+  });
+
+  it("requires the current password and a matching new pair, then clears all three", async () => {
+    const fixture = setup("change");
+    const component = fixture.componentInstance;
+    expect(fixture.nativeElement.querySelectorAll('input[type="password"]')).toHaveLength(3);
+    const password = "a".repeat(SECOND_PASSWORD_MIN_LENGTH);
+    const short = password.slice(1);
+    const form = component["form"];
+    form.setValue({ current: "", password, confirm: password });
+    await component["submit"]();
+    form.setValue({ current: "old", password: short, confirm: short });
+    await component["submit"]();
+    form.setValue({ current: "old", password, confirm: "different" });
+    await component["submit"]();
+    expect(dialog.close).not.toHaveBeenCalled();
+    expect(component["mismatch"]()).toBe(true);
+    form.patchValue({ confirm: password });
+    await component["submit"]();
+    expect(dialog.close).toHaveBeenCalledWith({ current: "old", password });
+    expect(form.getRawValue()).toEqual({ current: "", password: "", confirm: "" });
   });
 
   it("shows the rejection message and requires a single nonempty entry on retry", async () => {

@@ -975,6 +975,40 @@
   "setCardSecondPassword": {
     "message": "Set a second password"
   },
+  "changeCardSecondPassword": {
+    "message": "Change second password"
+  },
+  "noEditableLockedCards": {
+    "message": "No locked cards you can edit in this account."
+  },
+  "currentCardSecondPassword": {
+    "message": "Current second password"
+  },
+  "confirmNewCardPassword": {
+    "message": "Confirm new password"
+  },
+  "changeCardSecondPasswordHint": {
+    "message": "At least $COUNT$ characters. Applies to all locked cards you can edit.",
+    "placeholders": {
+      "count": { "content": "$1", "example": "6" }
+    }
+  },
+  "changingCardSecondPassword": {
+    "message": "Saving cards… Keep this window open."
+  },
+  "cardPasswordChangeResult": {
+    "message": "Changed $CHANGED$ · Old password rejected $REJECTED$",
+    "placeholders": {
+      "changed": { "content": "$1", "example": "3" },
+      "rejected": { "content": "$2", "example": "1" }
+    }
+  },
+  "cardPasswordSaveFailures": {
+    "message": "Failed to save $COUNT$",
+    "placeholders": {
+      "count": { "content": "$1", "example": "1" }
+    }
+  },
   "cardSecondPasswordHint": {
     "message": "Use at least $COUNT$ characters. This password will unlock all locked cards in this account.",
     "placeholders": {
