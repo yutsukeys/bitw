@@ -1,6 +1,6 @@
 import { CommonModule } from "@angular/common";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
-import { ReactiveFormsModule } from "@angular/forms";
+import { FormControl, FormGroup, ReactiveFormsModule } from "@angular/forms";
 import { By } from "@angular/platform-browser";
 import { mock, MockProxy } from "jest-mock-extended";
 
@@ -182,6 +182,47 @@ describe("CardDetailsSectionComponent", () => {
     numberInput.nativeElement.dispatchEvent(new Event("input"));
 
     expect(component.cardDetailsForm.controls.brand.value).toBe("Visa");
+  });
+
+  describe("card suggestions", () => {
+    let name: FormControl<string | null>;
+
+    beforeEach(() => {
+      const form = new FormGroup({
+        itemDetails: new FormGroup({ name: new FormControl("") }),
+        cardDetails: component.cardDetailsForm,
+      });
+      name = form.controls.itemDetails.controls.name;
+    });
+
+    it("updates only its own suggestions and clears them when the number is removed", () => {
+      const { number, brand } = component.cardDetailsForm.controls;
+      number.setValue("4147 20");
+      expect([name.value, brand.value]).toEqual(["Chase", "Visa"]);
+      number.setValue("622202");
+      expect([name.value, brand.value]).toEqual(["ICBC", "UnionPay"]);
+      number.setValue("");
+      expect([name.value, brand.value]).toEqual(["", ""]);
+    });
+
+    it("respects edits, including clearing the name by hand", () => {
+      const { number, brand } = component.cardDetailsForm.controls;
+      number.setValue("414720");
+      name.markAsDirty();
+      name.setValue("");
+      brand.markAsDirty();
+      brand.setValue("Other");
+      number.setValue("622202");
+      expect([name.value, brand.value]).toEqual(["", "Other"]);
+    });
+
+    it("preserves prefilled values without requiring a user interaction", () => {
+      const { number, brand } = component.cardDetailsForm.controls;
+      name.setValue("Work");
+      brand.setValue("Maestro");
+      number.setValue("414720");
+      expect([name.value, brand.value]).toEqual(["Work", "Maestro"]);
+    });
   });
 
   it('displays brand heading text when "brand" is not "Other"', () => {

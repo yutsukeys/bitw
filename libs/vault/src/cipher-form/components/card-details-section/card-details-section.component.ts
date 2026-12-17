@@ -9,6 +9,7 @@ import { JslibModule } from "@bitwarden/angular/jslib.module";
 import { normalizeExpiryYearFormat } from "@bitwarden/common/autofill/utils";
 import { EventCollectionService, EventType } from "@bitwarden/common/dirt/event-logs";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
+import { detectCard } from "@bitwarden/common/vault/card-detect";
 import { CardView } from "@bitwarden/common/vault/models/view/card.view";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { findCardLock } from "@bitwarden/common/vault/second-password";
@@ -50,6 +51,8 @@ export class CardDetailsSectionComponent implements OnInit {
   protected readonly cardLock = inject(CardLockFormService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly secondPassword = this.cardLock ? inject(SecondPasswordService) : null;
+  private suggestedName?: string;
+  private suggestedBrand?: string;
 
   /** The original cipher */
   // FIXME(https://bitwarden.atlassian.net/browse/CL-903): Migrate to Signals
@@ -148,16 +151,6 @@ export class CardDetailsSectionComponent implements OnInit {
           return cipher;
         });
       });
-
-    this.cardDetailsForm.controls.number.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe((number) => {
-        const brand = CardView.getCardBrandByPatterns(number);
-
-        if (brand) {
-          this.cardDetailsForm.controls.brand.setValue(brand);
-        }
-      });
   }
 
   ngOnInit() {
@@ -172,6 +165,34 @@ export class CardDetailsSectionComponent implements OnInit {
 
     if (this.disabled) {
       this.cardDetailsForm.disable();
+    }
+
+    // Subscribe after hydration so opening an existing card never changes it.
+    this.cardDetailsForm.controls.number.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((number) => this.suggestCardDetails(number));
+  }
+
+  private suggestCardDetails(number: string | null) {
+    const { brand } = this.cardDetailsForm.controls;
+    const name = this.cardDetailsForm.parent?.get("itemDetails.name");
+    if (this.cardDetailsForm.disabled || this.cardLock?.sealed) {
+      return;
+    }
+    const next = detectCard(number, CardView.getCardBrandByPatterns);
+    // A control stays pristine when we set it, but becomes dirty even if the
+    // user deliberately clears it or types the exact same suggestion.
+    if (brand.pristine && (!brand.value || brand.value === this.suggestedBrand)) {
+      this.suggestedBrand = next.brand;
+      if (brand.value !== (next.brand ?? "")) {
+        brand.setValue(next.brand ?? "", { emitEvent: false });
+      }
+    }
+    if (name?.enabled && name.pristine && (!name.value || name.value === this.suggestedName)) {
+      this.suggestedName = next.issuer;
+      if (name.value !== (next.issuer ?? "")) {
+        name.setValue(next.issuer ?? "");
+      }
     }
   }
 
@@ -208,8 +229,12 @@ export class CardDetailsSectionComponent implements OnInit {
       expMonth: this.initialValues?.expMonth || "",
       expYear: this.initialValues?.expYear || "",
       code: this.initialValues?.code || "",
-      brand: CardView.getCardBrandByPatterns(this.initialValues?.number) || "",
+      brand: this.initialValues?.brand || "",
     });
+    if (this.initialValues?.number) {
+      this.suggestCardDetails(this.initialValues.number);
+      this.cardDetailsForm.updateValueAndValidity();
+    }
   }
 
   /** Get the section heading based on the card brand */

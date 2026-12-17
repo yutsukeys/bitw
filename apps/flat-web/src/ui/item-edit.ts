@@ -1,4 +1,5 @@
 import { html, nothing } from "lit";
+import { live } from "lit/directives/live.js";
 
 import { isCardLockField } from "@bitwarden/common/vault/second-password";
 
@@ -214,6 +215,8 @@ export class FlatItemEdit extends Light {
   /** A locked card opened with the second password during this edit ("Change" or switching the lock off). */
   declare opened: CardOpened | null;
   private dirty = false;
+  private nameEdited = false;
+  private brandEdited = false;
 
   constructor() {
     super();
@@ -246,6 +249,8 @@ export class FlatItemEdit extends Light {
 
   private async load(): Promise<void> {
     this.dirty = false;
+    this.nameEdited = false;
+    this.brandEdited = false;
     this.opened = null;
     this.error = null;
     this.loadError = null;
@@ -312,7 +317,13 @@ export class FlatItemEdit extends Light {
     obj: Record<string, unknown>,
     key: string,
     label: string,
-    opts: { type?: string; mono?: boolean; inputmode?: string; autocomplete?: string } = {},
+    opts: {
+      type?: string;
+      mono?: boolean;
+      inputmode?: string;
+      autocomplete?: string;
+      onInput?: () => void;
+    } = {},
   ) {
     return html`<label class="fld"
       ><span>${label}</span
@@ -323,8 +334,11 @@ export class FlatItemEdit extends Light {
         autocomplete=${opts.autocomplete ?? "off"}
         autocapitalize="off"
         spellcheck="false"
-        .value=${(obj[key] as string | null) ?? ""}
-        @input=${(e: Event) => (obj[key] = orNull((e.target as HTMLInputElement).value))}
+        .value=${live((obj[key] as string | null) ?? "")}
+        @input=${(e: Event) => {
+          obj[key] = orNull((e.target as HTMLInputElement).value);
+          opts.onInput?.();
+        }}
     /></label>`;
   }
 
@@ -537,7 +551,10 @@ export class FlatItemEdit extends Light {
           ><input
             .value=${d.name}
             autocomplete="off"
-            @input=${(e: Event) => (d.name = (e.target as HTMLInputElement).value)}
+            @input=${(e: Event) => {
+              this.nameEdited = true;
+              d.name = (e.target as HTMLInputElement).value;
+            }}
         /></label>
         ${d.type === "login" ? this.loginForm(d) : nothing}
         ${d.type === "card" ? this.cardForm(d) : nothing}
@@ -668,6 +685,22 @@ export class FlatItemEdit extends Light {
       </div>`;
   }
 
+  private async suggestCardDetails(d: ItemDraft): Promise<void> {
+    const { detectCard } = await import("@bitwarden/common/vault/card-detect");
+    // Read the latest input after loading, in case the user typed or left the form.
+    if (this.draft !== d || d.type !== "card" || !d.card) {
+      return;
+    }
+    const { brand, issuer } = detectCard(d.card.number);
+    if (!this.brandEdited && !this.original?.card?.brand) {
+      d.card.brand = brand ?? null;
+    }
+    if (!this.nameEdited && !this.original?.name) {
+      d.name = issuer ?? "";
+    }
+    this.requestUpdate();
+  }
+
   private cardForm(d: ItemDraft) {
     const c = d.card!;
     const sealed = this.wasLocked && !this.opened;
@@ -686,7 +719,11 @@ export class FlatItemEdit extends Light {
                 <button type="button" class="btn" @click=${this.changeLocked}>Change</button>
               </div>
             </div>`
-          : html`${this.text(c, "number", "Number", { mono: true, inputmode: "numeric" })}
+          : html`${this.text(c, "number", "Number", {
+              mono: true,
+              inputmode: "numeric",
+              onInput: () => void this.suggestCardDetails(d),
+            })}
             ${this.text(c, "code", "Security code", { mono: true, inputmode: "numeric" })}`
       }
       <label class="sw-row pad"
@@ -709,7 +746,10 @@ export class FlatItemEdit extends Light {
         <label class="fld"
           ><span>Brand</span
           ><select
-            @change=${(e: Event) => (c.brand = orNull((e.target as HTMLSelectElement).value))}
+            @change=${(e: Event) => {
+              this.brandEdited = true;
+              c.brand = orNull((e.target as HTMLSelectElement).value);
+            }}
           >
             <option value="" ?selected=${!c.brand}>—</option>
             ${BRANDS.map((b) => html`<option ?selected=${c.brand === b}>${b}</option>`)}
