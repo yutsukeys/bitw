@@ -1,6 +1,6 @@
-import { html, nothing, type TemplateResult } from "lit";
+import { html, nothing } from "lit";
 
-import type { ItemDetail, VaultCore } from "../core/types";
+import type { ItemDetail, RevealedCard, VaultCore } from "../core/types";
 
 import {
   copyText,
@@ -14,7 +14,14 @@ import {
   toast,
   typeNames,
 } from "./base";
-import { askMasterPassword, askSecondPassword, type CardSecrets, repromptPassed } from "./gates";
+import {
+  askMasterPassword,
+  askSecondPassword,
+  cardExpiry,
+  checkCardNote,
+  type CopyField,
+  repromptPassed,
+} from "./gates";
 import { icons, typeIcon } from "./icons";
 import { confirmAction } from "./prompt";
 
@@ -47,8 +54,8 @@ export class FlatItemView extends Light {
   declare detail: ItemDetail | null;
   declare error: string | null;
   declare shown: Set<string>;
-  /** A locked card's number and code, after the second password, for as long as this view lives. */
-  declare card: CardSecrets | null;
+  /** A locked card's secrets, after the second password, for as long as this view lives. */
+  declare card: RevealedCard | null;
   declare totp: { code: string; remaining: number; period: number } | null;
   declare historyOpen: boolean;
   declare busy: boolean;
@@ -110,7 +117,12 @@ export class FlatItemView extends Light {
       if (generation !== this.generation) {
         return;
       }
-      if (this.detail && this.detail.revisionDate !== detail.revisionDate) {
+      if (
+        this.detail &&
+        (this.detail.revisionDate !== detail.revisionDate ||
+          !!this.detail.card?.locked !== !!detail.card?.locked) &&
+        this.card?.revisionDate !== detail.revisionDate
+      ) {
         this.forget();
       }
       this.detail = detail;
@@ -173,25 +185,60 @@ export class FlatItemView extends Light {
     }
   }
 
-  private async revealCard(field?: "number" | "code"): Promise<void> {
-    const original = this.detail;
+  private async revealCard(field?: CopyField): Promise<void> {
+    const labels = {
+      number: "Number copied",
+      code: "Security code copied",
+      expiry: "Expiry copied",
+    };
     const opened = await askSecondPassword(
       this.core,
       this.itemId,
-      field
-        ? {
-            field,
-            label: field === "number" ? "Number copied" : "Security code copied",
-          }
-        : undefined,
+      field && { field, label: labels[field] },
     );
-    if (opened && this.isConnected && original?.revisionDate === this.detail?.revisionDate) {
-      this.card = { number: opened.number, code: opened.code };
-      this.shown = new Set([...this.shown, "number", "code"]);
+    if (
+      opened &&
+      this.isConnected &&
+      this.detail?.card?.locked &&
+      (opened.revisionDate === this.detail.revisionDate || this.detail.card.locked.legacy)
+    ) {
+      this.card = opened;
+      this.shown = new Set([...this.shown, "number", "code", "expiry"]);
       if (field === "code" && !opened.code) {
         toast("No security code saved");
+      } else if (field === "expiry" && !cardExpiry(opened)) {
+        toast("No expiry saved");
       }
     }
+  }
+
+  private async confirmCard(): Promise<void> {
+    const card = this.card;
+    if (card?.confirm) {
+      await this.act(
+        async () => {
+          await card.confirm?.();
+          if (card === this.card) {
+            this.card = { ...card, confirm: undefined };
+          }
+        },
+        "Password confirmed on this device",
+        false,
+      );
+    }
+  }
+
+  private async setLocked(locked: boolean): Promise<void> {
+    await this.act(
+      async () => {
+        this.card = null;
+        await this.core.setCardLocked(this.itemId, locked);
+        await this.load();
+        this.shown = new Set(locked ? [] : ["number", "code"]);
+      },
+      "Saved on this device",
+      false,
+    );
   }
 
   private async edit(): Promise<void> {
@@ -416,74 +463,88 @@ export class FlatItemView extends Light {
     )}`;
   }
 
+  private lockedRow(label: string, mask: string, field: CopyField) {
+    return html`<div class="f">
+      <div class="kv">
+        <span class="k"
+          >${label} <span class="lk" title="Locked with second password">${icons.lock}</span></span
+        >
+        <span class="v mono">${mask}</span>
+      </div>
+      <button
+        class="icon"
+        aria-label="Show ${label.toLowerCase()}"
+        @click=${() => this.revealCard()}
+      >
+        ${icons.eye}
+      </button>
+      <button
+        class="icon"
+        aria-label="Copy ${label.toLowerCase()}"
+        @click=${() => this.revealCard(field)}
+      >
+        ${icons.copy}
+      </button>
+    </div>`;
+  }
+
   private cardRows(d: ItemDetail) {
     const c = d.card;
     if (!c) {
       return nothing;
     }
-    const exp =
-      c.expMonth || c.expYear
-        ? [c.expMonth?.padStart(2, "0"), c.expYear].filter((s) => s).join(" / ")
-        : null;
-    let number: TemplateResult | typeof nothing;
-    let code: TemplateResult | typeof nothing;
-    if (c.locked && !this.card) {
-      const lockMark = html`<span class="lk" title="Locked with the second password"
-        >${icons.lock}</span
-      >`;
-      number = html`<div class="f">
-        <div class="kv">
-          <span class="k">Number ${lockMark}</span>
-          <span class="v mono">•••• ${c.locked.last6}</span>
-        </div>
-        <button
-          class="icon"
-          aria-label="Show number and security code"
-          @click=${() => this.revealCard()}
-        >
-          ${icons.eye}
-        </button>
-        <button class="icon" aria-label="Copy number" @click=${() => this.revealCard("number")}>
-          ${icons.copy}
-        </button>
-      </div>`;
-      code = html`<div class="f">
-        <div class="kv">
-          <span class="k">Security code ${lockMark}</span>
-          <span class="v mono">•••</span>
-        </div>
-        <button
-          class="icon"
-          aria-label="Show number and security code"
-          @click=${() => this.revealCard()}
-        >
-          ${icons.eye}
-        </button>
-        <button
-          class="icon"
-          aria-label="Copy security code"
-          @click=${() => this.revealCard("code")}
-        >
-          ${icons.copy}
-        </button>
-      </div>`;
-    } else {
-      const n = c.locked ? this.card!.number : c.number;
-      const cv = c.locked ? this.card!.code : c.code;
-      number = this.row("Number", n ? formatCardNumber(n) : null, {
-        secret: "number",
-        mono: true,
-        copy: "Number copied",
-        copyValue: n,
-      });
-      code = this.row("Security code", cv, {
-        secret: "code",
-        mono: true,
-        copy: "Security code copied",
-      });
+    const values = this.card ?? c;
+    const masked = c.locked && !this.card;
+    return html`${this.row("Cardholder", c.cardholderName, { copy: "Name copied" })}
+    ${
+      masked
+        ? this.lockedRow("Number", `•••• ${c.locked?.last4}`, "number")
+        : this.row("Number", values.number ? formatCardNumber(values.number) : null, {
+            secret: "number",
+            mono: true,
+            copy: "Number copied",
+            copyValue: values.number,
+          })
     }
-    return html`${this.row("Cardholder", c.cardholderName, { copy: "Name copied" })} ${number}
-    ${this.row("Brand", c.brand, {})} ${this.row("Expires", exp, { copy: "Expiry copied" })} ${code}`;
+    ${this.row("Brand", c.brand, {})}
+    ${
+      masked
+        ? this.lockedRow("Expiry", "•• / ••••", "expiry")
+        : this.row("Expiry", cardExpiry(values), {
+            secret: c.locked ? "expiry" : undefined,
+            copy: "Expiry copied",
+          })
+    }
+    ${
+      masked
+        ? this.lockedRow("Security code", "•••", "code")
+        : this.row("Security code", values.code, {
+            secret: "code",
+            mono: true,
+            copy: "Security code copied",
+          })
+    }
+    ${
+      this.card?.confirm
+        ? html`<div class="f">
+            <p class="hint grow">${checkCardNote}</p>
+            <button class="btn" ?disabled=${this.busy} @click=${this.confirmCard}>
+              That's right
+            </button>
+          </div>`
+        : nothing
+    }
+    ${this.card?.migrationPending ? html`<p class="hint pad">Couldn’t update this older card. It stays in its original format.</p>` : nothing}
+    ${
+      c.locked?.legacy
+        ? nothing
+        : html`<div class="f">
+            <span class="hint grow">On this device</span>
+            <button class="link" ?disabled=${this.busy} @click=${() => this.setLocked(!c.locked)}>
+              ${c.locked ? "Not locked" : "Locked with second password"}
+            </button>
+          </div>`
+    }`;
   }
 
   private identityRows(d: ItemDetail) {

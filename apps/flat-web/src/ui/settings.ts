@@ -2,7 +2,7 @@ import { html, nothing } from "lit";
 
 import type { ServerId, VaultCore } from "../core/types";
 
-import { errorText, Light, relTime, serverLabel, toast } from "./base";
+import { confirmCardHelp, errorText, Light, relTime, serverLabel, toast } from "./base";
 import { secondPasswordRule } from "./gates";
 import { confirmAction, openPrompt } from "./prompt";
 
@@ -48,17 +48,30 @@ export class FlatSettings extends Light {
   }
 
   private async changeSecond(): Promise<void> {
+    if (!this.core.hasCardCheck()) {
+      return;
+    }
     let result: { changed: number; failed: number } | null = null;
+    const cards = this.core.items().filter((i) => i.type === "card" && !i.organizationName);
     const ok = await openPrompt({
       title: "Change second password",
-      message: "Use at least 6 characters. Keep your old password until all cards are updated.",
+      message:
+        "Select only cards locked with the current password. Selecting a plain card will scramble its real details. Unchecked cards stay unchanged.",
+      choices: cards.map((c) => ({
+        id: c.id,
+        label: [c.name, c.subtitle, c.deleted ? "Trash" : null].filter(Boolean).join(" · "),
+        checked: c.cardLocked,
+      })),
       fields: [
         { name: "old", label: "Current second password" },
-        { name: "a", label: "New second password", autocomplete: "new-password" },
+        { name: "a", label: "New second password (6+ characters)", autocomplete: "new-password" },
         { name: "b", label: "Repeat new password", autocomplete: "new-password" },
       ],
       confirmLabel: "Change",
-      submit: ({ old, a, b }) => {
+      submit: ({ old, a, b }, _signal, selected) => {
+        if (!selected.length) {
+          return "Select at least one card.";
+        }
         if (!old) {
           return "Enter the current second password.";
         }
@@ -66,7 +79,7 @@ export class FlatSettings extends Light {
         if (rule) {
           return rule;
         }
-        return this.core.changeSecondPassword(old, a).then(
+        return this.core.changeSecondPassword(old, a, selected).then(
           (r) => {
             if (r.changed === 0) {
               return "No cards changed. Check your current password and connection.";
@@ -74,7 +87,10 @@ export class FlatSettings extends Light {
             result = r;
             return null;
           },
-          (err) => errorText(err),
+          (err) => {
+            this.requestUpdate();
+            return errorText(err);
+          },
         );
       },
     });
@@ -86,6 +102,23 @@ export class FlatSettings extends Light {
       if (!this.partialChange) {
         toast(`Changed on ${r.changed} ${r.changed === 1 ? "card" : "cards"}`);
       }
+      this.requestUpdate();
+    }
+  }
+
+  private async undoChange(): Promise<void> {
+    const ok = await openPrompt({
+      title: "Undo last change?",
+      message:
+        "This restores the previous second password and replaces the number, security code and expiry on the selected cards. Any later edits to those details will be lost.",
+      confirmLabel: "Undo",
+      danger: true,
+      submit: () => this.core.undoLastSecondPasswordChange().then(() => null, errorText),
+    });
+    if (ok) {
+      this.partialChange = null;
+      this.requestUpdate();
+      toast("Restored previous card details and second password");
     }
   }
 
@@ -107,6 +140,9 @@ export class FlatSettings extends Light {
       ? AUTO_LOCK
       : [...AUTO_LOCK, { value: minutes, label: `${minutes} minutes` }];
     const hasSecond = this.core.hasSecondPassword();
+    const confirmed = this.core.hasCardCheck();
+    const lastChange = this.core.lastSecondPasswordChange();
+    const hasCards = this.core.items().some((i) => i.type === "card" && !i.organizationName);
     return html`<header class="bar"><span class="title">Settings</span></header>
       <div class="scroll">
         <div class="f">
@@ -144,12 +180,24 @@ export class FlatSettings extends Light {
           <div class="kv">
             <span class="k">Second password</span>
             <span class="v"
-              >${hasSecond ? "Set for locked cards" : "Set when you lock your first card"}</span
+              >${hasSecond ? (confirmed ? "Confirmed on this device" : "Unconfirmed on this device") : "Set when you lock your first card"}</span
             >
           </div>
-          ${hasSecond ? html`<button class="btn" @click=${this.changeSecond}>Change</button>` : nothing}
+          ${hasCards ? html`<button class="btn" ?disabled=${!confirmed} @click=${this.changeSecond}>Change</button>` : nothing}
         </div>
+        ${hasCards && !confirmed ? html`<p class="hint pad">${confirmCardHelp}</p>` : nothing}
         ${this.partialChange ? html`<p class="err pad" role="alert">${this.partialChange}</p>` : nothing}
+        ${
+          lastChange
+            ? html`<div class="f">
+                <div class="kv">
+                  <span class="k">Local backup</span
+                  ><span class="v">${lastChange.toLocaleString()}</span>
+                </div>
+                <button class="btn" @click=${this.undoChange}>Undo last change</button>
+              </div>`
+            : nothing
+        }
         <div class="acts pad">
           <button class="btn" @click=${() => this.core.lock()}>Lock vault</button>
           <button class="btn danger" @click=${this.logout}>Log out</button>

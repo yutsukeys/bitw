@@ -258,7 +258,7 @@ export class FlatList extends Light {
       </span>
       <span class="txt">
         <span class="t"
-          >${i.name}${i.cardLocked ? html` <span class="tag" title="Number and code need the second password">${icons.lock}</span>` : nothing}</span
+          >${i.name}${i.cardLocked ? html` <span class="tag" title="Number, security code and expiry need the second password">${icons.lock}</span>` : nothing}</span
         >
         ${meta ? html`<span class="s">${meta}</span>` : nothing}
       </span>

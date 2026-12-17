@@ -3,11 +3,15 @@ import { PureCrypto, PublicKeyEncryptionAlgorithm } from "@bitwarden/sdk-interna
 // Exercise the same public entry point as the PWA, in an isolated test bundle.
 // eslint-disable-next-line no-restricted-imports
 import { createVaultCore } from "../../src/core";
+// eslint-disable-next-line no-restricted-imports
+import { buildCard, storedSecrets } from "../../src/core/card-lock";
 
 declare global {
   interface Window {
     core: ReturnType<typeof createVaultCore>;
     fixture: typeof fixture;
+    buildCard: typeof buildCard;
+    storedSecrets: typeof storedSecrets;
   }
 }
 
@@ -32,3 +36,5 @@ function fixture(email: string, password: string) {
 
 window.core = createVaultCore();
 window.fixture = fixture;
+window.buildCard = buildCard;
+window.storedSecrets = storedSecrets;

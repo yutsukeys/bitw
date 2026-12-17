@@ -175,7 +175,8 @@ input[type="checkbox"]:not(.sw) {
   width: 100%;
   min-height: 44px;
 }
-.btn:disabled {
+.btn:disabled,
+input.sw:disabled {
   opacity: 0.55;
   cursor: default;
 }
@@ -980,6 +981,23 @@ flat-prompt .scrim {
 }
 .sheet .acts {
   padding-top: 4px;
+}
+.prompt-choices {
+  max-height: 26dvh;
+  flex: none;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+}
+.prompt-choices label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.prompt-choices label + label {
+  border-top: 1px solid var(--line);
 }
 .sheet .acts .btn {
   min-width: 88px;

@@ -15,6 +15,7 @@ export interface PromptOptions {
   message?: string;
   /** No fields = a confirmation. */
   fields?: PromptField[];
+  choices?: { id: string; label: string; checked: boolean }[];
   confirmLabel?: string;
   danger?: boolean;
   /**
@@ -24,6 +25,7 @@ export interface PromptOptions {
   submit?: (
     values: Record<string, string>,
     signal: AbortSignal,
+    selected: string[],
   ) => Promise<string | null> | string | null;
 }
 
@@ -92,7 +94,11 @@ export class FlatPrompt extends Light {
     for (const input of this.querySelectorAll<HTMLInputElement>("input[name]")) {
       values[input.name] = input.value;
     }
-    const result = this.opts.submit?.(values, this.lifetime.signal) ?? null;
+    const selected = Array.from(
+      this.querySelectorAll<HTMLInputElement>("input[type=checkbox]:checked"),
+      (input) => input.value,
+    );
+    const result = this.opts.submit?.(values, this.lifetime.signal, selected) ?? null;
     if (typeof result === "string") {
       this.error = result;
       return;
@@ -160,6 +166,24 @@ export class FlatPrompt extends Light {
                 @input=${() => (this.error = null)}
             /></label>`,
         )}
+        ${
+          o.choices
+            ? html`<div class="prompt-choices" role="group" aria-label="Cards to update">
+                ${o.choices.map(
+                  (choice) =>
+                    html`<label>
+                      <input
+                        type="checkbox"
+                        value=${choice.id}
+                        .checked=${choice.checked}
+                        ?disabled=${this.busy}
+                      />
+                      <span class="grow">${choice.label}</span>
+                    </label>`,
+                )}
+              </div>`
+            : nothing
+        }
         ${this.error ? html`<p class="err" role="alert">${this.error}</p>` : nothing}
         <div class="acts">
           <button

@@ -1,7 +1,7 @@
 import { html, nothing } from "lit";
 import { live } from "lit/directives/live.js";
 
-import { isCardLockField } from "@bitwarden/common/vault/second-password";
+import { canHideExpiry, isLegacyCardLockField } from "@bitwarden/common/vault/second-password";
 
 import type {
   CardLockChange,
@@ -12,7 +12,7 @@ import type {
   VaultCore,
 } from "../core/types";
 
-import { errorText, goBack, Light, navigate, toast, typeNames } from "./base";
+import { confirmCardHelp, errorText, goBack, Light, navigate, toast, typeNames } from "./base";
 import "./generator";
 import {
   askMasterPassword,
@@ -229,7 +229,7 @@ export class FlatItemEdit extends Light {
     this.busy = false;
     this.showPassword = false;
     this.generator = false;
-    this.lockOn = false;
+    this.lockOn = true;
     this.opened = null;
   }
 
@@ -257,7 +257,7 @@ export class FlatItemEdit extends Light {
     if (!this.itemId) {
       this.original = null;
       this.draft = newDraft(this.newType ?? "login", null);
-      this.lockOn = false;
+      this.lockOn = true;
       return;
     }
     const id = this.itemId;
@@ -381,7 +381,7 @@ export class FlatItemEdit extends Light {
     const on = input.checked;
     if (!on && this.wasLocked && !this.opened) {
       input.checked = true;
-      const opened = await askSecondPassword(this.core, this.itemId!, "edit");
+      const opened = await this.openForEdit();
       if (!opened) {
         return;
       }
@@ -392,10 +392,31 @@ export class FlatItemEdit extends Light {
   }
 
   private async changeLocked(): Promise<void> {
-    const opened = await askSecondPassword(this.core, this.itemId!, "edit");
+    const opened = await this.openForEdit();
     if (opened) {
       this.fillOpened(opened);
     }
+  }
+
+  private async openForEdit() {
+    if (!this.core.hasCardCheck()) {
+      this.error = confirmCardHelp;
+      return null;
+    }
+    const opened = await askSecondPassword(this.core, this.itemId!, "edit");
+    if (!opened || !this.isConnected) {
+      return null;
+    }
+    if (opened.migrationPending) {
+      this.error =
+        "Couldn’t update the older card. Check your connection and card details before editing.";
+      return null;
+    }
+    if (opened.confirm) {
+      this.error = confirmCardHelp;
+      return null;
+    }
+    return opened;
   }
 
   private fillOpened(opened: CardOpened): void {
@@ -403,8 +424,10 @@ export class FlatItemEdit extends Light {
       return;
     }
     this.opened = opened;
-    this.draft!.card!.number = opened.number;
-    this.draft!.card!.code = opened.code;
+    this.draft.card.number = opened.number;
+    this.draft.card.code = opened.code;
+    this.draft.card.expMonth = opened.expMonth;
+    this.draft.card.expYear = opened.expYear;
   }
 
   /** What the card's lock becomes on save; null when the user cancelled a prompt. */
@@ -418,7 +441,9 @@ export class FlatItemEdit extends Light {
       }
       if (
         (card.number ?? null) === this.opened.number &&
-        (card.code ?? null) === (this.opened.code ?? null)
+        card.code === this.opened.code &&
+        card.expMonth === this.opened.expMonth &&
+        card.expYear === this.opened.expYear
       ) {
         return { mode: "keep" };
       }
@@ -446,7 +471,7 @@ export class FlatItemEdit extends Light {
       this.error = "Enter a name.";
       return;
     }
-    if (d.fields.some(isCardLockField)) {
+    if (d.fields.some(isLegacyCardLockField)) {
       this.error = "That field name is reserved for the card lock.";
       return;
     }
@@ -480,7 +505,7 @@ export class FlatItemEdit extends Light {
         }
         out.card =
           lock.mode === "keep"
-            ? { ...d.card, number: null, code: null, lock }
+            ? { ...d.card, number: null, code: null, expMonth: null, expYear: null, lock }
             : { ...d.card, lock };
       }
       if (!this.isConnected) {
@@ -704,19 +729,27 @@ export class FlatItemEdit extends Light {
   private cardForm(d: ItemDraft) {
     const c = d.card!;
     const sealed = this.wasLocked && !this.opened;
+    const unconfirmed = this.wasLocked && !this.core.hasCardCheck();
     const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
     const month = c.expMonth ? c.expMonth.padStart(2, "0") : "";
     return html`${this.text(c, "cardholderName", "Cardholder name", { autocomplete: "off" })}
       ${
         sealed
           ? html`<div class="fld locked">
-              <span>Number and security code</span>
+              <span>Number, security code and expiry</span>
               <div class="with-acts">
                 <span class="lockline"
                   >${icons.lock}
-                  Locked${this.original?.card?.locked?.last6 ? ` · ends ${this.original.card.locked.last6}` : ""}</span
+                  Locked${this.original?.card?.locked?.last4 ? ` · ends ${this.original.card.locked.last4}` : ""}</span
                 >
-                <button type="button" class="btn" @click=${this.changeLocked}>Change</button>
+                <button
+                  type="button"
+                  class="btn"
+                  ?disabled=${unconfirmed}
+                  @click=${this.changeLocked}
+                >
+                  Change
+                </button>
               </div>
             </div>`
           : html`${this.text(c, "number", "Number", {
@@ -727,21 +760,27 @@ export class FlatItemEdit extends Light {
             ${this.text(c, "code", "Security code", { mono: true, inputmode: "numeric" })}`
       }
       <label class="sw-row pad"
-        ><span>Lock number and security code with second password</span
-        ><input type="checkbox" class="sw" .checked=${this.lockOn} @change=${this.onLockSwitch}
+        ><span>Lock number, security code and expiry with second password</span
+        ><input
+          type="checkbox"
+          class="sw"
+          .checked=${this.lockOn}
+          ?disabled=${unconfirmed}
+          @change=${this.onLockSwitch}
       /></label>
+      ${unconfirmed ? html`<p class="hint pad">${confirmCardHelp}</p>` : nothing}
       ${
         this.lockOn && !this.wasLocked
           ? html`<p class="hint pad">
               ${
-                this.core.hasSecondPassword()
+                this.core.hasSecondPassword() && this.core.hasCardCheck()
                   ? "Saving asks for your second password."
-                  : "Saving asks you to set a second password (twice). Without it, the number and code can't be recovered."
+                  : "Enter your second password twice when you save."
               }
             </p>`
           : nothing
       }
-      ${!this.lockOn && this.wasLocked ? html`<p class="hint pad">Saving stores the number and code without the second password.</p>` : nothing}
+      ${!this.lockOn && this.wasLocked ? html`<p class="hint pad">Saving removes the second password from these card details.</p>` : nothing}
       <div class="two">
         <label class="fld"
           ><span>Brand</span
@@ -756,19 +795,34 @@ export class FlatItemEdit extends Light {
             ${c.brand && !BRANDS.includes(c.brand) ? html`<option selected>${c.brand}</option>` : nothing}
           </select></label
         >
-        <div class="two tight">
-          <label class="fld"
-            ><span>Month</span
-            ><select
-              @change=${(e: Event) => (c.expMonth = orNull((e.target as HTMLSelectElement).value))}
-            >
-              <option value="" ?selected=${!month}>—</option>
-              ${months.map((m) => html`<option ?selected=${month === m}>${m}</option>`)}
-            </select></label
-          >
-          ${this.text(c, "expYear", "Year", { inputmode: "numeric" })}
-        </div>
-      </div>`;
+        ${
+          sealed
+            ? nothing
+            : html`<div class="two tight">
+                <label class="fld"
+                  ><span>Month</span
+                  ><select
+                    @change=${(e: Event) => {
+                      c.expMonth = orNull((e.target as HTMLSelectElement).value);
+                      this.requestUpdate();
+                    }}
+                  >
+                    <option value="" ?selected=${!month}>—</option>
+                    ${months.map((m) => html`<option ?selected=${month === m}>${m}</option>`)}
+                  </select></label
+                >
+                ${this.text(c, "expYear", "Year", { inputmode: "numeric", onInput: () => this.requestUpdate() })}
+              </div>`
+        }
+      </div>
+      ${
+        this.lockOn && !sealed && !canHideExpiry(c.expMonth, c.expYear)
+          ? html`<p class="hint pad">
+              Only complete expiry dates from 2020 to 2059 are hidden. Other dates are saved as
+              entered.
+            </p>`
+          : nothing
+      }`;
   }
 
   private identityForm(d: ItemDraft) {

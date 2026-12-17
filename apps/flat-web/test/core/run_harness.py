@@ -125,8 +125,7 @@ SUMMARY_JS = """() => {
 
 def run_card_flow(page, prefix, quick):
     """Create a locked card, reveal, keep/re-lock edits, change the second password and back, delete."""
-    has_second = ev(page, "() => core.hasSecondPassword()")
-    check(not has_second, "existing locks prevent an isolated rotation test")
+    has_second = ev(page, "() => core.hasCardCheck() && core.hasSecondPassword()")
     name = f"{prefix} card (test)"
     draft = {"id": None, "type": "card", "name": name, "notes": None, "favorite": False, "folderId": None,
              "fields": [{"name": "note", "value": "plain", "type": 0}], "login": None, "identity": None,
@@ -139,13 +138,13 @@ def run_card_flow(page, prefix, quick):
 
     def list_shows_lock():
         s = ev(page, "(id) => core.items().find(i => i.id === id)", card_id)
-        check(s["cardLocked"] and s["subtitle"] == "Visa, *111111", "missing last six or lock")
-    step("card: list shows last six and locked", list_shows_lock)
+        check(s["cardLocked"] and s["subtitle"] == "Visa, *1111", "missing last four or lock")
+    step("card: list shows last four and locked", list_shows_lock)
 
     def detail_hides():
         d = ev(page, "(id) => core.item(id)", card_id)
-        check(d["card"]["number"] is None and d["card"]["code"] is None, "number/code exposed")
-        check(d["card"]["locked"] == {"last6": "111111"}, "missing lock")
+        check(all(d["card"][key] is None for key in ("number","code","expMonth","expYear")), "secrets exposed")
+        check(d["card"]["locked"] == {"last4": "1111", "legacy": False}, "missing lock")
         check([f["name"] for f in d["fields"]] == ["note"], "envelope listed as a custom field")
     step("card: detail hides number/CVV, no envelope field", detail_hides)
 
@@ -154,7 +153,7 @@ def run_card_flow(page, prefix, quick):
 
     def reveal_ok(expect_number="4111111111111111", pw=SECOND_PW):
         def f():
-            ok = ev(page, "async ([id, p, n]) => { const r = await core.revealCard(id, p); return r != null && r.number === n && r.code === '123'; }",
+            ok = ev(page, "async ([id, p, n]) => { const r = await core.revealCard(id, p); return r != null && r.number === n && r.code === '123' && r.expMonth === '12' && r.expYear === '2031'; }",
                     [card_id, pw, expect_number])
             check(ok, "reveal did not return the values")
         return f
@@ -182,10 +181,10 @@ def run_card_flow(page, prefix, quick):
           const c = v.ciphers.find(c => c.id === id);
           const raw = JSON.stringify(c);
           if ([pw, '4111111111111111', 'Test Holder', 'flat:second-password'].some(s => raw.includes(s))) return false;
-          if (c.card?.number || c.card?.code) return false;
           // The SDK can seal everything into one data blob or encrypt each field separately.
           if (c.data && !c.name && !c.fields?.length) return typeof c.data === 'string' && c.data.length > 100;
-          return c.fields?.length === 2 && c.fields.every(f =>
+          return ['number','code','expMonth','expYear'].every(k => /^[27][.]/.test(c.card?.[k]))
+            && c.fields?.length === 1 && c.fields.every(f =>
             [f.name,f.value].every(x => typeof x === 'string' && /^[27][.]/.test(x)));
         }""", [card_id, SECOND_PW])
         check(safe, "unexpected stored card format")
@@ -214,7 +213,7 @@ def run_card_flow(page, prefix, quick):
         ev(page, "(d) => core.save(d)", draft2)
         reveal_ok("5555555555554444")()
         s = ev(page, "(id) => core.items().find(i => i.id === id)", card_id)
-        check(s["subtitle"] == "Visa, *554444", "incorrect subtitle")
+        check(s["subtitle"] == "Visa, *4444", "incorrect subtitle")
     step("card: re-lock with a new number", relock)
 
     def wrong_lock():
@@ -229,14 +228,14 @@ def run_card_flow(page, prefix, quick):
     step("card: save with wrong second password -> SecondPasswordWrong", wrong_lock)
 
     def change_and_back():
-        check(ev(page, "(id) => core.items().filter(i => i.cardLocked).every(i => i.id === id && i.name.endsWith('(test)'))", card_id), "unrelated lock present")
-        r = ev(page, "([a, b]) => core.changeSecondPassword(a, b)", [SECOND_PW, SECOND_PW_2])
+        check(ev(page, "(id) => core.items().some(i => i.cardLocked && i.id === id && i.name.endsWith('(test)'))", card_id), "unrelated lock present")
+        r = ev(page, "([a, b, id]) => core.changeSecondPassword(a, b, [id])", [SECOND_PW, SECOND_PW_2, card_id])
         print(f"    change -> {r}", flush=True)
         check(r == {"changed": 1, "failed": 0}, f"changed {r}")
         ev(page, "() => core.sync()")
         reveal_ok("5555555555554444", SECOND_PW_2)()
         check(ev(page, "([id, p]) => core.revealCard(id, p)", [card_id, SECOND_PW]) is None, "old password still works")
-        r2 = ev(page, "([a, b]) => core.changeSecondPassword(a, b)", [SECOND_PW_2, SECOND_PW])
+        r2 = ev(page, "([a, b, id]) => core.changeSecondPassword(a, b, [id])", [SECOND_PW_2, SECOND_PW, card_id])
         print(f"    change back -> {r2}", flush=True)
         check(r2 == r, f"changed back {r2}")
         ev(page, "() => core.sync()")

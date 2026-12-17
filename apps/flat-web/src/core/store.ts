@@ -1,6 +1,7 @@
 /**
  * A small key-value store in IndexedDB. It only ever holds what the server holds or sends (encrypted
- * vault, wrapped keys, tokens) plus settings; decrypted data and keys stay in memory.
+ * vault, wrapped keys, tokens, encrypted cards for undo) plus settings and device-local choices and checks.
+ * Decrypted data and keys stay in memory.
  */
 const DB_NAME = "flat-web";
 const STORE = "kv";
@@ -21,9 +22,12 @@ export class KeyValueStore {
   }
 
   /** A session and its first snapshot must belong to the same account even after a crash. */
-  async saveAccount(session: unknown, vault: unknown): Promise<void> {
+  async saveAccount(session: unknown, vault: unknown, clearKey?: string): Promise<void> {
     await this.request("readwrite", (store) => {
       if (session == null) {
+        if (clearKey) {
+          store.delete(clearKey);
+        }
         store.delete("session");
         return store.delete("vault");
       }

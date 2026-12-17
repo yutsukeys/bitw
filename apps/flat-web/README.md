@@ -27,6 +27,7 @@ Only `?mock=1` selects the demo. It is marked **Demo**, starts locked and resets
 | `state=loggedOut` | Start at server selection. Use an address containing `2fa`, `newdevice` or `fido` to trigger a challenge. |
 | `state=unlocked`  | Browse immediately.                                                                                       |
 | `nosecond=1`      | Start with ordinary cards to test first-time setup.                                                       |
+| `fresh=1`         | Start with no device choices or password check.                                                           |
 | `offline=1`       | Make sync fail while keeping the sample vault available.                                                  |
 | `delay=100`       | Set the default mock response delay in milliseconds.                                                      |
 
@@ -35,10 +36,12 @@ From the repository root, with Python Playwright and its WebKit and Chromium bro
 ```powershell
 node apps/flat-web/build.mjs
 node node_modules/typescript/bin/tsc -p apps/flat-web
-py apps/flat-web/src/ui/check.py
+node apps/flat-web/test/core/build-harness.mjs
+py -3 apps/flat-web/test/core/test_local.py
+py -3 apps/flat-web/src/ui/check.py
 ```
 
-The check launches a temporary loopback server, verifies real SDK startup and service worker installation in a clean profile, then uses mock data for all interactions. It checks iPhone 15 WebKit and desktop Chromium in both themes. Screenshots go to `apps/flat-web/test-results/` or the directory passed as the first argument. The test grants clipboard write permission to the Chromium test origin.
+The core checks use the SDK with intercepted requests, including card creation, edits, password changes and logout. The UI check launches a temporary loopback server, verifies real SDK startup and service worker installation in a clean profile, then uses mock data for all interactions. It checks iPhone 15 WebKit and desktop Chromium in both themes. Screenshots go to `apps/flat-web/test-results/` or the directory passed as the first argument. The test grants clipboard write permission to the Chromium test origin.
 
 ## Build and update behavior
 
@@ -48,4 +51,18 @@ The esbuild file loader generates URL exports for the SIMD and MVP imports in [s
 
 Every file except `index.html` and `sw.js` has a content hash, including the manifest and icons. Registration uses `updateViaCache: "none"`. The worker installs a complete offline shell including both SDK variants. It tries the network first for the page, serves only named shell assets from cache and ignores all proxy routes. Returning to the foreground checks for updates. A new worker can take over immediately, while an unlocked session can reload from Settings without interrupting an edit.
 
-The UI keeps the card number and security code in the current view after a successful reveal or copy. Navigating away or locking drops them. During a change to an existing locked card, the editor holds the entered password in memory for the pending save so the core can re-lock or remove the lock. Closing the edit discards it. Metadata-only edits use the core's `keep` mode.
+## Card locks
+
+New cards and cards without a local choice start locked. In the item view, **Not locked** and **Locked with second password** only change how this device interprets the stored fields. To actually add or remove encryption, use **Edit** and save with the switch on or off.
+
+The shared card lock module transforms the number, security code and complete expiry dates in 2020–2059. Other clients see ordinary card fields and may fill the stored values. A verified legacy unlock replaces the old custom field on writable cards. If the save fails, the original stays readable and conversion is retried on the next reveal.
+
+The per-account choices and password check live in IndexedDB and are removed on logout. On a new device even a wrong password can yield plausible details. Compare the result with the physical card before choosing **That's right**. A reveal or copy lasts for that view. The editor keeps the password in memory for its pending save. Leaving the screen or locking drops those values.
+
+Until the device has a password check, Settings disables password changes and Edit disables changes to locked details and the lock switch. You can still edit other fields. To confirm, show the expiry on a locked card and compare it with the physical card before tapping **That's right**.
+
+When changing the password, select every card that uses the current password and leave plain cards unchecked. Only one password can be verified on a device. Keep the old password for any skipped or failed cards. To check a different password after changing it elsewhere, use a fresh profile or log out and back in.
+
+Before updating any selected card, the app saves a timestamped copy of the encrypted records, previous check and lock choices in IndexedDB. **Settings → Undo last change** restores the previous stored details and check, preserving unrelated edits. It replaces later changes to the number, security code and expiry. The backup lasts until undo, the next change or logout.
+
+The optional `test/core/card_webkit.py` check uses live test accounts, launches the release build on a random loopback port and removes its own test cards. See its usage instructions before running it.

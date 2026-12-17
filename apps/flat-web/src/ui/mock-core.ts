@@ -7,6 +7,19 @@
  * Passwords: master "password", second "secret12"; any two-step or new-device code "123456".
  * Emails containing "2fa", "newdevice" or "fido" walk the matching login steps.
  */
+import type { CardView } from "@bitwarden/sdk-internal";
+
+import {
+  buildCard,
+  checkedKey,
+  openSecrets,
+  requireCardCheck,
+  sealSecrets,
+  storedSecrets,
+} from "../core/card-lock";
+import { cardFrom } from "../core/mapping";
+import { loadSdk } from "../core/sdk";
+import { cardLockCheck } from "../core/second-password";
 import type {
   AuthState,
   CoreErrorName,
@@ -179,22 +192,16 @@ function sampleItems(): ItemDetail[] {
     base("chase", "card", "Chase Sapphire Preferred", {
       favorite: true,
       folderId: "finance",
-      card: {
-        ...card("YUKI TANAKA", "Visa", null, "08", "2029", null),
-        locked: { last6: "421337" },
-      },
+      card: card("YUKI TANAKA", "Visa", "4147202264431337", "08", "2029", "512"),
     }),
     base("citi", "card", "Citi Double Cash", {
       folderId: "finance",
-      card: {
-        ...card("YUKI TANAKA", "Mastercard", null, "11", "2027", null),
-        locked: { last6: "009876" },
-      },
+      card: card("YUKI TANAKA", "Mastercard", "5424180123019876", "11", "2027", null),
     }),
     base("debit", "card", "Debit card", {
       reprompt: true,
       folderId: "finance",
-      card: { ...card("YUKI TANAKA", null, null, "02", "2028", null), locked: { last6: "550123" } },
+      card: card("YUKI TANAKA", null, "6011000990570123", "02", "2028", "077"),
     }),
     base("amex", "card", "Amex Gold", {
       card: card("YUKI TANAKA", "Amex", "378282246310005", "05", "2030", "1234"),
@@ -250,12 +257,6 @@ function sampleItems(): ItemDetail[] {
   ];
 }
 
-const LOCKED_VALUES: Record<string, { number: string; code: string | null }> = {
-  chase: { number: "4147202264421337", code: "512" },
-  citi: { number: "5424180123009876", code: null },
-  debit: { number: "6011000990550123", code: "077" },
-};
-
 const ICONS: Record<string, string> = {
   github: favicon("G", "#24292f"),
   gmail: favicon("G", "#ea4335"),
@@ -264,17 +265,13 @@ const ICONS: Record<string, string> = {
   netflix: favicon("N", "#e50914"),
 };
 
-function last6(n: string): string {
-  return n.replace(/\D/g, "").slice(-6);
-}
-
 function subtitle(d: ItemDetail): string {
   if (d.login) {
     return d.login.username ?? "";
   }
   if (d.card) {
     const tail = d.card.locked
-      ? `*${d.card.locked.last6}`
+      ? `*${d.card.locked.last4}`
       : d.card.number
         ? `*${d.card.number.slice(-4)}`
         : "";
@@ -302,27 +299,26 @@ export function createMockCore(params: URLSearchParams): VaultCore {
   const account = { email: "yuki.example@gmail.com", server: "vw" as ServerId };
   let pending: { email: string; server: ServerId; step: "twoFactor" | "newDevice" } | null = null;
   let items = sampleItems();
-  const secrets = new Map<string, { number: string; code: string | null }>(
-    Object.entries(LOCKED_VALUES),
-  );
-  let secondPassword: string | null = SECOND;
-  if (params.has("nosecond")) {
-    secondPassword = null;
-    items = items.map((i) =>
-      i.card?.locked
-        ? {
-            ...i,
-            card: {
-              ...i.card,
-              locked: null,
-              number: secrets.get(i.id)!.number,
-              code: secrets.get(i.id)!.code,
-            },
-          }
-        : i,
-    );
-    secrets.clear();
-  }
+  const userId = "demo";
+  const stored = new Map<string, CardView>();
+  let check: string | undefined;
+  let backup:
+    | {
+        time: number;
+        check: string;
+        cards: { id: string; values: CardView; locked: boolean }[];
+      }
+    | undefined;
+  const resetDevice = () => {
+    check = undefined;
+    backup = undefined;
+    for (const item of items) {
+      const raw = stored.get(item.id);
+      if (raw) {
+        item.card = cardFrom(raw, true, false);
+      }
+    }
+  };
   let folders: Folder[] = [
     { id: "finance", name: "Finance" },
     { id: "personal", name: "Personal" },
@@ -384,7 +380,31 @@ export function createMockCore(params: URLSearchParams): VaultCore {
     version: "2026.12.0-mock",
 
     async start() {
-      await wait(50);
+      await loadSdk();
+      const key = params.has("nosecond") ? null : await checkedKey(userId, SECOND);
+      check = key ? await cardLockCheck(key) : undefined;
+      for (const item of items) {
+        const c = item.card;
+        if (c?.number) {
+          const locked = key && ["chase", "citi", "debit"].includes(item.id);
+          const raw = {
+            brand: c.brand ?? undefined,
+            cardholderName: c.cardholderName ?? undefined,
+            number: c.number,
+            code: c.code ?? undefined,
+            expMonth: c.expMonth ?? undefined,
+            expYear: c.expYear ?? undefined,
+          };
+          if (key && locked) {
+            Object.assign(raw, await sealSecrets({ ...c, number: c.number }, key));
+          }
+          stored.set(item.id, raw);
+          item.card = cardFrom(raw, !!locked, false);
+        }
+      }
+      if (params.has("fresh")) {
+        resetDevice();
+      }
       if (startAs === "unlocked") {
         auth = { status: "unlocked", ...account };
       } else if (startAs === "locked") {
@@ -479,6 +499,7 @@ export function createMockCore(params: URLSearchParams): VaultCore {
       }
     },
     async logout() {
+      resetDevice();
       await wait(50);
       setAuth({ status: "loggedOut" });
     },
@@ -549,38 +570,17 @@ export function createMockCore(params: URLSearchParams): VaultCore {
       const id = draft.id ?? `new-${Date.now()}`;
       let cardOut: ItemDetail["card"] = null;
       if (draft.type === "card" && draft.card) {
-        const { lock, ...c } = draft.card;
-        switch (lock.mode) {
-          case "keep": {
-            const prev = existing?.card?.locked;
-            if (!prev) {
-              throw new MockError("ServerError", "Nothing to keep.");
-            }
-            cardOut = { ...c, number: null, code: null, locked: prev };
-            break;
-          }
-          case "lock":
-            if (lock.newSecondPassword) {
-              if (secondPassword !== null && secrets.size > 0) {
-                throw new MockError("SecondPasswordWrong");
-              }
-              secondPassword = lock.secondPassword;
-            } else if (lock.secondPassword !== secondPassword) {
-              throw new MockError("SecondPasswordWrong");
-            }
-            secrets.set(id, { number: c.number ?? "", code: c.code });
-            cardOut = { ...c, number: null, code: null, locked: { last6: last6(c.number ?? "") } };
-            break;
-          case "unlock":
-            if (lock.secondPassword !== secondPassword) {
-              throw new MockError("SecondPasswordWrong");
-            }
-            secrets.delete(id);
-            cardOut = { ...c, locked: null };
-            break;
-          default:
-            cardOut = { ...c, locked: null };
-        }
+        const built = await buildCard(
+          draft.card,
+          stored.get(id),
+          !!existing?.card?.locked,
+          userId,
+          core.hasSecondPassword() ? check : undefined,
+        );
+        requireUnlocked();
+        check = built.check ?? check;
+        stored.set(id, built.card);
+        cardOut = cardFrom(built.card, built.locked, false);
       }
       const detail: ItemDetail = {
         ...(existing ??
@@ -629,7 +629,7 @@ export function createMockCore(params: URLSearchParams): VaultCore {
       requireUnlocked();
       writable(id);
       items = items.filter((i) => i.id !== id);
-      secrets.delete(id);
+      stored.delete(id);
       changed();
     },
     async createFolder(name) {
@@ -641,30 +641,84 @@ export function createMockCore(params: URLSearchParams): VaultCore {
       return f;
     },
 
-    hasSecondPassword: () =>
-      auth.status === "unlocked" && secondPassword !== null && secrets.size > 0,
-    async revealCard(id, pw) {
-      await wait(600);
+    hasSecondPassword: () => auth.status === "unlocked" && items.some((i) => i.card?.locked),
+    hasCardCheck: () => auth.status === "unlocked" && !!check,
+    async setCardLocked(id, locked) {
       requireUnlocked();
-      if (pw !== secondPassword) {
+      find(id).card = cardFrom(stored.get(id)!, locked, false);
+      changed();
+    },
+    async revealCard(id, pw) {
+      requireUnlocked();
+      const item = find(id);
+      const key = await checkedKey(userId, pw, check).catch(() => null);
+      if (!key || !item.card?.locked) {
         return null;
       }
-      const s = secrets.get(id);
-      return s ? { ...s } : null;
+      const real = await openSecrets(stored.get(id)!, null, key, pw);
+      const next = await cardLockCheck(key);
+      requireUnlocked();
+      return {
+        ...real,
+        revisionDate: item.revisionDate,
+        confirm: check
+          ? undefined
+          : async () => {
+              requireUnlocked();
+              check = next;
+            },
+      };
     },
     async checkSecondPassword(pw): Promise<SecondPasswordCheck> {
-      await wait(600);
       requireUnlocked();
-      return pw === secondPassword ? "ok" : "wrong";
+      return check && (await checkedKey(userId, pw, check).catch(() => null)) ? "ok" : "wrong";
     },
-    async changeSecondPassword(oldPw, newPw) {
-      await wait(800);
+    async changeSecondPassword(oldPw, newPw, ids) {
       requireUnlocked();
-      if (oldPw !== secondPassword) {
-        return { changed: 0, failed: secrets.size };
+      const oldCheck = requireCardCheck(check);
+      const oldKey = await checkedKey(userId, oldPw, oldCheck);
+      const newKey = await checkedKey(userId, newPw);
+      const updates = new Map<string, CardView>();
+      for (const id of ids) {
+        const raw = stored.get(id)!;
+        writable(id);
+        const real = await openSecrets(raw, null, oldKey, oldPw);
+        updates.set(id, { ...raw, ...(await sealSecrets(real, newKey)) });
       }
-      secondPassword = newPw;
-      return { changed: secrets.size, failed: 0 };
+      if (updates.size) {
+        const next = await cardLockCheck(newKey);
+        requireUnlocked();
+        const cards = [...updates.keys()].map((id) => ({
+          id,
+          values: storedSecrets(stored.get(id)!),
+          locked: !!writable(id).card?.locked,
+        }));
+        backup = { time: Date.now(), check: oldCheck, cards };
+        for (const [id, raw] of updates) {
+          stored.set(id, raw);
+          find(id).card = cardFrom(raw, true, false);
+        }
+        check = next;
+        changed();
+      }
+      return { changed: updates.size, failed: 0 };
+    },
+    lastSecondPasswordChange: () =>
+      auth.status === "unlocked" && backup ? new Date(backup.time) : null,
+    async undoLastSecondPasswordChange() {
+      requireUnlocked();
+      if (!backup) {
+        throw new MockError("NotEditable");
+      }
+      const restores = backup.cards.map((c) => ({ ...c, item: writable(c.id) }));
+      for (const { id, values, locked, item } of restores) {
+        const raw = { ...stored.get(id), ...values };
+        stored.set(id, raw);
+        item.card = cardFrom(raw, locked, false);
+      }
+      check = backup.check;
+      backup = undefined;
+      changed();
     },
 
     generatePassword(o: GeneratorOptions) {

@@ -1,3 +1,5 @@
+import type { CardSecrets } from "./second-password";
+
 /**
  * The contract between the PWA's core (server, crypto, storage; `src/core/`) and its UI (`src/ui/`).
  * The UI only ever talks to a `VaultCore`; it never sees keys, tokens or encrypted data.
@@ -40,7 +42,7 @@ export interface ItemSummary {
   id: string;
   type: ItemType;
   name: string;
-  /** Username, "Visa, *123456", identity name… as the extension shows it. */
+  /** Username, "Visa, *1234", identity name… as the extension shows it. */
   subtitle: string;
   favorite: boolean;
   folderId: string | null;
@@ -49,7 +51,7 @@ export interface ItemSummary {
   deleted: boolean;
   hasTotp: boolean;
   hasPasskey: boolean;
-  /** A card whose number and security code need the second password. */
+  /** A card whose number, expiry and security code need the second password. */
   cardLocked: boolean;
   /** Favicon URL through this site's proxy, or null. */
   iconUrl: string | null;
@@ -92,8 +94,8 @@ export interface CardDetail {
   number: string | null;
   /** Null on a locked card: use `VaultCore.revealCard`. */
   code: string | null;
-  /** Present on a locked card. */
-  locked: { last6: string } | null;
+  /** All four secret fields above are null until reveal. */
+  locked: { last4: string; legacy: boolean } | null;
 }
 
 export interface IdentityDetail {
@@ -151,10 +153,10 @@ export interface ItemDetail {
 
 /**
  * What the second-password lock of a card should become when a card is saved.
- * - keep: a locked card whose number/code were not changed; its envelope is kept exactly.
+ * - keep: a locked card whose secrets were not changed. Preserve the stored fields exactly.
  * - lock: lock (or re-lock with new values) using `secondPassword`; `newSecondPassword`
- *   only when the account has no second password yet (the UI asked for it twice).
- * - unlock: remove the lock; `number`/`code` in the draft are stored as ordinary fields.
+ *   means the UI asked for it twice on this device.
+ * - unlock: remove the lock; the secrets in the draft are stored as ordinary fields.
  * - none: an ordinary card.
  */
 export type CardLockChange =
@@ -177,6 +179,13 @@ export interface ItemDraft {
   identity: IdentityDetail | null;
 }
 
+export interface RevealedCard extends CardSecrets {
+  revisionDate: string;
+  /** The UI only retains this action until the user checks the values or leaves the view. */
+  confirm?: () => Promise<void>;
+  migrationPending?: boolean;
+}
+
 export type SecondPasswordCheck = "ok" | "wrong";
 
 export interface GeneratorOptions {
@@ -194,7 +203,13 @@ export interface Settings {
 
 /** Thrown (as `Error` subclasses or with these `name`s) by core calls the UI should explain. */
 export type CoreErrorName =
-  "Offline" | "SessionExpired" | "ServerError" | "NotEditable" | "SecondPasswordWrong";
+  | "Offline"
+  | "SessionExpired"
+  | "ServerError"
+  | "NotEditable"
+  | "SecondPasswordUnconfirmed"
+  | "SecondPasswordWrong"
+  | "InvalidCard";
 
 export interface VaultCore {
   readonly servers: ServerOption[];
@@ -244,20 +259,20 @@ export interface VaultCore {
   deletePermanently(id: string): Promise<void>;
   createFolder(name: string): Promise<Folder>;
 
-  /** True once any card of this account is locked with a second password. */
+  /** A subsequent lock needs only one entry when this device can check it. */
   hasSecondPassword(): boolean;
-  /** The locked card's number and code; null for a wrong second password. */
-  revealCard(
-    id: string,
-    secondPassword: string,
-  ): Promise<{ number: string; code: string | null } | null>;
-  /** Checks a second password against the account's locked cards. */
+  hasCardCheck(): boolean;
+  /** Changes only this device's interpretation of the stored fields. */
+  setCardLocked(id: string, locked: boolean): Promise<void>;
+  revealCard(id: string, secondPassword: string): Promise<RevealedCard | null>;
   checkSecondPassword(secondPassword: string): Promise<SecondPasswordCheck>;
-  /** Rewraps every locked card; `failed` counts cards the old password did not open. */
   changeSecondPassword(
     oldPassword: string,
     newPassword: string,
+    ids: readonly string[],
   ): Promise<{ changed: number; failed: number }>;
+  lastSecondPasswordChange(): Date | null;
+  undoLastSecondPasswordChange(): Promise<void>;
 
   generatePassword(options: GeneratorOptions): string;
 

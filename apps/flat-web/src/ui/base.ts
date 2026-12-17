@@ -94,6 +94,9 @@ export async function copyText(
   }
 }
 
+export const confirmCardHelp =
+  "To confirm on this device, open a locked card, tap Show expiry and enter your second password. Compare the expiry with your card, then tap “That's right” if it matches.";
+
 export function errorText(e: unknown): string {
   const name = e instanceof Error ? e.name : "";
   switch (name) {
@@ -103,8 +106,12 @@ export function errorText(e: unknown): string {
       return "Session expired. Log out and log in again.";
     case "NotEditable":
       return "This item can't be changed here.";
+    case "SecondPasswordUnconfirmed":
+      return confirmCardHelp;
     case "SecondPasswordWrong":
       return "Wrong second password.";
+    case "InvalidCard":
+      return "Check the card number (13–19 digits) and security code (3 or 4 digits if present).";
     case "ServerError":
       return e instanceof Error && e.message ? e.message : "The server refused the request.";
     default:

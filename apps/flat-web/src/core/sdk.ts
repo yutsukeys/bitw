@@ -3,7 +3,7 @@
  *
  * The build must bundle `.wasm` imports with esbuild's "file" loader (`loader: { ".wasm": "file" }`),
  * which copies both builds next to the bundle under content-hashed names and gives their URLs here.
- * The envelope module imports `PureCrypto` from the same package, so both share this one instance.
+ * The card lock module imports `PureCrypto` from the same package, so both share this one instance.
  */
 import * as sdk from "@bitwarden/sdk-internal";
 import mvpWasmUrl from "@bitwarden/sdk-internal/bitwarden_wasm_internal_bg.mvp.wasm";

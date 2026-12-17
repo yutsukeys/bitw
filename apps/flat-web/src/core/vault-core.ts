@@ -9,13 +9,22 @@ import type {
   CipherEditRequest,
   CipherListView,
   CipherView,
-  FieldView,
   Folder as SdkFolder,
   PasswordManagerClient,
   Repository,
 } from "@bitwarden/sdk-internal";
 
-import { CoreError, toCoreError } from "./errors";
+import {
+  buildCard,
+  checkedKey,
+  legacyLock,
+  openSecrets,
+  requireCardCheck,
+  sealSecrets,
+  storedSecrets,
+  type CardDevice,
+} from "./card-lock";
+import { CoreError, isCoreError, toCoreError } from "./errors";
 import { CLIENT_VERSION, SDK_DEVICE_TYPE, ServerApi } from "./http";
 import { kdfFrom, unlockMaterialFrom, type UnlockMaterial } from "./keys";
 import {
@@ -36,21 +45,9 @@ import {
 } from "./mapping";
 import { loadSdk, type Sdk } from "./sdk";
 import {
-  SECOND_PASSWORD_FIELD_NAME,
-  SECOND_PASSWORD_MIN_LENGTH,
-  cardLockFieldValue,
-  createSecondKey,
-  findCardLock,
-  isCardLockField,
-  lockCard,
-  rewrapSecondKey,
-  unlockCard,
-  unlockSecondKey,
-  withWrap,
-  withoutCardLockField,
-  type CardLockEnvelope,
-  type SecondKey,
-  type SecondPasswordWrap,
+  cardLockCheck,
+  isLegacyCardLockField,
+  withoutLegacyCardLockField,
 } from "./second-password";
 import { KeyValueStore } from "./store";
 import type {
@@ -61,6 +58,7 @@ import type {
   ItemDraft,
   ItemSummary,
   LoginResult,
+  RevealedCard,
   SecondPasswordCheck,
   ServerId,
   ServerOption,
@@ -68,7 +66,7 @@ import type {
   TwoFactorMethod,
   VaultCore,
 } from "./types";
-import { decodeAccessToken, emptyToNull, normalizeEmail, prop, randomId } from "./util";
+import { decodeAccessToken, normalizeEmail, prop, randomId } from "./util";
 
 const APP_VERSION = "2026.12.0";
 const DEFAULT_SETTINGS: Settings = { autoLockMinutes: 5 };
@@ -171,7 +169,7 @@ export class DefaultVaultCore implements VaultCore {
   private folderRepo = new MemoryRepository<SdkFolder>();
   private summaries: ItemSummary[] = [];
   private folderList: Folder[] = [];
-  private envelopes = new Map<string, CardLockEnvelope>();
+  private cardDevice: CardDevice = { choices: {} };
   private totpKeys = new Map<string, string | null>();
 
   // Password generation also works while locked.
@@ -528,7 +526,7 @@ export class DefaultVaultCore implements VaultCore {
     this.folderRepo = new MemoryRepository<SdkFolder>();
     this.summaries = [];
     this.folderList = [];
-    this.envelopes.clear();
+    this.cardDevice = { choices: {} };
     this.totpKeys.clear();
     if (wasUnlocked) {
       this.emitState();
@@ -536,12 +534,18 @@ export class DefaultVaultCore implements VaultCore {
     }
   }
 
+  private cardDeviceKey(): string {
+    const { server, userId } = this.requireSession();
+    return `cardLocks:${server}:${userId}`;
+  }
+
   async logout(): Promise<void> {
+    const clearKey = this.session && this.cardDeviceKey();
     this.lock();
     this.session = null;
     this.snapshot = null;
     this.api = null;
-    await this.store.saveAccount(null, null);
+    await this.store.saveAccount(null, null, clearKey ?? undefined);
     this.emitState();
   }
 
@@ -613,6 +617,9 @@ export class DefaultVaultCore implements VaultCore {
   private async reloadVault(client: PasswordManagerClient): Promise<void> {
     await this.initOrganizations();
     this.assertClient(client);
+    const device = await this.store.get<CardDevice>(this.cardDeviceKey());
+    this.assertClient(client);
+    this.cardDevice = device ?? { choices: {} };
     this.loadRepositories();
     await this.decryptAll();
     this.assertClient(client);
@@ -655,7 +662,6 @@ export class DefaultVaultCore implements VaultCore {
     const client = this.requireClient();
     const ciphers = [...this.cipherRepo.map.values()];
     const summaries: ItemSummary[] = [];
-    this.envelopes.clear();
     this.totpKeys.clear();
     for (let i = 0; i < ciphers.length; i += DECRYPT_BATCH) {
       const result = await client
@@ -691,17 +697,12 @@ export class DefaultVaultCore implements VaultCore {
     }
     const id = String(view.id);
     const raw = this.cipherRepo.map.get(id);
-    const { summary, envelope } = summaryFrom(view, {
+    return summaryFrom(view, {
       cipherType: raw?.type ?? 0,
       organizationName: this.organizationName(view.organizationId),
       iconsUrl: this.requireApi().urls.icons,
+      locked: this.treatedAsLocked(id),
     });
-    if (envelope != null && view.organizationId == null) {
-      this.envelopes.set(id, envelope);
-    } else {
-      this.envelopes.delete(id);
-    }
-    return summary;
   }
 
   /** After a write: re-reads one cipher from the SDK's repository into the list and the saved vault. */
@@ -710,7 +711,6 @@ export class DefaultVaultCore implements VaultCore {
     const raw = this.cipherRepo.map.get(id) ?? null;
     this.totpKeys.delete(id);
     this.summaries = this.summaries.filter((s) => s.id !== id);
-    this.envelopes.delete(id);
     if (raw != null) {
       const result = await client.vault().ciphers().decrypt_list_with_failures([raw]);
       this.assertClient(client);
@@ -746,7 +746,7 @@ export class DefaultVaultCore implements VaultCore {
 
   async item(id: string): Promise<ItemDetail> {
     const view = await this.decryptOne(id);
-    return detailFrom(view, this.organizationName(view.organizationId));
+    return detailFrom(view, this.organizationName(view.organizationId), this.treatedAsLocked(id));
   }
 
   async totp(id: string): Promise<{ code: string; period: number; remaining: number } | null> {
@@ -782,17 +782,34 @@ export class DefaultVaultCore implements VaultCore {
           throw new CoreError("NotEditable", "The item type cannot be changed");
         }
       }
-      if (draft.fields.some(isCardLockField)) {
+      if (draft.fields.some(isLegacyCardLockField)) {
         throw new CoreError("NotEditable", "That field name is reserved for card locks");
       }
-      let fields = fieldsFromDraft(draft, original);
+      const fields = fieldsFromDraft(draft, original);
       let card: CardView | null = null;
+      let choice: { locked: boolean; check?: string } | undefined;
       if (draft.type === "card") {
-        const built = this.buildCard(draft, original);
-        card = built.card;
-        if (built.lockField != null) {
-          fields = [...fields, built.lockField];
+        if (!draft.card) {
+          throw new CoreError("InvalidCard");
         }
+        const legacy = legacyLock(original?.fields);
+        if (legacy) {
+          // Until the first verified unlock, a metadata edit must preserve the entire v1 field.
+          if (draft.card.lock.mode !== "keep") {
+            throw new CoreError("NotEditable");
+          }
+          fields.push(...(original?.fields ?? []).filter(isLegacyCardLockField));
+        }
+        const built = await buildCard(
+          draft.card,
+          original?.card,
+          !!legacy || (draft.id != null && this.treatedAsLocked(draft.id)),
+          this.requireSession().userId,
+          this.hasSecondPassword() ? this.cardDevice.check : undefined,
+        );
+        this.assertClient(client);
+        card = built.card;
+        choice = built;
       }
       const type = typeFromDraft(draft, original, card);
       const folderId = (draft.folderId ?? undefined) as unknown as FolderId | undefined;
@@ -833,6 +850,9 @@ export class DefaultVaultCore implements VaultCore {
         throw new CoreError("ServerError", "The server did not return the saved item");
       }
       const savedId = String(saved.id);
+      if (choice) {
+        await this.recordCard(savedId, choice.locked, choice.check);
+      }
       await this.refreshOne(savedId);
       return savedId;
     });
@@ -895,6 +915,9 @@ export class DefaultVaultCore implements VaultCore {
       }
       this.assertClient(client);
       this.cipherRepo.map.delete(id);
+      if (this.cardDevice.choices[id]) {
+        await this.recordCard(id, null);
+      }
       await this.refreshOne(id);
     });
   }
@@ -920,240 +943,242 @@ export class DefaultVaultCore implements VaultCore {
     });
   }
 
+  private treatedAsLocked(id: string): boolean {
+    return this.cardDevice.choices[id] !== "plain";
+  }
+
   hasSecondPassword(): boolean {
-    return this.envelopes.size > 0;
+    return this.summaries.some((s) => s.cardLocked && !s.organizationName);
   }
 
-  async revealCard(
-    id: string,
-    secondPassword: string,
-  ): Promise<{ number: string; code: string | null } | null> {
-    const view = await this.decryptOne(id);
-    const envelope = findCardLock(view.fields);
-    if (view.type !== CipherKind.Card || envelope == null) {
-      return null;
-    }
-    const key = unlockSecondKey(envelope, secondPassword);
-    if (key == null) {
-      return null;
-    }
-    try {
-      return unlockCard(envelope, key);
-    } catch {
-      // The wrap opened but the values were not made with that key.
-      return null;
-    } finally {
-      key.fill(0);
-    }
+  hasCardCheck(): boolean {
+    return !!this.cardDevice.check;
   }
 
-  async checkSecondPassword(secondPassword: string): Promise<SecondPasswordCheck> {
-    for (const wrap of this.distinctWraps()) {
-      const key = unlockSecondKey(wrap, secondPassword);
-      if (key != null) {
-        key.fill(0);
-        return "ok";
-      }
-    }
-    return "wrong";
+  private async writeDevice(device: CardDevice): Promise<void> {
+    const client = this.requireClient();
+    await this.store.set(this.cardDeviceKey(), device);
+    this.assertClient(client);
+    this.cardDevice = device;
   }
 
-  changeSecondPassword(
-    oldPassword: string,
-    newPassword: string,
-  ): Promise<{ changed: number; failed: number }> {
+  private async recordCard(id: string, locked: boolean | null, check = this.cardDevice.check) {
+    const choices = { ...this.cardDevice.choices };
+    if (locked == null) {
+      delete choices[id];
+    } else {
+      choices[id] = locked ? "locked" : "plain";
+    }
+    await this.writeDevice({ ...this.cardDevice, choices, check });
+  }
+
+  setCardLocked(id: string, locked: boolean): Promise<void> {
     return this.exclusive(async () => {
-      if (newPassword.length < SECOND_PASSWORD_MIN_LENGTH) {
-        throw new Error(
-          `The second password must be at least ${SECOND_PASSWORD_MIN_LENGTH} characters`,
-        );
+      const view = await this.decryptOne(id);
+      if (view.type !== CipherKind.Card || legacyLock(view.fields)) {
+        throw new CoreError("NotEditable");
       }
-      const client = this.requireClient();
-      // Cards that share a wrap share a key: one derivation per distinct wrap.
-      const groups = new Map<string, string[]>();
-      let failed = 0;
-      for (const [id, envelope] of this.envelopes) {
-        const ids = groups.get(envelope.key) ?? [];
-        ids.push(id);
-        groups.set(envelope.key, ids);
-      }
-      let changed = 0;
-      for (const ids of groups.values()) {
-        const oldWrap = this.envelopes.get(ids[0]);
-        const key = oldWrap != null ? unlockSecondKey(oldWrap, oldPassword) : null;
-        if (key == null) {
-          failed += ids.length;
-          continue;
-        }
-        let newWrap: SecondPasswordWrap;
-        try {
-          newWrap = rewrapSecondKey(key, newPassword);
-        } finally {
-          key.fill(0);
-        }
-        for (const id of ids) {
-          try {
-            const view = await this.decryptOne(id);
-            this.assertEditable(view);
-            const envelope = findCardLock(view.fields);
-            if (envelope == null || oldWrap == null || envelope.key !== oldWrap.key) {
-              failed++;
-              continue;
-            }
-            const fields = [
-              ...withoutCardLockField(view.fields),
-              lockFieldOf(withWrap(envelope, newWrap)),
-            ];
-            const card = { ...view.card, number: undefined, code: undefined };
-            await client
-              .vault()
-              .ciphers()
-              .edit({ ...this.editRequest(view), type: { card }, fields });
-            this.assertClient(client);
-            await this.refreshOne(id);
-            changed++;
-          } catch {
-            this.assertClient(client);
-            failed++;
-          }
-        }
-      }
-      return { changed, failed };
+      await this.recordCard(id, locked);
+      await this.refreshOne(id);
     });
   }
 
-  /**
-   * The card part of a save and, for a locked card, the envelope field to store with it.
-   * A locked card's number and code are never stored as ordinary card fields.
-   */
-  private buildCard(
-    draft: ItemDraft,
-    original: CipherView | null,
-  ): { card: CardView; lockField: FieldView | null } {
-    const input = draft.card;
-    if (!input) {
-      throw new Error("Card details are missing");
-    }
-    const base: CardView = {
-      cardholderName: input.cardholderName ?? undefined,
-      brand: input.brand ?? undefined,
-      expMonth: input.expMonth ?? undefined,
-      expYear: input.expYear ?? undefined,
-    };
-    const existing = original != null ? findCardLock(original.fields) : null;
-    if (existing == null && original?.fields?.some(isCardLockField)) {
-      throw new CoreError("NotEditable", "The card lock is damaged or uses an unsupported format");
-    }
-    let lock = input.lock;
-    // "none" on a card that is locked would drop its number and code; keep the lock instead.
-    if (lock.mode === "none" && existing != null) {
-      lock = { mode: "keep" };
-    }
-    switch (lock.mode) {
-      case "none":
-        return {
-          card: { ...base, number: input.number ?? undefined, code: input.code ?? undefined },
-          lockField: null,
-        };
-      case "keep": {
-        const field = (original?.fields ?? []).find((f) => f.name === SECOND_PASSWORD_FIELD_NAME);
-        if (existing == null || field == null) {
-          throw new Error("This card is not locked");
+  private confirmation(check: string) {
+    const generation = this.generation;
+    return () =>
+      this.exclusive(async () => {
+        if (
+          generation !== this.generation ||
+          (this.cardDevice.check && this.cardDevice.check !== check)
+        ) {
+          throw new CoreError("SecondPasswordWrong");
         }
-        // The envelope stays exactly as it was.
-        return {
-          card: base,
-          lockField: { name: field.name, value: field.value, type: field.type },
-        };
+        await this.writeDevice({ ...this.cardDevice, check });
+      });
+  }
+
+  revealCard(id: string, password: string): Promise<RevealedCard | null> {
+    return this.exclusive(async () => {
+      const client = this.requireClient();
+      const view = await this.decryptOne(id);
+      const legacy = legacyLock(view.fields);
+      if (view.type !== CipherKind.Card || (!legacy && !this.treatedAsLocked(id))) {
+        return null;
       }
-      case "unlock": {
-        if (existing == null) {
-          throw new Error("This card is not locked");
+      try {
+        const key = await checkedKey(this.requireSession().userId, password, this.cardDevice.check);
+        const check = await cardLockCheck(key);
+        const real = await openSecrets(view.card ?? {}, legacy, key, password);
+        this.assertClient(client);
+        if (!legacy) {
+          return {
+            ...real,
+            revisionDate: view.revisionDate,
+            confirm: this.hasCardCheck() ? undefined : this.confirmation(check),
+          };
         }
-        const key = unlockSecondKey(existing, lock.secondPassword);
-        if (key == null) {
-          throw new CoreError("SecondPasswordWrong", "Wrong second password");
-        }
-        let values;
+        // The authenticated v1 wrap already verified the password. Read-only or offline
+        // cards remain readable, and retry migration the next time they are opened.
         try {
-          values = unlockCard(existing, key);
+          this.assertEditable(view);
+          const sealed = await sealSecrets(real, key);
+          this.assertClient(client);
+          const revisionDate = await this.replaceSecrets(view, sealed, check);
+          return { ...real, revisionDate };
         } catch {
-          throw new CoreError("SecondPasswordWrong", "Wrong second password");
-        } finally {
-          key.fill(0);
+          this.assertClient(client);
+          return { ...real, revisionDate: view.revisionDate, migrationPending: true };
         }
-        return {
-          card: {
-            ...base,
-            // A caller may turn the lock off without first populating the form.
-            number: input.number ?? values.number,
-            code:
-              input.number == null && input.code == null
-                ? (values.code ?? undefined)
-                : (emptyToNull(input.code) ?? undefined),
-          },
-          lockField: null,
-        };
+      } catch (error) {
+        if (isCoreError(error, "SecondPasswordWrong")) {
+          return null;
+        }
+        throw error;
       }
-      case "lock": {
-        const number = input.number ?? null;
-        if (number == null || number === "") {
-          if (existing == null) {
-            throw new Error("Enter the card number to lock it");
-          }
+    });
+  }
+
+  async checkSecondPassword(password: string): Promise<SecondPasswordCheck> {
+    const client = this.requireClient();
+    if (!this.hasCardCheck()) {
+      return "wrong";
+    }
+    try {
+      await checkedKey(this.requireSession().userId, password, this.cardDevice.check);
+      this.assertClient(client);
+      return "ok";
+    } catch {
+      return "wrong";
+    }
+  }
+
+  private async replaceSecrets(
+    view: CipherView,
+    sealed: CardView,
+    check: string,
+    restore?: {
+      previous: CipherView;
+      choice?: "locked" | "plain";
+    },
+  ) {
+    const client = this.requireClient();
+    const request = this.editRequest(view);
+    const saved = await client
+      .vault()
+      .ciphers()
+      .edit({
+        ...request,
+        type: { card: { ...view.card, ...sealed } },
+        fields: [
+          ...withoutLegacyCardLockField(view.fields),
+          ...(restore?.previous.fields ?? []).filter(isLegacyCardLockField),
+        ],
+      });
+    this.assertClient(client);
+    const id = String(request.id);
+    const locked = !restore ? true : restore.choice == null ? null : restore.choice === "locked";
+    await this.recordCard(id, locked, check);
+    await this.refreshOne(id);
+    return saved.revisionDate;
+  }
+
+  changeSecondPassword(oldPassword: string, newPassword: string, ids: readonly string[]) {
+    return this.exclusive(async () => {
+      const client = this.requireClient();
+      const { userId } = this.requireSession();
+      const oldCheck = requireCardCheck(this.cardDevice.check);
+      const oldKey = await checkedKey(userId, oldPassword, oldCheck);
+      const newKey = await checkedKey(userId, newPassword);
+      this.assertClient(client);
+      // Validate the whole selection before the first write. In particular a v1
+      // password failure must never leave v2 cards rotated under the wrong key.
+      const updates = [];
+      for (const id of new Set(ids)) {
+        const view = await this.decryptOne(id);
+        this.assertEditable(view);
+        if (view.type !== CipherKind.Card) {
+          throw new CoreError("NotEditable");
         }
-        const { key, wrap } = this.secondKeyFor(
-          lock.secondPassword,
-          lock.newSecondPassword === true,
-          existing,
+        const real = await openSecrets(
+          view.card ?? {},
+          legacyLock(view.fields),
+          oldKey,
+          oldPassword,
         );
+        updates.push({ id, view, sealed: await sealSecrets(real, newKey) });
+        this.assertClient(client);
+      }
+      if (!updates.length) {
+        return { changed: 0, failed: 0 };
+      }
+      let changed = 0;
+      const check = await cardLockCheck(newKey);
+      this.assertClient(client);
+      // Wait for IndexedDB to commit the complete backup before issuing even the first edit.
+      const cards = updates.map(({ id }) => ({
+        cipher: this.cipherRepo.map.get(id)!,
+        choice: this.cardDevice.choices[id],
+      }));
+      await this.writeDevice({
+        ...this.cardDevice,
+        backup: { time: Date.now(), check: oldCheck, cards },
+      });
+      for (const { view, sealed } of updates) {
+        this.assertClient(client);
         try {
-          let values = { number: number ?? "", code: input.code ?? null };
-          if ((number == null || number === "") && existing != null) {
-            // Re-locking without new values: carry the stored ones over under the same key.
-            values = unlockCard(existing, key);
+          await this.replaceSecrets(view, sealed, check);
+          changed++;
+        } catch (error) {
+          this.assertClient(client);
+          if (!changed) {
+            throw toCoreError(error);
           }
-          return { card: base, lockField: lockFieldOf(lockCard(values, key, wrap)) };
-        } finally {
-          key.fill(0);
+          break;
         }
       }
-    }
+      return { changed, failed: updates.length - changed };
+    });
   }
 
-  /** The account's second key for locking a card; the card's own envelope is tried first. */
-  private secondKeyFor(
-    password: string,
-    isNew: boolean,
-    own: CardLockEnvelope | null,
-  ): { key: SecondKey; wrap: SecondPasswordWrap } {
-    const wraps = own != null ? [own] : this.distinctWraps();
-    if (wraps.length === 0) {
-      if (!isNew) {
-        throw new Error("Set a second password first");
-      }
-      return createSecondKey(password);
-    }
-    // One second password per account: a "new" one is still checked against the existing cards.
-    for (const wrap of wraps) {
-      const key = unlockSecondKey(wrap, password);
-      if (key != null) {
-        return { key, wrap: { kdf: wrap.kdf, salt: wrap.salt, key: wrap.key } };
-      }
-    }
-    throw new CoreError("SecondPasswordWrong", "Wrong second password");
+  lastSecondPasswordChange(): Date | null {
+    return this.cardDevice.backup ? new Date(this.cardDevice.backup.time) : null;
   }
 
-  private distinctWraps(): SecondPasswordWrap[] {
-    const seen = new Set<string>();
-    const out: SecondPasswordWrap[] = [];
-    for (const wrap of this.envelopes.values()) {
-      if (!seen.has(wrap.key)) {
-        seen.add(wrap.key);
-        out.push(wrap);
+  undoLastSecondPasswordChange(): Promise<void> {
+    return this.exclusive(async () => {
+      const client = this.requireClient();
+      const { backup } = this.cardDevice;
+      if (!backup) {
+        throw new CoreError("NotEditable");
       }
-    }
-    return out;
+      const restores = [];
+      for (const { cipher, choice } of backup.cards) {
+        const view = await this.decryptOne(String(cipher.id));
+        this.assertEditable(view);
+        const previous = await client.vault().ciphers().decrypt(cipher);
+        this.assertClient(client);
+        if (view.type !== CipherKind.Card || previous.type !== CipherKind.Card) {
+          throw new CoreError("NotEditable");
+        }
+        restores.push({ view, previous, choice });
+      }
+      // Keep the backup available for a retry if an edit or a local write fails.
+      for (const restore of restores) {
+        this.assertClient(client);
+        try {
+          await this.replaceSecrets(
+            restore.view,
+            storedSecrets(restore.previous.card ?? {}),
+            backup.check,
+            restore,
+          );
+        } catch (error) {
+          throw toCoreError(error);
+        }
+      }
+      this.assertClient(client);
+      await this.writeDevice({ choices: this.cardDevice.choices, check: backup.check });
+    });
   }
 
   generatePassword(options: GeneratorOptions): string {
@@ -1383,11 +1408,6 @@ export class DefaultVaultCore implements VaultCore {
     }
     return this.pending;
   }
-}
-
-function lockFieldOf(envelope: CardLockEnvelope): FieldView {
-  // Text type: the SDK's list view only carries values of Text fields, and the list shows last6.
-  return { name: SECOND_PASSWORD_FIELD_NAME, value: cardLockFieldValue(envelope), type: 0 };
 }
 
 function viewType(view: CipherView): CipherEditRequest["type"] {

@@ -10,10 +10,11 @@ import type {
 } from "@bitwarden/sdk-internal";
 
 import {
-  cardLockSubtitle,
-  findCardLock,
-  withoutCardLockField,
-  type CardLockEnvelope,
+  lockedCardSubtitle,
+  findLegacyCardLock,
+  withoutLegacyCardLockField,
+  cardLast4,
+  isLegacyCardLockField,
 } from "./second-password";
 import type {
   CardDetail,
@@ -70,36 +71,36 @@ export interface SummaryContext {
   cipherType: number;
   organizationName: string | null;
   iconsUrl: string;
+  locked: boolean;
 }
 
-export function summaryFrom(
-  view: CipherListView,
-  context: SummaryContext,
-): { summary: ItemSummary; envelope: CardLockEnvelope | null } {
+export function summaryFrom(view: CipherListView, context: SummaryContext): ItemSummary {
   const type = itemTypeOf(context.cipherType);
-  const envelope = type === "card" ? findCardLock(view.fields) : null;
+  const envelope = type === "card" ? findLegacyCardLock(view.fields) : null;
+  const locked = type === "card" && (context.locked || !!view.fields?.some(isLegacyCardLockField));
   const listType = view.type;
   const login = typeof listType === "object" && "login" in listType ? listType.login : null;
   const card = typeof listType === "object" && "card" in listType ? listType.card : null;
-  const summary: ItemSummary = {
+  // CardListView omits the number. The SDK already puts its final digits in the subtitle.
+  const tail = envelope?.last6 ?? view.subtitle?.match(/\d{4}$/)?.[0];
+  return {
     id: String(view.id),
     type,
     name: view.name,
-    subtitle: envelope != null ? cardLockSubtitle(card?.brand, envelope) : (view.subtitle ?? ""),
+    subtitle: locked && tail ? lockedCardSubtitle(card?.brand, tail) : (view.subtitle ?? ""),
     favorite: view.favorite,
     folderId: view.folderId != null ? String(view.folderId) : null,
     organizationName: context.organizationName,
     deleted: view.deletedDate != null,
     hasTotp: login?.totp != null && login.totp !== "",
     hasPasskey: login?.hasFido2 ?? false,
-    cardLocked: envelope != null,
+    cardLocked: locked,
     iconUrl: iconUrl(
       login?.uris?.map((u) => u.uri),
       context.iconsUrl,
     ),
     revisionDate: view.revisionDate,
   };
-  return { summary, envelope };
 }
 
 /** The favicon through this site's proxy, for the first web address of a login. */
@@ -121,9 +122,13 @@ function iconUrl(uris: (string | undefined)[] | undefined, iconsUrl: string): st
   return null;
 }
 
-export function detailFrom(view: CipherView, organizationName: string | null): ItemDetail {
+export function detailFrom(
+  view: CipherView,
+  organizationName: string | null,
+  locked: boolean,
+): ItemDetail {
   const type = itemTypeOf(view.type);
-  const envelope = type === "card" ? findCardLock(view.fields) : null;
+  const envelope = type === "card" ? findLegacyCardLock(view.fields) : null;
   return {
     id: String(view.id),
     type,
@@ -142,9 +147,17 @@ export function detailFrom(view: CipherView, organizationName: string | null): I
     deleted: view.deletedDate != null,
     revisionDate: view.revisionDate,
     creationDate: view.creationDate ?? null,
-    fields: withoutCardLockField(view.fields).map(customFieldFrom),
+    fields: withoutLegacyCardLockField(view.fields).map(customFieldFrom),
     login: type === "login" && view.login != null ? loginFrom(view.login) : null,
-    card: type === "card" ? cardFrom(view.card ?? {}, envelope) : null,
+    card:
+      type === "card"
+        ? cardFrom(
+            view.card ?? {},
+            locked,
+            !!view.fields?.some(isLegacyCardLockField),
+            envelope?.last6,
+          )
+        : null,
     identity: type === "identity" && view.identity != null ? identityFrom(view.identity) : null,
     sshKey:
       type === "sshKey" && view.sshKey != null
@@ -177,15 +190,21 @@ function loginFrom(login: LoginView): LoginDetail {
   };
 }
 
-function cardFrom(card: CardView, envelope: CardLockEnvelope | null): CardDetail {
+export function cardFrom(
+  card: CardView,
+  locked: boolean,
+  legacy: boolean,
+  last6?: string,
+): CardDetail {
+  const hidden = locked || legacy;
   return {
     cardholderName: emptyToNull(card.cardholderName),
     brand: emptyToNull(card.brand),
-    expMonth: emptyToNull(card.expMonth),
-    expYear: emptyToNull(card.expYear),
-    number: envelope != null ? null : emptyToNull(card.number),
-    code: envelope != null ? null : emptyToNull(card.code),
-    locked: envelope != null ? { last6: envelope.last6 } : null,
+    expMonth: hidden ? null : emptyToNull(card.expMonth),
+    expYear: hidden ? null : emptyToNull(card.expYear),
+    number: hidden ? null : emptyToNull(card.number),
+    code: hidden ? null : emptyToNull(card.code),
+    locked: hidden ? { last4: cardLast4(last6 ?? card.number), legacy } : null,
   };
 }
 
@@ -269,7 +288,7 @@ export function typeFromDraft(
 export function fieldsFromDraft(draft: ItemDraft, original: CipherView | null): FieldView[] {
   const originalLinked = (original?.fields ?? []).filter((f) => f.type === 3);
   const out: FieldView[] = [];
-  for (const field of withoutCardLockField(draft.fields)) {
+  for (const field of withoutLegacyCardLockField(draft.fields)) {
     if (field.type === 3) {
       const index = originalLinked.findIndex((f) => (f.name ?? "") === field.name);
       const link = index >= 0 ? originalLinked.splice(index, 1)[0] : null;
