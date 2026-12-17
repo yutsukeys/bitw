@@ -1,0 +1,139 @@
+# Site block for bw.yutsukey.com on srv1, appended to /etc/caddy/Caddyfile by setup-srv1.sh.
+(bw_official_up) {
+	# Official servers: send only what a browser client sends. Same-origin proxy, so the
+	# browser never needs CORS. Official identity accepted a foreign Origin in testing,
+	# but present the official web vault origin anyway and drop everything that names us.
+	header_up Host {upstream_hostport}
+	header_up Origin {args.0}
+	header_up -Referer
+	header_up -Cookie
+	header_up -CF-Connecting-IP
+	header_up -CF-IPCountry
+	header_up -CF-Ray
+	header_up -CF-Visitor
+	header_up -CDN-Loop
+	header_up -X-Forwarded-For
+	header_up -X-Forwarded-Host
+	header_up -X-Real-IP
+	header_down -Set-Cookie
+	header_down -Access-Control-Allow-Origin
+	header_down -Access-Control-Allow-Credentials
+	header_down -Strict-Transport-Security
+	transport http {
+		dial_timeout 5s
+		response_header_timeout 60s
+	}
+}
+
+bw.yutsukey.com {
+	tls {
+		issuer acme {
+			disable_tlsalpn_challenge
+		}
+	}
+
+	# Bitwarden PWA (two-password cards). Static client + fixed same-origin routes to
+	# the three Bitwarden servers it supports. No other upstream is reachable.
+	encode zstd gzip
+	request_body {
+		max_size 110MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex, nofollow"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://icons.bitwarden.net https://icons.bitwarden.eu; font-src 'self'; connect-src 'self' wss://bw.yutsukey.com; manifest-src 'self'; worker-src 'self'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+		-Server
+	}
+
+	# ---- official US ----
+	handle_path /us/api/* {
+		reverse_proxy https://api.bitwarden.com {
+			import bw_official_up https://vault.bitwarden.com
+		}
+	}
+	handle_path /us/identity/* {
+		reverse_proxy https://identity.bitwarden.com {
+			import bw_official_up https://vault.bitwarden.com
+		}
+	}
+	handle_path /us/notifications/* {
+		reverse_proxy https://notifications.bitwarden.com {
+			import bw_official_up https://vault.bitwarden.com
+		}
+	}
+	handle_path /us/icons/* {
+		reverse_proxy https://icons.bitwarden.net {
+			import bw_official_up https://vault.bitwarden.com
+		}
+	}
+
+	# ---- official EU ----
+	handle_path /eu/api/* {
+		reverse_proxy https://api.bitwarden.eu {
+			import bw_official_up https://vault.bitwarden.eu
+		}
+	}
+	handle_path /eu/identity/* {
+		reverse_proxy https://identity.bitwarden.eu {
+			import bw_official_up https://vault.bitwarden.eu
+		}
+	}
+	handle_path /eu/notifications/* {
+		reverse_proxy https://notifications.bitwarden.eu {
+			import bw_official_up https://vault.bitwarden.eu
+		}
+	}
+	handle_path /eu/icons/* {
+		reverse_proxy https://icons.bitwarden.eu {
+			import bw_official_up https://vault.bitwarden.eu
+		}
+	}
+
+	# ---- own Vaultwarden (same container as vault.yutsukey.com); /admin is NOT routed ----
+	@vw path /vw/api/* /vw/identity/* /vw/notifications/* /vw/icons/* /vw/attachments/*
+	handle @vw {
+		uri strip_prefix /vw
+		reverse_proxy 127.0.0.1:8780 {
+			header_up Host vault.yutsukey.com
+			header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+			header_up -Cookie
+			header_down -Set-Cookie
+		}
+	}
+
+	# any other server path: refuse, never fall through to the SPA
+	@otherServer path /us/* /eu/* /vw/*
+	handle @otherServer {
+		respond 404
+	}
+
+	# ---- the PWA itself ----
+	handle {
+		root * /var/www/bw.yutsukey.com
+		# hashed build output never changes
+		@hashed path_regexp \.[0-9a-f]{8,}\.(js|css|wasm|woff2|png|svg)$
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		# entry points must always be revalidated (CF rewrites .js to max-age=14400 anyway: see notes)
+		@entry path / /index.html /manifest.webmanifest /sw.js
+		header @entry Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output file /var/log/caddy/bw_access.log
+		format filter {
+			wrap json
+			fields {
+				# SignalR puts the bearer token in the query string
+				request>uri query {
+					replace access_token REDACTED
+				}
+			}
+		}
+	}
+}

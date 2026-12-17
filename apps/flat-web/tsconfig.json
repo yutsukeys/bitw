@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "paths": { "@bitwarden/common/*": ["../../libs/common/src/*"] },
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "useDefineForClassFields": false,
+    "allowSyntheticDefaultImports": true
+  },
+  "include": ["src/**/*.ts", "../../libs/common/src/vault/second-password/**/*.ts"],
+  "exclude": ["../../libs/common/src/vault/second-password/**/*.spec.ts"]
+}
