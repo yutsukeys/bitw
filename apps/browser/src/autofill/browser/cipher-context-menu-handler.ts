@@ -13,6 +13,7 @@ import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { CipherUse, FillCipherPolicy } from "../services/abstractions/fill-cipher-policy";
 import { AutofillCipherTypeId } from "../types";
 import { CipherUrlRank, rankCipherForUrl, sortByCipherUrlRank } from "../utils/cipher-url-rank";
+import { cardSubtitle } from "../utils/locked-card";
 
 import { MainContextMenuHandler } from "./main-context-menu-handler";
 
@@ -140,8 +141,9 @@ export class CipherContextMenuHandler {
       title += ` (${cipher.login.username})`;
     }
 
-    if (cipher.type === CipherType.Card && cipher.card?.subTitle) {
-      title += ` ${cipher.card.subTitle}`;
+    const cardTitle = cipher.type === CipherType.Card ? cardSubtitle(cipher) : undefined;
+    if (cardTitle) {
+      title += ` ${cardTitle}`;
     }
 
     await this.mainContextMenuHandler.loadOptions(title, cipher.id, cipher);

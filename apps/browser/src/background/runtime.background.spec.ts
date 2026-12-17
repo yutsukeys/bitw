@@ -39,6 +39,11 @@ import { AutofillService, PageDetail } from "../autofill/services/abstractions/a
 import { CipherUse, FillCipherPolicy } from "../autofill/services/abstractions/fill-cipher-policy";
 import { createChromeTabMock } from "../autofill/spec/autofill-mocks";
 import {
+  createLockedCardCipher,
+  LOCKED_CARD_PASSWORD,
+  LOCKED_CARD_VALUES,
+} from "../autofill/spec/locked-card-fixtures";
+import {
   crossContextBoundary,
   flushPromises,
   stampSender,
@@ -244,7 +249,11 @@ describe("RuntimeBackground collection dispatch", () => {
         popupSender,
       );
 
-      expect(autofillOrchestrator.unsafeAutofillTabWithCipher).toHaveBeenCalledWith(tab, cipher);
+      expect(autofillOrchestrator.unsafeAutofillTabWithCipher).toHaveBeenCalledWith(
+        tab,
+        cipher,
+        undefined,
+      );
       expect(result).toEqual({ outcome: AutofillOutcome.Filled, totp: "totp-123" });
     });
 
@@ -285,6 +294,61 @@ describe("RuntimeBackground collection dispatch", () => {
       });
     });
 
+    describe.each([false, true])("locked cards (finishInBackground=%s)", (finishInBackground) => {
+      const card = createLockedCardCipher();
+      const request = (extra: object = {}) =>
+        runtimeBackground.processMessageWithSender(
+          {
+            command: "fillCipherForPopup",
+            tabId: tab.id,
+            tabUrl: tab.url,
+            cipherId: card.id,
+            finishInBackground,
+            ...extra,
+          },
+          popupSender,
+        );
+
+      beforeEach(() => {
+        serveCiphers(fillCipherPolicy, [card]);
+        main.cipherService = mock<CipherService>();
+        autofillOrchestrator.unsafeAutofillTabWithCipher.mockResolvedValue({
+          outcome: AutofillOutcome.Filled,
+        });
+      });
+
+      it("requires the second password on every fill and ignores caller-supplied values", async () => {
+        expect(await request({ lockedCardValues: LOCKED_CARD_VALUES })).toEqual({
+          secondPasswordRequired: true,
+        });
+        expect(await request({ secondPassword: "incorrect" })).toEqual({
+          secondPasswordRejected: true,
+        });
+        expect(autofillOrchestrator.unsafeAutofillTabWithCipher).not.toHaveBeenCalled();
+
+        expect(await request({ secondPassword: LOCKED_CARD_PASSWORD })).toEqual(
+          finishInBackground ? { accepted: true } : { outcome: AutofillOutcome.Filled },
+        );
+        expect(autofillOrchestrator.unsafeAutofillTabWithCipher).toHaveBeenCalledWith(tab, card, {
+          lockedCardValues: LOCKED_CARD_VALUES,
+          lockedCardUserId: "user-1",
+        });
+        expect(card.card.number).toBeUndefined();
+        expect(card.card.code).toBeUndefined();
+        expect(await request()).toEqual({ secondPasswordRequired: true });
+        expect(autofillOrchestrator.unsafeAutofillTabWithCipher).toHaveBeenCalledTimes(1);
+      });
+
+      it("asks for the master password first if the current card re-prompts", async () => {
+        const protectedCard = createLockedCardCipher();
+        protectedCard.reprompt = CipherRepromptType.Password;
+        serveCiphers(fillCipherPolicy, [protectedCard]);
+        expect(await request()).toEqual({ repromptRequired: true });
+        expect(await request({ repromptChecked: true })).toEqual({ secondPasswordRequired: true });
+        expect(autofillOrchestrator.unsafeAutofillTabWithCipher).not.toHaveBeenCalled();
+      });
+    });
+
     describe("for a popup that closes without waiting", () => {
       const message = {
         command: "fillCipherForPopup",
@@ -316,7 +380,11 @@ describe("RuntimeBackground collection dispatch", () => {
         finishFill({ outcome: AutofillOutcome.Filled, totp: "totp-123", canAutoCopyTotp: true });
         await flushPromises();
 
-        expect(autofillOrchestrator.unsafeAutofillTabWithCipher).toHaveBeenCalledWith(tab, cipher);
+        expect(autofillOrchestrator.unsafeAutofillTabWithCipher).toHaveBeenCalledWith(
+          tab,
+          cipher,
+          undefined,
+        );
         expect(copyToClipboard()).toHaveBeenCalledWith("totp-123");
         expect(cipherService.updateLastUsedDate).toHaveBeenCalledWith("cipher-1", "user-1");
       });

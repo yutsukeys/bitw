@@ -20,6 +20,7 @@ import { UserId } from "@bitwarden/common/types/guid";
 import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { VaultMessages } from "@bitwarden/common/vault/enums/vault-messages.enum";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
+import type { LockedCardValues } from "@bitwarden/common/vault/second-password";
 import { BiometricsCommands } from "@bitwarden/key-management";
 import { LockService, LockSource } from "@bitwarden/unlock";
 
@@ -51,9 +52,17 @@ import {
   shouldAutoCopyTotp,
 } from "../autofill/orchestration";
 import { AutofillLifecycleService } from "../autofill/services/abstractions/autofill-lifecycle.service";
-import { AutofillService } from "../autofill/services/abstractions/autofill.service";
+import {
+  AutoFillOptions,
+  AutofillService,
+} from "../autofill/services/abstractions/autofill.service";
 import { CipherUse } from "../autofill/services/abstractions/fill-cipher-policy";
 import { FORCE_TARGETING_RULES_UPDATE_COMMAND } from "../autofill/services/targeting-rules-data.service";
+import {
+  cardFillNeedsSecondPassword,
+  lockedCardEnvelope,
+  revealLockedCard,
+} from "../autofill/utils/locked-card";
 import { getSubFrameUrlVariations } from "../autofill/utils/url-variations";
 import { BrowserApi } from "../platform/browser/browser-api";
 import BrowserPopupUtils from "../platform/browser/browser-popup-utils";
@@ -179,10 +188,15 @@ export default class RuntimeBackground {
     tab: chrome.tabs.Tab,
     cipher: CipherView,
     userId: UserId,
+    options?: Pick<AutoFillOptions, "lockedCardValues" | "lockedCardUserId">,
   ): Promise<void> {
     try {
       // eslint-disable-next-line no-restricted-syntax
-      const result = await this.autofillOrchestrator.unsafeAutofillTabWithCipher(tab, cipher);
+      const result = await this.autofillOrchestrator.unsafeAutofillTabWithCipher(
+        tab,
+        cipher,
+        options,
+      );
       if (!didFillOccur(result)) {
         return;
       }
@@ -268,17 +282,40 @@ export default class RuntimeBackground {
         if (cipher.reprompt !== CipherRepromptType.None && msg.repromptChecked !== true) {
           return { repromptRequired: true };
         }
+        // A card locked with the second password fills its number and code only with the values
+        // the second password unlocks. They are unlocked here, used for this one fill and dropped.
+        let lockedCardValues: LockedCardValues | undefined;
+        if (cardFillNeedsSecondPassword(cipher)) {
+          const envelope = lockedCardEnvelope(cipher);
+          if (envelope == null) {
+            return AUTOFILL_DENIED;
+          }
+          if (typeof msg.secondPassword !== "string" || msg.secondPassword === "") {
+            return { secondPasswordRequired: true };
+          }
+          lockedCardValues = revealLockedCard(envelope, msg.secondPassword) ?? undefined;
+          if (lockedCardValues == null) {
+            return { secondPasswordRejected: true };
+          }
+        }
+        const fillOptions = lockedCardValues
+          ? { lockedCardValues, lockedCardUserId: activeUserId }
+          : undefined;
         // The only sender of `fillCipherForPopup` is an extension page, as confirmed by the
         // `BrowserApi.senderIsInternal(sender)` guard above, so this is never reachable from a
         // content-script-placed message.
         if (msg.finishInBackground === true) {
           // The popup closes on this answer instead of waiting for the page to be filled, so what
           // it would do after the fill is done here.
-          void this.fillForClosedPopup(targetTab, cipher, activeUserId);
+          void this.fillForClosedPopup(targetTab, cipher, activeUserId, fillOptions);
           return { accepted: true };
         }
         // eslint-disable-next-line no-restricted-syntax
-        return await this.autofillOrchestrator.unsafeAutofillTabWithCipher(targetTab, cipher);
+        return await this.autofillOrchestrator.unsafeAutofillTabWithCipher(
+          targetTab,
+          cipher,
+          fillOptions,
+        );
       }
       case AutofillMessageCommand.collectPageDetailsResponse: {
         // FIXME (PM-44218): remove this case once `browser-interactions-testing` triggers autofill

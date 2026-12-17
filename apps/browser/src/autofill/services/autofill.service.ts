@@ -15,6 +15,7 @@ import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
 import { UserVerificationService } from "@bitwarden/common/auth/abstractions/user-verification/user-verification.service.abstraction";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 import {
+  AUTOFILL_ID,
   AutofillOverlayVisibility,
   AutofillTargetingRuleTypes,
   CardExpiryDateDelimiters,
@@ -44,6 +45,7 @@ import { CardView } from "@bitwarden/common/vault/models/view/card.view";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { FieldView } from "@bitwarden/common/vault/models/view/field.view";
 import { IdentityView } from "@bitwarden/common/vault/models/view/identity.view";
+import { withoutCardLockField } from "@bitwarden/common/vault/second-password";
 
 import { BrowserApi } from "../../platform/browser/browser-api";
 import { ScriptInjectorService } from "../../platform/services/abstractions/script-injector.service";
@@ -57,7 +59,13 @@ import { InlineMenuFillTypes, type InlineMenuFillType } from "../enums/autofill-
 import AutofillField from "../models/autofill-field";
 import AutofillPageDetails from "../models/autofill-page-details";
 import AutofillScript from "../models/autofill-script";
-import { AUTOFILL_DENIED, FillOccurred, FillResult } from "../orchestration";
+import {
+  AUTOFILL_DENIED,
+  AUTOFILL_SECOND_PASSWORD_REQUIRED,
+  FillOccurred,
+  FillResult,
+} from "../orchestration";
+import { cardFillNeedsSecondPassword, cipherForFill } from "../utils/locked-card";
 import {
   fieldContainsKeyword,
   isNonLoginUsernameField,
@@ -485,7 +493,17 @@ export default class AutofillService implements AutofillServiceInterface {
       return AUTOFILL_DENIED;
     }
 
+    // The fill script is built from this copy only: the second-password envelope field is removed,
+    // and a locked card carries its number and code only when the caller unlocked them.
+    const cipher = cipherForFill(options.cipher, options.lockedCardValues);
+    if (cipher == null) {
+      return AUTOFILL_SECOND_PASSWORD_REQUIRED;
+    }
+
     const activeAccount = await firstValueFrom(this.accountService.activeAccount$);
+    if (options.lockedCardUserId && options.lockedCardUserId !== activeAccount?.id) {
+      return AUTOFILL_DENIED;
+    }
     let canAccessPremium = false;
     if (activeAccount?.id) {
       canAccessPremium = await firstValueFrom(
@@ -495,7 +513,7 @@ export default class AutofillService implements AutofillServiceInterface {
     const defaultUriMatch = await this.getDefaultUriMatchStrategy();
 
     // check for premium subscription entitlement or organizational policy
-    const canUseTotp = canAccessPremium || options.cipher.organizationUseTotp;
+    const canUseTotp = canAccessPremium || cipher.organizationUseTotp;
 
     const outcomes = await Promise.all(
       options.pageDetails.map(async (pd): Promise<AutofillOutcome> => {
@@ -522,7 +540,7 @@ export default class AutofillService implements AutofillServiceInterface {
           fillNewPassword: options.fillNewPassword || false,
           allowTotpAutofill: options.allowTotpAutofill || false,
           autoSubmitLogin: options.autoSubmitLogin || false,
-          cipher: options.cipher,
+          cipher,
           canAccessTotp: canUseTotp,
           tabUrl,
           defaultUriMatch: defaultUriMatch,
@@ -547,11 +565,22 @@ export default class AutofillService implements AutofillServiceInterface {
         fillScript.properties.delay_between_operations = 20;
 
         if (!options.skipLastUsed && activeAccount?.id) {
-          await this.cipherService.updateLastUsedDate(options.cipher.id, activeAccount.id);
+          await this.cipherService.updateLastUsedDate(cipher.id, activeAccount.id);
         }
 
         const showAnimations =
           (await firstValueFrom(this.animationControlService.enableAutofillAnimation$)) ?? true;
+
+        // The account can lock or switch while the fill script is being prepared.
+        if (
+          options.lockedCardValues &&
+          (!activeAccount?.id ||
+            (await firstValueFrom(this.authService.activeAccountStatus$)) !==
+              AuthenticationStatus.Unlocked ||
+            (await firstValueFrom(this.accountService.activeAccount$))?.id !== activeAccount.id)
+        ) {
+          return AutofillOutcome.Denied;
+        }
 
         void BrowserApi.tabSendMessage(
           tab,
@@ -586,14 +615,11 @@ export default class AutofillService implements AutofillServiceInterface {
     }
 
     if (outcome === AutofillOutcome.Filled) {
-      await this.eventCollectionService.collect(
-        EventType.Cipher_ClientAutofilled,
-        options.cipher.id,
-      );
+      await this.eventCollectionService.collect(EventType.Cipher_ClientAutofilled, cipher.id);
     }
 
     if (canUseTotp) {
-      return await this.fillOutcomeWithTotp(outcome, options.cipher);
+      return await this.fillOutcomeWithTotp(outcome, cipher);
     }
 
     return Object.freeze({ outcome });
@@ -611,12 +637,16 @@ export default class AutofillService implements AutofillServiceInterface {
     tab: chrome.tabs.Tab,
     action?: string,
   ): Promise<boolean> {
-    const userHasMasterPassword = await this.userVerificationService.hasMasterPassword();
-    if (cipher.reprompt === CipherRepromptType.Password && userHasMasterPassword) {
+    // The single-item popout can collect both passwords in order when a command cannot.
+    if (
+      cardFillNeedsSecondPassword(cipher) ||
+      (cipher.reprompt === CipherRepromptType.Password &&
+        (await this.userVerificationService.hasMasterPassword()))
+    ) {
       if (!this.isDebouncingPasswordRepromptPopout()) {
         await this.openVaultItemPasswordRepromptPopout(tab, {
           cipherId: cipher.id,
-          action: action ?? "autofill",
+          action: action ?? AUTOFILL_ID,
         });
       }
 
@@ -653,6 +683,11 @@ export default class AutofillService implements AutofillServiceInterface {
     if (!pageDetails || !options.cipher) {
       return null;
     }
+    // A locked card reaches here only as the copy doAutoFill unlocked, which has no envelope
+    // field left. One that still has it was not unlocked, so nothing of it is filled.
+    if (cardFillNeedsSecondPassword(options.cipher)) {
+      return null;
+    }
 
     // Check if page details contain targeted fields from targeting rules
     // This operation is mutually-exclusive from heuristic data-gathering
@@ -675,7 +710,10 @@ export default class AutofillService implements AutofillServiceInterface {
 
     const fillScript = new AutofillScript();
     const filledFields: { [id: string]: AutofillField } = {};
-    const fields = options.cipher.fields;
+    // doAutoFill already removed the envelope; this keeps it off the page for any other caller.
+    const fields = Array.isArray(options.cipher.fields)
+      ? withoutCardLockField(options.cipher.fields)
+      : null;
 
     if (fields && fields.length) {
       const fieldNames: string[] = [];

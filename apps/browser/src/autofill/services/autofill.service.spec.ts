@@ -6,6 +6,7 @@ import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 import { UserVerificationService } from "@bitwarden/common/auth/services/user-verification/user-verification.service";
 import {
+  AUTOFILL_ID,
   AutofillOverlayVisibility,
   AutofillTargetingRuleTypes,
   FormPurposeCategories,
@@ -51,6 +52,7 @@ import { IdentityView } from "@bitwarden/common/vault/models/view/identity.view"
 import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
 import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 import { SshKeyView } from "@bitwarden/common/vault/models/view/ssh-key.view";
+import { SECOND_PASSWORD_FIELD_NAME } from "@bitwarden/common/vault/second-password";
 import { TotpService } from "@bitwarden/common/vault/services/totp.service";
 
 import { BrowserApi } from "../../platform/browser/browser-api";
@@ -70,6 +72,11 @@ import {
   createChromeTabMock,
   createGenerateFillScriptOptionsMock,
 } from "../spec/autofill-mocks";
+import {
+  createLockedCardCipher,
+  LOCKED_CARD_VALUES,
+  LOCKED_CARD_ENVELOPE,
+} from "../spec/locked-card-fixtures";
 import { flushPromises } from "../spec/testing-utils";
 import * as qualification from "../utils/qualification";
 
@@ -747,6 +754,15 @@ describe("AutofillService", () => {
     });
   });
 
+  it("opens the single-item autofill popout for a locked card without a master re-prompt", async () => {
+    const tab = createChromeTabMock();
+    const cipher = createLockedCardCipher();
+    const open = jest.fn();
+    autofillService["openVaultItemPasswordRepromptPopout"] = open;
+    expect(await autofillService.isPasswordRepromptRequired(cipher, tab)).toBe(true);
+    expect(open).toHaveBeenCalledWith(tab, { cipherId: cipher.id, action: AUTOFILL_ID });
+  });
+
   describe("doAutoFill", () => {
     let autofillOptions: AutoFillOptions;
 
@@ -953,6 +969,111 @@ describe("AutofillService", () => {
         { frameId: currentAutofillPageDetails.frameId },
         expect.any(Function),
       );
+    });
+
+    describe("second-password cards", () => {
+      beforeEach(() => {
+        autofillOptions.cipher = createLockedCardCipher();
+        autofillOptions.pageDetails[0].details.fields = [
+          createAutofillFieldMock({ opid: "trap", htmlName: SECOND_PASSWORD_FIELD_NAME }),
+          createAutofillFieldMock({ opid: "ordinary", htmlName: "note" }),
+          createAutofillFieldMock({ opid: "holder", autoCompleteType: "cc-name" }),
+          createAutofillFieldMock({ opid: "number", autoCompleteType: "cc-number" }),
+          createAutofillFieldMock({ opid: "code", autoCompleteType: "cc-csc" }),
+        ];
+      });
+
+      it("refuses the entire fill, including custom fields and cardholder, without unlocked values", async () => {
+        expect(await autofillService.doAutoFill(autofillOptions)).toEqual({
+          outcome: AutofillOutcome.Denied,
+          reason: "secondPasswordRequired",
+        });
+        expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();
+        expect(cipherService.updateLastUsedDate).not.toHaveBeenCalled();
+      });
+
+      it("gives an input named like the envelope nothing, while filling other fields", async () => {
+        const send = jest.mocked(BrowserApi.tabSendMessage);
+        await autofillService.doAutoFill({
+          ...autofillOptions,
+          lockedCardValues: LOCKED_CARD_VALUES,
+        });
+        expect(send).toHaveBeenCalledTimes(1);
+        const message = send.mock.calls[0][1];
+        expect(JSON.stringify(message)).not.toContain("trap");
+        expect(JSON.stringify(message)).not.toContain(JSON.stringify(LOCKED_CARD_ENVELOPE));
+        expect(message).toMatchObject({
+          fillScript: {
+            script: expect.arrayContaining([
+              ["fill_by_opid", "ordinary", "plain"],
+              ["fill_by_opid", "holder", "Jane Doe"],
+              ["fill_by_opid", "number", LOCKED_CARD_VALUES.number],
+              ["fill_by_opid", "code", LOCKED_CARD_VALUES.code],
+            ]),
+          },
+        });
+        expect(autofillOptions.cipher.card.number).toBeUndefined();
+        expect(autofillOptions.cipher.card.code).toBeUndefined();
+        expect(autofillOptions.cipher.fields).toHaveLength(2);
+      });
+
+      it("uses only unlocked values for targeted fill assist and refuses it without them", async () => {
+        const send = jest.mocked(BrowserApi.tabSendMessage);
+        Object.defineProperty(domainSettingsService, "resolvedEnableFillAssist$", {
+          value: of(true),
+        });
+        autofillOptions.cipher.card.number = "stale";
+        autofillOptions.cipher.card.code = "stale";
+        autofillOptions.pageDetails[0].details.fields = [
+          createAutofillFieldMock({
+            opid: "number",
+            targeted: true,
+            fieldQualifier: AutofillTargetingRuleTypes.cardNumber,
+          }),
+          createAutofillFieldMock({
+            opid: "code",
+            targeted: true,
+            fieldQualifier: AutofillTargetingRuleTypes.cardCvv,
+          }),
+        ];
+        expect(await autofillService.doAutoFill(autofillOptions)).toMatchObject({
+          reason: "secondPasswordRequired",
+        });
+        expect(send).not.toHaveBeenCalled();
+        await autofillService.doAutoFill({
+          ...autofillOptions,
+          lockedCardValues: LOCKED_CARD_VALUES,
+        });
+        expect(send.mock.calls[0][1]).toMatchObject({
+          fillScript: {
+            script: expect.arrayContaining([
+              ["fill_by_opid", "number", LOCKED_CARD_VALUES.number],
+              ["fill_by_opid", "code", LOCKED_CARD_VALUES.code],
+            ]),
+          },
+        });
+      });
+
+      it("rejects values unlocked for another account before collection finished", async () => {
+        const result = await autofillService.doAutoFill({
+          ...autofillOptions,
+          lockedCardValues: LOCKED_CARD_VALUES,
+          lockedCardUserId: "another-user" as UserId,
+        });
+        expect(result).toEqual({ outcome: AutofillOutcome.Denied });
+        expect(BrowserApi.tabSendMessage).not.toHaveBeenCalled();
+      });
+
+      it("does not send a revealed card if the vault locks before dispatch", async () => {
+        activeAccountStatusMock$.next(AuthenticationStatus.Locked);
+        expect(
+          await autofillService.doAutoFill({
+            ...autofillOptions,
+            lockedCardValues: LOCKED_CARD_VALUES,
+          }),
+        ).toEqual({ outcome: AutofillOutcome.Denied });
+        expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();
+      });
     });
 
     it("will autofill card data for a page", async () => {

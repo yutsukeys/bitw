@@ -37,6 +37,7 @@ import {
 } from "../services/abstractions/autofill.service";
 import { FillCipherPolicy } from "../services/abstractions/fill-cipher-policy";
 import { AutofillTriageResponse } from "../types/autofill-triage";
+import { cardFillNeedsSecondPassword } from "../utils/locked-card";
 
 import { AutofillOrchestrator } from "./abstractions";
 import type { FillResult } from "./types";
@@ -535,10 +536,10 @@ export class DefaultAutofillOrchestrator implements AutofillOrchestrator {
   }
 
   /**
-   * Resolves password reprompt for a selected cipher. Returns `true` to abandon the fill: a
-   * page-load fill never surfaces a reprompt popout (a reprompt-protected cipher is simply not
-   * filled); a command-strength fill surfaces the master-password popout and abandons this fill,
-   * cycling past the reprompt-protected cipher so the next command offers the next one.
+   * Resolves password reprompt and the second password for a selected cipher. Returns `true` to
+   * abandon the fill: a page-load fill never surfaces a popout (a protected cipher is simply not
+   * filled); a command-strength fill surfaces the item popout and abandons this fill, cycling past
+   * the protected cipher so the next command offers the next one.
    */
   private async resolveReprompt(
     cipher: CipherView,
@@ -546,7 +547,10 @@ export class DefaultAutofillOrchestrator implements AutofillOrchestrator {
     fromCommand: boolean,
     cycleKey: string,
   ): Promise<boolean> {
-    if (cipher.reprompt === CipherRepromptType.Password && !fromCommand) {
+    if (
+      !fromCommand &&
+      (cipher.reprompt === CipherRepromptType.Password || cardFillNeedsSecondPassword(cipher))
+    ) {
       return true;
     }
     if (await this.autofillService.isPasswordRepromptRequired(cipher, target)) {

@@ -53,6 +53,7 @@ import {
   AutofillTriagePageResult,
   AutofillTriageResponse,
 } from "../types/autofill-triage";
+import { cardFillNeedsSecondPassword } from "../utils/locked-card";
 import {
   addSelector,
   ContainerCandidate,
@@ -238,7 +239,12 @@ export class ContextMenuClickedHandler {
           break;
         }
 
-        if (await this.isPasswordRepromptRequired(cipher)) {
+        // The menu cannot ask for the master password or the second password, so the item
+        // popout asks for them and fills.
+        if (
+          (await this.isPasswordRepromptRequired(cipher)) ||
+          cardFillNeedsSecondPassword(cipher)
+        ) {
           await openVaultItemPasswordRepromptPopout(tab, {
             cipherId: cipher.id,
             // The action here is passed on to the single-use reprompt window and doesn't change based on cipher type

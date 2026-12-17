@@ -1,7 +1,9 @@
 import {
   BehaviorSubject,
+  combineLatest,
   concatMap,
   debounceTime,
+  distinctUntilChanged,
   filter,
   firstValueFrom,
   map,
@@ -69,6 +71,7 @@ import { IdentityView } from "@bitwarden/common/vault/models/view/identity.view"
 import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
 import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 import { SshKeyView } from "@bitwarden/common/vault/models/view/ssh-key.view";
+import type { LockedCardValues } from "@bitwarden/common/vault/second-password";
 import { CipherViewLike } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import {
   BuiltIn,
@@ -132,6 +135,12 @@ import {
   savedHostForCipher,
   searchCiphersForInlineMenu,
 } from "../utils/inline-menu-search";
+import {
+  cardFillNeedsSecondPassword,
+  cardSubtitle,
+  lockedCardEnvelope,
+  revealLockedCard,
+} from "../utils/locked-card";
 import { getSubFrameUrlVariations } from "../utils/url-variations";
 
 import {
@@ -319,6 +328,22 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     credentialId?: string;
     request?: AbortSignal;
   } | null = null;
+  /**
+   * The locked card the inline menu list is asking the second password for. Bound to the list
+   * port, tab, user and item; the password itself is never kept.
+   */
+  private pendingSecondPassword: {
+    port: chrome.runtime.Port;
+    tabId: number;
+    userId: UserId;
+    row: string;
+    cipherId: string;
+    frameId: number;
+    tabUrl: string;
+    /** The master password of an item that re-prompts was already confirmed for this fill. */
+    masterPasswordVerified: boolean;
+  } | null = null;
+  private unlockedUserId?: UserId;
   private passkeyAuth: { tabId: number; signal: AbortSignal } | null = null;
   /**
    * What the inline menu does with a master password the user types into it. Set by the
@@ -435,6 +460,13 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       this.unlockVaultWithMasterPassword(message, port),
     confirmInlineMenuMasterPassword: ({ message, port }) =>
       this.confirmInlineMenuMasterPassword(message, port),
+    confirmInlineMenuSecondPassword: ({ message, port }) =>
+      this.confirmInlineMenuSecondPassword(message, port),
+    cancelInlineMenuSecondPassword: ({ port }) => {
+      if (this.pendingSecondPassword?.port === port) {
+        this.pendingSecondPassword = null;
+      }
+    },
     saveInlineMenuPasskey: ({ message, port }) => this.saveInlineMenuPasskey(message, port),
     cancelInlineMenuPasskeyRegistration: ({ port }) =>
       this.cancelInlineMenuPasskeyRegistration(port),
@@ -493,6 +525,23 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    */
   async init() {
     this.setupExtensionListeners();
+    // An item confirmation belongs to one uninterrupted unlocked session.
+    combineLatest([this.accountService.activeAccount$, this.authService.activeAccountStatus$])
+      .pipe(
+        map(([account, status]) =>
+          status === AuthenticationStatus.Unlocked ? account?.id : undefined,
+        ),
+        distinctUntilChanged(),
+      )
+      .subscribe((userId) => {
+        const sender = this.pendingSecondPassword?.port.sender;
+        if (sender) {
+          this.closeInlineMenu(sender, { forceCloseInlineMenu: true });
+        }
+        this.unlockedUserId = userId;
+        this.pendingMasterPassword = null;
+        this.pendingSecondPassword = null;
+      });
     const yieldedPassword$ = merge(
       this.generatorService.generate$({
         on$: this.requestGeneratedPassword$,
@@ -1153,7 +1202,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       case CipherType.Login:
         return !areKeyValuesNull(cipher.login, ["username", "password", "totp"]);
       case CipherType.Card:
-        return !areKeyValuesNull(cipher.card);
+        // A locked card's number and code are empty until the second password unlocks them.
+        return (
+          lockedCardEnvelope(cipher) != null || (!!cipher.card && !areKeyValuesNull(cipher.card))
+        );
       case CipherType.Identity:
         return !areKeyValuesNull(cipher.identity);
       default:
@@ -1454,7 +1506,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
 
       switch (cipher.type) {
         case CipherType.Card:
-          if (areKeyValuesNull(cipher.card)) {
+          // A locked card's number and code are empty until the second password unlocks them.
+          if (
+            (!cipher.card || areKeyValuesNull(cipher.card)) &&
+            lockedCardEnvelope(cipher) == null
+          ) {
             continue;
           }
           break;
@@ -1666,7 +1722,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
 
     if (cipher.type === CipherType.Card) {
-      inlineMenuData.card = cipher.card.subTitle;
+      inlineMenuData.card = cardSubtitle(cipher);
       return inlineMenuData;
     }
 
@@ -2199,7 +2255,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    *
    * @param inlineMenuCipherId - Cipher ID corresponding to the inlineMenuCiphers map. Does not correspond to the actual cipher's ID.
    * @param usePasskey - Identifies whether the cipher has a FIDO2 credential
-   * @param sender - The sender of the port message
+   * @param port - The inline menu list port
+   * @param confirmation - The master password request this fill answers
    */
   private async fillInlineMenuCipher(
     { inlineMenuCipherId, usePasskey }: OverlayPortMessage,
@@ -2217,6 +2274,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     this.loginOffers.delete(tabId);
     if (!inlineMenuCipherId) {
       return;
+    }
+    if (!confirmation) {
+      this.pendingMasterPassword = null;
+      this.pendingSecondPassword = null;
     }
     const field = this.focusedFieldData;
     const requested = this.passkeyRequestTabs.get(tabId);
@@ -2244,6 +2305,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     const request = usePasskey
       ? this.fido2ActiveRequestManager.getActiveRequest(tabId)?.signal
       : undefined;
+    const locked = cardFillNeedsSecondPassword(cipher);
+    if (locked && (!this.unlockedUserId || port !== this.inlineMenuListMessageConnectorPort)) {
+      return;
+    }
+
     const masterPasswordVerified = !!confirmation;
     if (confirmation || (cipher.reprompt !== CipherRepromptType.None && this.masterPassword)) {
       const userId = await firstValueFrom(
@@ -2285,6 +2351,32 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       this.pendingMasterPassword = null;
     }
 
+    if (locked) {
+      // Without an in-list verifier the popout handles both passwords, in order.
+      if (!masterPasswordVerified && cipher.reprompt !== CipherRepromptType.None) {
+        await this.autofillService.isPasswordRepromptRequired(cipher, tab);
+        return;
+      }
+      if (!lockedCardEnvelope(cipher) || !this.unlockedUserId || !tab.url) {
+        return;
+      }
+      this.pendingSecondPassword = {
+        port,
+        tabId,
+        tabUrl: tab.url,
+        frameId: field?.frameId ?? 0,
+        userId: this.unlockedUserId,
+        row: inlineMenuCipherId,
+        cipherId: cipher.id,
+        masterPasswordVerified,
+      };
+      this.postMessageToPort(this.inlineMenuListPort, {
+        command: "showInlineMenuSecondPasswordPrompt",
+        inlineMenuCipherId,
+      });
+      return;
+    }
+
     if (usePasskey) {
       if (credential) {
         await this.authenticatePasskeyCredential(sender, credential, masterPasswordVerified);
@@ -2318,7 +2410,24 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       return;
     }
 
-    let pageDetails: PageDetail[] = Array.from(pageDetailsForTab.values());
+    await this.commitInlineMenuFill(
+      tab,
+      cipher,
+      field,
+      Array.from(pageDetailsForTab.values()),
+      pageCipher ? inlineMenuCipherId : undefined,
+    );
+  }
+
+  /** Only page suggestions move to the top of the list after a successful fill. */
+  private async commitInlineMenuFill(
+    tab: chrome.tabs.Tab,
+    cipher: CipherView,
+    field: FocusedFieldData | null,
+    pageDetails: PageDetail[],
+    pageRow?: string,
+    lockedCard?: { lockedCardValues: LockedCardValues; lockedCardUserId: UserId },
+  ) {
     if (field?.inlineMenuFillType === InlineMenuFillTypes.CurrentPasswordUpdate) {
       pageDetails = this.getFilteredPageDetails(
         pageDetails,
@@ -2344,6 +2453,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       focusedFieldForm: field?.focusedFieldForm,
       focusedFieldOpid: field?.focusedFieldOpid,
       inlineMenuFillType: field?.inlineMenuFillType,
+      ...lockedCard,
     });
 
     // A denial terminates the request.
@@ -2378,11 +2488,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
 
     // Last-used records a credential the user actually placed, so an attempt that filled nothing
     // leaves the ordering alone. A search result is not one of the page ciphers.
-    if (!pageCipher) {
-      return;
+    if (pageRow && this.inlineMenuCiphers.get(pageRow)?.id === cipher.id) {
+      this.updateLastUsedInlineMenuCipher(pageRow, cipher);
     }
-
-    this.updateLastUsedInlineMenuCipher(inlineMenuCipherId, cipher);
   }
 
   /**
@@ -3252,6 +3360,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    */
   private resetInlineMenuSearch() {
     this.pendingMasterPassword = null;
+    this.pendingSecondPassword = null;
     this.inlineMenuSearchCiphers = new Map();
     this.latestInlineMenuSearchRequestId = 0;
     this.pendingInlineMenuFillConfirmation = null;
@@ -4405,6 +4514,95 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     );
   }
 
+  /**
+   * Takes the second password the user typed for a locked card the list asked about, and fills
+   * the card with the number and code it unlocks. A wrong password is reported to the list.
+   *
+   * @param message - The port message: the item and the second password
+   * @param port - The inline menu list port
+   */
+  private async confirmInlineMenuSecondPassword(
+    { inlineMenuCipherId, secondPassword }: OverlayPortMessage,
+    port: chrome.runtime.Port,
+  ) {
+    if (
+      !port.sender?.tab ||
+      !inlineMenuCipherId ||
+      typeof secondPassword !== "string" ||
+      !secondPassword
+    ) {
+      return;
+    }
+
+    const pending = this.pendingSecondPassword;
+    if (
+      !pending ||
+      pending.port !== port ||
+      pending.tabId !== port.sender.tab.id ||
+      pending.row !== inlineMenuCipherId ||
+      pending.tabUrl !== port.sender.tab.url ||
+      pending.userId !== this.unlockedUserId
+    ) {
+      return;
+    }
+
+    const tab = port.sender.tab;
+    const field = this.focusedFieldData;
+    await this.autofillOrchestrator.collectPageDetails(tab, field?.frameId);
+    if (pending !== this.pendingSecondPassword) {
+      return;
+    }
+
+    // A sync can change the card or its re-prompt policy while the panel is open.
+    const [cipher] = await this.fillCipherPolicy.ciphersForIds(
+      pending.userId,
+      [pending.cipherId],
+      CipherUse.UserFill,
+    );
+    const pageRow = this.inlineMenuCiphers.get(pending.row);
+    const row = pageRow ?? this.inlineMenuSearchCiphers.get(pending.row);
+    const envelope = lockedCardEnvelope(cipher);
+    const details = this.pageDetailsForTab[pending.tabId];
+    if (
+      pending !== this.pendingSecondPassword ||
+      pending.port !== this.inlineMenuListMessageConnectorPort ||
+      pending.userId !== this.unlockedUserId ||
+      pending.tabUrl !== tab.url ||
+      pending.tabId !== tab.id ||
+      this.passkeyRequestTabs.has(pending.tabId) ||
+      row?.id !== pending.cipherId ||
+      !cardFillNeedsSecondPassword(row) ||
+      !cipher ||
+      cipher.id !== pending.cipherId ||
+      cipher.isDeleted ||
+      cipher.isArchived ||
+      (cipher.reprompt !== CipherRepromptType.None && !pending.masterPasswordVerified) ||
+      !envelope
+    ) {
+      return;
+    }
+
+    const lockedCardValues = revealLockedCard(envelope, secondPassword);
+    if (!lockedCardValues) {
+      this.postMessageToPort(this.inlineMenuListPort, {
+        command: "inlineMenuSecondPasswordRejected",
+      });
+      return;
+    }
+
+    this.pendingSecondPassword = null;
+    if (details?.size) {
+      await this.commitInlineMenuFill(
+        tab,
+        cipher,
+        field,
+        Array.from(details.values()),
+        pageRow ? pending.row : undefined,
+        { lockedCardValues, lockedCardUserId: pending.userId },
+      );
+    }
+  }
+
   private async unlockVault(port: chrome.runtime.Port) {
     const sender = port.sender;
     if (!sender?.tab) {
@@ -4545,6 +4743,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         "passwordConfirmation",
         "confirm",
         "fill",
+        // the second password panel of a locked card
+        "inlineMenuSecondPassword",
+        "inlineMenuSecondPasswordInvalid",
+        "inlineMenuSecondPasswordSubtitle",
         "opensInANewWindow",
         "typePasskey",
         "passwordRegenerated",
@@ -5360,6 +5562,12 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     if (frameId === 0 && this.pendingMasterPassword?.tabId === tabId) {
       this.pendingMasterPassword = null;
     }
+    if (
+      this.pendingSecondPassword?.tabId === tabId &&
+      (frameId === 0 || frameId === this.pendingSecondPassword.frameId)
+    ) {
+      this.pendingSecondPassword = null;
+    }
     const subFrames = this.subFrameOffsetsForTab[tabId];
     if (frameId === 0) {
       // An address typed into the address bar, or a bookmark, is the user coming to the site
@@ -5521,6 +5729,12 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     }
 
     if (port.name === AutofillOverlayPort.ListMessageConnector) {
+      this.pendingSecondPassword = null;
+      port.onDisconnect.addListener(() => {
+        if (this.pendingSecondPassword?.port === port) {
+          this.pendingSecondPassword = null;
+        }
+      });
       this.storeExpiredOverlayPort(this.inlineMenuListMessageConnectorPort);
       this.inlineMenuListMessageConnectorPort = port;
       return;
@@ -5635,7 +5849,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
   private handlePortOnDisconnect = (port: chrome.runtime.Port) => {
     const updateVisibilityDefaults = { isVisible: false, forceUpdate: true };
 
-    if (port.name === AutofillOverlayPort.List) {
+    if (port.name === AutofillOverlayPort.List && port === this.inlineMenuListPort) {
+      this.resetInlineMenuSearch();
       this.inlineMenuListPort = null;
       this.inlineMenuListMessageConnectorPort?.disconnect();
       this.inlineMenuListMessageConnectorPort = null;

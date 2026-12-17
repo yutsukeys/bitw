@@ -644,6 +644,21 @@ describe("DefaultAutofillOrchestrator", () => {
       expect(cipherService.updateLastUsedIndexForUrl).not.toHaveBeenCalled();
     });
 
+    it("defers a card shortcut to the password popout and advances the rotation", async () => {
+      const pd = pageDetail(1, 0);
+      const card = makeCipher(CipherType.Card);
+      jest.spyOn(fillCipherPolicy, "nextCardCipher").mockResolvedValue(card);
+      autofillService.collectPageDetailsFromTab$.mockReturnValue(of([pd]));
+      autofillService.isPasswordRepromptRequired.mockResolvedValue(true);
+
+      autofillOrchestrator.autofillActiveTabForCipherType(pd.tab, CipherType.Card);
+      await flushPromises();
+
+      expect(autofillService.isPasswordRepromptRequired).toHaveBeenCalledWith(card, pd.tab);
+      expect(autofillService.doAutoFill).not.toHaveBeenCalled();
+      expect(cipherService.updateLastUsedIndexForUrl).toHaveBeenCalledWith("cardCiphers");
+    });
+
     it.each([
       ["card", CipherType.Card, "cardCiphers", "nextCardCipher"],
       ["identity", CipherType.Identity, "identityCiphers", "nextIdentityCipher"],

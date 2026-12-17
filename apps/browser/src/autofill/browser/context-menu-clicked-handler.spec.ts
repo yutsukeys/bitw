@@ -5,6 +5,7 @@ import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
 import { UserVerificationService } from "@bitwarden/common/auth/abstractions/user-verification/user-verification.service.abstraction";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 import {
+  AUTOFILL_CARD_ID,
   AUTOFILL_ID,
   AUTOFILL_TRIAGE_ID,
   COPY_IDENTIFIER_ID,
@@ -30,6 +31,8 @@ import AutofillPageDetails from "../models/autofill-page-details";
 import { AutofillTriageService } from "../services/abstractions/autofill-triage.service";
 import { CipherUse, FillCipherPolicy } from "../services/abstractions/fill-cipher-policy";
 import { WebmapperDraftService } from "../services/webmapper-draft.service";
+import { createChromeTabMock } from "../spec/autofill-mocks";
+import { createLockedCardCipher } from "../spec/locked-card-fixtures";
 import { AutofillTriageFieldResult } from "../types/autofill-triage";
 import { emptyDraft, WebmapperDraft } from "../webmapper/draft";
 import {
@@ -168,6 +171,25 @@ describe("ContextMenuClickedHandler", () => {
         await expect(sut.run(data, tab)).resolves.toBeUndefined();
         expectNotCalled();
       });
+    });
+
+    it("opens a locked card in the single-item popout with the autofill action", async () => {
+      const card = createLockedCardCipher();
+      const tab = createChromeTabMock({ id: 42 });
+      serveCiphers(fillCipherPolicy, [card]);
+      const open = jest.spyOn(BrowserPopupUtils, "openPopout").mockResolvedValue(undefined);
+      const notify = jest.spyOn(BrowserApi, "tabSendMessageData").mockResolvedValue(undefined);
+      try {
+        await sut.run(createData(`${AUTOFILL_CARD_ID}_${card.id}`, AUTOFILL_CARD_ID), tab);
+        expect(autofill).not.toHaveBeenCalled();
+        expect(open).toHaveBeenCalledWith(
+          `popup/index.html#/view-cipher?cipherId=${card.id}&senderTabId=42&action=${AUTOFILL_ID}`,
+          expect.objectContaining({ forceCloseExistingWindows: true }),
+        );
+      } finally {
+        open.mockRestore();
+        notify.mockRestore();
+      }
     });
 
     describe("missing cipher", () => {

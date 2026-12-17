@@ -48,6 +48,7 @@ import {
   InlineMenuPasskeyRegistration,
   InlineMenuPasskeyRegistrationLogin,
   ShowInlineMenuMasterPasswordPromptMessage,
+  ShowInlineMenuSecondPasswordPromptMessage,
   InitAutofillInlineMenuListMessage,
   ShowAutofillInlineMenuFillConfirmationMessage,
   UpdateAutofillInlineMenuGeneratedPasswordMessage,
@@ -106,8 +107,11 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   private fillConfirmationElement?: HTMLDivElement;
   /** The list is showing the "Save passkey" question of a passkey registration. */
   private passkeyRegistrationShown = false;
-  /** The master password panel that is showing: unlocking the vault, or confirming an item. */
-  private masterPasswordPanel?: {
+  /**
+   * The password panel that is showing: the master password to unlock the vault or confirm an
+   * item, or the second password of a locked card.
+   */
+  private passwordPanel?: {
     input: HTMLInputElement;
     error: HTMLDivElement;
     submit: HTMLButtonElement;
@@ -153,7 +157,11 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
         this.handleShowFillConfirmation(message),
       showInlineMenuMasterPasswordPrompt: ({ message }) =>
         this.handleShowMasterPasswordPrompt(message),
-      inlineMenuMasterPasswordRejected: () => this.handleMasterPasswordRejected(),
+      inlineMenuMasterPasswordRejected: () => this.handlePasswordRejected("invalidMasterPassword"),
+      showInlineMenuSecondPasswordPrompt: ({ message }) =>
+        this.handleShowSecondPasswordPrompt(message),
+      inlineMenuSecondPasswordRejected: () =>
+        this.handlePasswordRejected("inlineMenuSecondPasswordInvalid"),
       showInlineMenuPasskeyNotice: ({ message }) => {
         if (this.isInitialized && message.passkeyNotice && !this.passkeyRegistrationShown) {
           this.resetInlineMenuContainer();
@@ -288,7 +296,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     // The vault is unlocked here, in the list: the master password goes to the background over
     // the extension's own channel, and the other unlock methods stay one click away.
-    const panel = this.buildMasterPasswordPanel({
+    const panel = this.buildPasswordPanel({
       id: "locked-inline-menu-description",
       title: this.getTranslation("unlockYourAccountToViewAutofillSuggestions"),
       submitLabelKey: "unlock",
@@ -510,7 +518,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     if (login.masterPasswordRequired) {
       this.resetInlineMenuContainer();
-      const panel = this.buildMasterPasswordPanel({
+      const panel = this.buildPasswordPanel({
         id: "inline-menu-master-password-title",
         title: label,
         subtitle: this.getTranslation("passwordConfirmation"),
@@ -524,13 +532,13 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
         secondaryLabelKey: "back",
         onSecondary: () => {
           // A rejected password re-enables the choice once verification has finished.
-          if (!this.masterPasswordPanel?.submit.disabled) {
+          if (!this.passwordPanel?.submit.disabled) {
             back();
           }
         },
       });
       this.inlineMenuListContainer.appendChild(panel);
-      this.masterPasswordPanel?.input.focus();
+      this.passwordPanel?.input.focus();
       return;
     }
 
@@ -538,17 +546,19 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   }
 
   /**
-   * Builds a panel that asks for the master password, with one other way out beside the submit
-   * button. The typed password is handed to `onSubmit` and cleared from the field.
+   * Builds a panel that asks for a password (the master password unless `inputLabelKey` says
+   * otherwise), with one other way out beside the submit button. The typed password is handed to
+   * `onSubmit` and cleared from the field.
    *
    * @param options - The panel's texts and what its two buttons do
    */
-  private buildMasterPasswordPanel(options: {
+  private buildPasswordPanel(options: {
     id?: string;
     title: string;
     subtitle?: string;
+    inputLabelKey?: string;
     submitLabelKey: string;
-    onSubmit: (masterPassword: string) => void;
+    onSubmit: (password: string) => void;
     secondaryLabelKey: string;
     secondaryId?: string;
     onSecondary: (event: MouseEvent) => void;
@@ -577,10 +587,11 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     input.type = "password";
     input.tabIndex = -1;
     input.classList.add("inline-menu-master-password-input");
-    input.placeholder = this.getTranslation("masterPass");
+    const inputLabel = this.getTranslation(options.inputLabelKey ?? "masterPass");
+    input.placeholder = inputLabel;
     input.autocomplete = "off";
     input.spellcheck = false;
-    input.setAttribute("aria-label", this.getTranslation("masterPass"));
+    input.setAttribute("aria-label", inputLabel);
 
     const error = globalThis.document.createElement("div");
     error.classList.add("inline-menu-master-password-error");
@@ -596,14 +607,14 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     submit.textContent = this.getTranslation(options.submitLabelKey);
 
     const send = () => {
-      const masterPassword = input.value;
-      if (!masterPassword || submit.disabled) {
+      const password = input.value;
+      if (!password || submit.disabled) {
         return;
       }
       input.value = "";
       error.hidden = true;
       submit.disabled = true;
-      options.onSubmit(masterPassword);
+      options.onSubmit(password);
     };
     submit.addEventListener(EVENTS.CLICK, (event: MouseEvent) => {
       if (EventSecurity.isEventTrusted(event)) {
@@ -635,6 +646,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     secondary.textContent = this.getTranslation(options.secondaryLabelKey);
     secondary.addEventListener(EVENTS.CLICK, (event: MouseEvent) => {
       if (EventSecurity.isEventTrusted(event)) {
+        input.value = "";
         options.onSecondary(event);
       }
     });
@@ -647,7 +659,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     actions.appendChild(row);
 
     panel.append(input, error, actions);
-    this.masterPasswordPanel = { input, error, submit };
+    this.passwordPanel = { input, error, submit };
     return panel;
   }
 
@@ -665,7 +677,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     }
 
     this.resetInlineMenuContainer();
-    const panel = this.buildMasterPasswordPanel({
+    const panel = this.buildPasswordPanel({
       id: "inline-menu-master-password-title",
       title: cipher.name,
       subtitle: this.getTranslation("passwordConfirmation"),
@@ -683,21 +695,70 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
           this.restoreSearchResults();
           return;
         }
-        this.masterPasswordPanel = undefined;
+        this.passwordPanel = undefined;
         this.postMessageToParent({ command: "refreshOverlayCiphers" });
       },
     });
     this.inlineMenuListContainer.appendChild(panel);
-    this.masterPasswordPanel?.input.focus();
+    this.passwordPanel?.input.focus();
   }
 
-  /** The background did not accept the master password: says so and lets the user try again. */
-  private handleMasterPasswordRejected() {
-    const panel = this.masterPasswordPanel;
+  /**
+   * The background asks for the second password before it fills a locked card: shows the panel
+   * for that card in place of the list. With the vault locked, this comes after the unlock panel.
+   *
+   * @param message - Which item
+   */
+  private handleShowSecondPasswordPrompt(message: ShowInlineMenuSecondPasswordPromptMessage) {
+    const { inlineMenuCipherId } = message;
+    if (this.authStatus !== AuthenticationStatus.Unlocked) {
+      return;
+    }
+    const cipher = this.ciphers.find(({ id }) => id === inlineMenuCipherId);
+    if (!inlineMenuCipherId || cipher?.type !== CipherType.Card) {
+      return;
+    }
+
+    this.resetInlineMenuContainer();
+    const panel = this.buildPasswordPanel({
+      id: "inline-menu-second-password-title",
+      title: cipher.name,
+      subtitle: this.getTranslation("inlineMenuSecondPasswordSubtitle"),
+      inputLabelKey: "inlineMenuSecondPassword",
+      submitLabelKey: "fill",
+      onSubmit: (secondPassword) =>
+        this.postMessageToParent({
+          command: "confirmInlineMenuSecondPassword",
+          inlineMenuCipherId,
+          secondPassword,
+        }),
+      secondaryLabelKey: "back",
+      onSecondary: () => {
+        this.postMessageToParent({ command: "cancelInlineMenuSecondPassword" });
+        if (this.searchMode) {
+          this.restoreSearchResults();
+          return;
+        }
+        this.passwordPanel = undefined;
+        this.postMessageToParent({ command: "refreshOverlayCiphers" });
+      },
+    });
+    this.inlineMenuListContainer.appendChild(panel);
+    this.passwordPanel?.input.focus();
+  }
+
+  /**
+   * The background did not accept the password typed into the panel: says so and lets the user
+   * try again.
+   *
+   * @param messageKey - The translation key of the error to show
+   */
+  private handlePasswordRejected(messageKey: string) {
+    const panel = this.passwordPanel;
     if (!panel?.input.isConnected) {
       return;
     }
-    panel.error.textContent = this.getTranslation("invalidMasterPassword");
+    panel.error.textContent = this.getTranslation(messageKey);
     panel.error.hidden = false;
     panel.submit.disabled = false;
     panel.input.focus();
@@ -1331,7 +1392,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
 
     if (
       this.passkeyAuthTimeout !== undefined ||
-      (this.masterPasswordPanel && this.authStatus === AuthenticationStatus.Unlocked)
+      (this.passwordPanel && this.authStatus === AuthenticationStatus.Unlocked)
     ) {
       return;
     }
@@ -1542,6 +1603,9 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       if (this.litHost) {
         render(nothing, this.litHost);
       }
+      if (this.passwordPanel) {
+        this.passwordPanel.input.value = "";
+      }
       this.inlineMenuListContainer.innerHTML = "";
       this.inlineMenuListContainer.classList.remove(
         "inline-menu-list-container--with-new-item-button",
@@ -1550,7 +1614,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       this.showAllItemsButtonElement = undefined;
       this.searchButtonElement = undefined;
       this.fillConfirmationElement = undefined;
-      this.masterPasswordPanel = undefined;
+      this.passwordPanel = undefined;
     }
   }
 
@@ -3085,7 +3149,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     }
 
     this.latestSearchResults = message;
-    if (this.fillConfirmationElement || this.masterPasswordPanel) {
+    if (this.fillConfirmationElement || this.passwordPanel) {
       return;
     }
 

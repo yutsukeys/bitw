@@ -3153,6 +3153,11 @@ describe("CollectAutofillContentService", () => {
   });
 
   describe("startMonitoring / stopMonitoring", () => {
+    afterEach(() => {
+      // Observers on the shared document would otherwise process later tests' shadow hosts.
+      collectAutofillContentService.stopMonitoring();
+    });
+
     it("observes the document element on start", () => {
       const observeSpy = jest.spyOn(collectAutofillContentService["mutationObserver"], "observe");
 

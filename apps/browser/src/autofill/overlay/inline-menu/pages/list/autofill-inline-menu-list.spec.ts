@@ -1242,6 +1242,76 @@ describe("AutofillInlineMenuList", () => {
       });
     });
 
+    describe("the second password of a locked card", () => {
+      beforeEach(async () => {
+        postWindowMessage(
+          createInitAutofillInlineMenuListMessageMock({
+            portKey,
+            inlineMenuFillType: CipherType.Card,
+            ciphers: [
+              createAutofillOverlayCipherDataMock(1, {
+                type: CipherType.Card,
+                name: "Card",
+                card: "Visa, *111111",
+                login: null,
+              }),
+            ],
+          }),
+        );
+        await flushPromises();
+        postWindowMessage({
+          command: "showInlineMenuSecondPasswordPrompt",
+          inlineMenuCipherId: "1",
+          token: "test-token",
+        });
+      });
+
+      it("sends the second password over the menu channel and clears the input for retries", () => {
+        const container = autofillInlineMenuList["inlineMenuListContainer"];
+        const input = container.querySelector<HTMLInputElement>("input[type=password]");
+        const submit = container.querySelector<HTMLButtonElement>(
+          ".inline-menu-fill-confirm-button--primary",
+        );
+        expect(input.placeholder).toBe("inlineMenuSecondPassword");
+        expect(container.querySelector(".inline-menu-fill-confirm-title").textContent).toBe("Card");
+        input.value = "attempt";
+        input.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter", bubbles: true }));
+        expect(globalThis.parent.postMessage).toHaveBeenCalledWith(
+          {
+            command: "confirmInlineMenuSecondPassword",
+            inlineMenuCipherId: "1",
+            secondPassword: "attempt",
+            portKey,
+            token: "test-token",
+          },
+          expectedOrigin,
+        );
+        expect(input.value).toBe("");
+        expect(submit.disabled).toBe(true);
+        postWindowMessage({ command: "inlineMenuSecondPasswordRejected", token: "test-token" });
+        expect(submit.disabled).toBe(false);
+        expect(container.querySelector(".inline-menu-master-password-error").textContent).toBe(
+          "inlineMenuSecondPasswordInvalid",
+        );
+      });
+
+      it("cancels the pending request on Back", () => {
+        const input =
+          autofillInlineMenuList["inlineMenuListContainer"].querySelector<HTMLInputElement>(
+            "input[type=password]",
+          );
+        input.value = "unfinished";
+        autofillInlineMenuList["inlineMenuListContainer"]
+          .querySelector<HTMLButtonElement>(".inline-menu-fill-confirm-button--text")
+          .click();
+        expect(globalThis.parent.postMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ command: "cancelInlineMenuSecondPassword" }),
+          expectedOrigin,
+        );
+        expect(input.value).toBe("");
+      });
+    });
+
     describe("an item that requires the master password", () => {
       beforeEach(() => {
         postWindowMessage(

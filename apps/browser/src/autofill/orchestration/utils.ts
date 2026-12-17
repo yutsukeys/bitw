@@ -1,5 +1,6 @@
 import { AutofillOutcome } from "../enums/autofill-outcome.enum";
 
+import { FillDeniedReason } from "./types";
 import type { FillOccurred, FillDenied, FillResult } from "./types";
 
 /**
@@ -9,6 +10,25 @@ import type { FillOccurred, FillDenied, FillResult } from "./types";
  * so the receiver holds an equal value and not this one.
  */
 export const AUTOFILL_DENIED: FillDenied = Object.freeze({ outcome: AutofillOutcome.Denied });
+
+/**
+ * Returned when a card locked with the second password is filled without the values the second
+ * password unlocks. Nothing reaches the page.
+ *
+ * WARNING: This is not an identity to test against; use {@link isSecondPasswordRequired}.
+ */
+export const AUTOFILL_SECOND_PASSWORD_REQUIRED: FillDenied = Object.freeze({
+  outcome: AutofillOutcome.Denied,
+  reason: FillDeniedReason.SecondPasswordRequired,
+});
+
+/** Whether a fill was refused because the card needs the second password. */
+export function isSecondPasswordRequired(result: FillResult): boolean {
+  return (
+    result.outcome === AutofillOutcome.Denied &&
+    result.reason === FillDeniedReason.SecondPasswordRequired
+  );
+}
 
 /** Returned when autofill fails to fill a field and there is no TOTP available.
  *

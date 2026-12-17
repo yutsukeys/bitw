@@ -118,6 +118,11 @@ export type ShowInlineMenuMasterPasswordPromptMessage = AutofillInlineMenuListMe
   usePasskey?: boolean;
 };
 
+/** Asks the list for the second password before a locked card is filled. */
+export type ShowInlineMenuSecondPasswordPromptMessage = AutofillInlineMenuListMessage & {
+  inlineMenuCipherId: string;
+};
+
 export type AutofillInlineMenuListWindowMessageHandlers = {
   [key: string]: CallableFunction;
   showInlineMenuMasterPasswordPrompt: ({
@@ -126,6 +131,12 @@ export type AutofillInlineMenuListWindowMessageHandlers = {
     message: ShowInlineMenuMasterPasswordPromptMessage;
   }) => void;
   inlineMenuMasterPasswordRejected: () => void;
+  showInlineMenuSecondPasswordPrompt: ({
+    message,
+  }: {
+    message: ShowInlineMenuSecondPasswordPromptMessage;
+  }) => void;
+  inlineMenuSecondPasswordRejected: () => void;
   showInlineMenuPasskeyNotice: ({
     message,
   }: {

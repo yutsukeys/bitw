@@ -35,6 +35,8 @@ const ALLOWED_BG_COMMANDS = new Set<string>([
   "unlockVault",
   "unlockVaultWithMasterPassword",
   "confirmInlineMenuMasterPassword",
+  "confirmInlineMenuSecondPassword",
+  "cancelInlineMenuSecondPassword",
   "saveInlineMenuPasskey",
   "cancelInlineMenuPasskeyRegistration",
   "answerInlineMenuPasskeyNotice",

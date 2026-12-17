@@ -20,8 +20,22 @@ export type FillOccurred = {
   readonly canAutoCopyTotp?: boolean;
 };
 
+/** Why a fill was refused, when the caller can act on it. */
+export const FillDeniedReason = Object.freeze({
+  /**
+   * The cipher is a card whose number and security code are locked with the second password, and
+   * the fill carried no values unlocked with it. The caller may ask for the second password and
+   * try again.
+   */
+  SecondPasswordRequired: "secondPasswordRequired",
+} as const);
+export type FillDeniedReason = (typeof FillDeniedReason)[keyof typeof FillDeniedReason];
+
 /** The result of a refused fill attempt. Carries no TOTP: a denial releases nothing. */
-export type FillDenied = { readonly outcome: typeof AutofillOutcome.Denied };
+export type FillDenied = {
+  readonly outcome: typeof AutofillOutcome.Denied;
+  readonly reason?: FillDeniedReason;
+};
 
 /** The result of a fill attempt. */
 export type FillResult = FillOccurred | FillDenied;

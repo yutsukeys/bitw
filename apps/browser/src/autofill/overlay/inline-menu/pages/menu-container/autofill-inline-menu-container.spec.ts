@@ -167,6 +167,21 @@ describe("AutofillInlineMenuContainer", () => {
       expect(iframe.contentWindow.postMessage).toHaveBeenCalledWith(expectedMessage, "*");
     });
 
+    it("forwards a second password only from the authenticated menu iframe", () => {
+      const token = autofillInlineMenuContainer["token"];
+      const message = {
+        command: "confirmInlineMenuSecondPassword",
+        inlineMenuCipherId: "1",
+        secondPassword: "attempt",
+        portKey,
+        token,
+      };
+      postWindowMessage({ ...message, token: "invalid" }, "null", iframe.contentWindow as any);
+      expect(port.postMessage).not.toHaveBeenCalled();
+      postWindowMessage(message, "null", iframe.contentWindow as any);
+      expect(port.postMessage).toHaveBeenCalledWith(message);
+    });
+
     it("ignores messages from iframe with invalid token", () => {
       const message = { command: "checkInlineMenuButtonFocused", portKey, token: "invalid-token" };
 

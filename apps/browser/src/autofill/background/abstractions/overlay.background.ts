@@ -221,6 +221,8 @@ export type OverlayPortMessage = {
   query?: string;
   /** The master password typed into the inline menu. Never leaves the extension frames. */
   masterPassword?: string;
+  /** The second password of a locked card, typed into the inline menu. Never leaves the extension frames. */
+  secondPassword?: string;
   /** The answer to a passkey notice: hand the request to the browser's own passkeys. */
   useDevice?: boolean;
   /** Inline menu search: increases with each query, so a stale response can be dropped. */
@@ -380,6 +382,8 @@ export type InlineMenuListPortMessageHandlers = {
   unlockVault: ({ port }: PortConnectionParam) => void;
   unlockVaultWithMasterPassword: ({ message, port }: PortOnMessageHandlerParams) => void;
   confirmInlineMenuMasterPassword: ({ message, port }: PortOnMessageHandlerParams) => void;
+  cancelInlineMenuSecondPassword: ({ port }: PortConnectionParam) => void;
+  confirmInlineMenuSecondPassword: ({ message, port }: PortOnMessageHandlerParams) => void;
   saveInlineMenuPasskey: ({ message, port }: PortOnMessageHandlerParams) => void;
   cancelInlineMenuPasskeyRegistration: ({ port }: PortConnectionParam) => void;
   answerInlineMenuPasskeyNotice: ({ message, port }: PortOnMessageHandlerParams) => void;

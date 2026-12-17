@@ -74,6 +74,11 @@ import {
   createPortSpyMock,
 } from "../spec/autofill-mocks";
 import {
+  createLockedCardCipher,
+  LOCKED_CARD_PASSWORD,
+  LOCKED_CARD_VALUES,
+} from "../spec/locked-card-fixtures";
+import {
   crossContextBoundary,
   flushPromises,
   sendMockExtensionMessage,
@@ -1642,6 +1647,27 @@ describe("OverlayBackground", () => {
       },
     );
 
+    it("keeps a locked card with no ordinary card values in suggestions and search", async () => {
+      const card = createLockedCardCipher();
+      card.card.cardholderName = card.card.expMonth = card.card.expYear = undefined;
+      overlayBackground["focusedFieldData"] = createFocusedFieldDataMock({
+        tabId: tab.id,
+        inlineMenuFillType: CipherType.Card,
+      });
+      cipherService.getAllDecryptedForUrl.mockResolvedValue([card]);
+      getTabFromCurrentWindowIdSpy.mockResolvedValueOnce(tab);
+      await overlayBackground.updateOverlayCiphers();
+      await flushPromises();
+
+      expect(listPortSpy.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          command: "updateAutofillInlineMenuListCiphers",
+          ciphers: [expect.objectContaining({ type: CipherType.Card, card: "*111111" })],
+        }),
+      );
+      expect(overlayBackground["isFillableInlineMenuSearchCipher"](card)).toBe(true);
+    });
+
     it("updates the inline menu list with card ciphers", async () => {
       overlayBackground["focusedFieldData"] = createFocusedFieldDataMock({
         tabId: tab.id,
@@ -3076,7 +3102,7 @@ describe("OverlayBackground", () => {
         expect(await ask(page("https://other.example.org/"))).toBe(true);
       });
 
-      it.each(["typed", "auto_bookmark"])(
+      it.each(["typed", "auto_bookmark"] as const)(
         "offers again when the user comes back to the site by a %s visit in the same tab",
         async (transitionType) => {
           expect(await ask(page("https://example.com/login"))).toBe(true);
@@ -3095,7 +3121,7 @@ describe("OverlayBackground", () => {
         },
       );
 
-      it.each(["reload", "link", "form_submit"])(
+      it.each(["reload", "link", "form_submit"] as const)(
         "keeps the no through a %s in the same tab",
         async (transitionType) => {
           expect(await ask(page("https://example.com/login"))).toBe(true);
@@ -5683,6 +5709,165 @@ describe("OverlayBackground", () => {
             ["inline-menu-cipher-3", cipher3],
           ]).entries(),
         );
+      });
+
+      describe("a locked card", () => {
+        const row = "inline-menu-cipher-1";
+        let card: CipherView;
+        const send = (command: string, extra: object = {}) => {
+          sendPortMessage(listMessageConnectorSpy, {
+            command,
+            portKey,
+            inlineMenuCipherId: row,
+            ...extra,
+          });
+          return flushPromises();
+        };
+        const prompt = () => send("fillAutofillInlineMenuCipher");
+        const answer = (secondPassword = LOCKED_CARD_PASSWORD) =>
+          send("confirmInlineMenuSecondPassword", { secondPassword });
+
+        beforeEach(() => {
+          card = createLockedCardCipher();
+          overlayBackground["inlineMenuCiphers"] = new Map([[row, card]]);
+          overlayBackground["pageDetailsForTab"][sender.tab.id] = new Map([
+            [0, { frameId: 0, tab: sender.tab, details: pageDetails }],
+          ]);
+          jest.spyOn(fillCipherPolicy, "ciphersForIds").mockResolvedValue([card]);
+        });
+
+        it("rejects a wrong password, retries, then consumes the confirmation once", async () => {
+          await prompt();
+          expect(listPortSpy.postMessage).toHaveBeenCalledWith({
+            command: "showInlineMenuSecondPasswordPrompt",
+            inlineMenuCipherId: row,
+          });
+          await answer("incorrect");
+          expect(listPortSpy.postMessage).toHaveBeenCalledWith({
+            command: "inlineMenuSecondPasswordRejected",
+          });
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+          await answer();
+          await answer();
+          expect(fillCipherPolicy.ciphersForIds).toHaveBeenCalledWith(
+            mockUserId,
+            [card.id],
+            CipherUse.UserFill,
+          );
+          expect(autofillOrchestrator.fillCipher).toHaveBeenCalledTimes(1);
+          expect(autofillOrchestrator.fillCipher).toHaveBeenCalledWith(
+            expect.objectContaining({
+              cipher: card,
+              lockedCardValues: LOCKED_CARD_VALUES,
+            }),
+          );
+          expect(card.card.number).toBeUndefined();
+          expect(card.card.code).toBeUndefined();
+        });
+
+        it("asks for the master password before the second password on a search result", async () => {
+          overlayBackground["inlineMenuCiphers"].clear();
+          overlayBackground["inlineMenuSearchCiphers"].set(row, card);
+          card.reprompt = CipherRepromptType.Password;
+          overlayBackground.masterPassword = {
+            unlock: jest.fn(),
+            verify: jest.fn().mockResolvedValue(true),
+          };
+          await prompt();
+          expect(listPortSpy.postMessage).toHaveBeenCalledWith({
+            command: "showInlineMenuMasterPasswordPrompt",
+            inlineMenuCipherId: row,
+          });
+          expect(overlayBackground["pendingSecondPassword"]).toBeNull();
+          await answer();
+          await send("confirmInlineMenuMasterPassword", { masterPassword: "right" });
+          expect(listPortSpy.postMessage).toHaveBeenCalledWith({
+            command: "showInlineMenuSecondPasswordPrompt",
+            inlineMenuCipherId: row,
+          });
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+          await answer();
+          expect(autofillOrchestrator.fillCipher).toHaveBeenCalledTimes(1);
+          expect(autofillService.isPasswordRepromptRequired).not.toHaveBeenCalled();
+        });
+
+        it("does not prompt for a card before the vault is unlocked", async () => {
+          activeAccountStatusMock$.next(AuthenticationStatus.Locked);
+          await prompt();
+          expect(overlayBackground["pendingSecondPassword"]).toBeNull();
+          activeAccountStatusMock$.next(AuthenticationStatus.Unlocked);
+          await prompt();
+          expect(overlayBackground["pendingSecondPassword"]).not.toBeNull();
+        });
+
+        it("does not fill a replacement row, even if the new item needs no password", async () => {
+          await prompt();
+          overlayBackground["inlineMenuCiphers"].set(row, new CipherView());
+          await answer();
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+        });
+
+        it("rejects a confirmation from another tab or row", async () => {
+          await prompt();
+          await send("confirmInlineMenuSecondPassword", {
+            inlineMenuCipherId: "another-row",
+            secondPassword: LOCKED_CARD_PASSWORD,
+          });
+          listMessageConnectorSpy.sender = {
+            tab: createChromeTabMock({ id: 2, url: sender.tab.url }),
+          };
+          portKeyForTabSpy[2] = portKey;
+          await answer();
+          expect(fillCipherPolicy.ciphersForIds).not.toHaveBeenCalled();
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+        });
+
+        it("does not use a stale card when a sync enables master re-prompt", async () => {
+          await prompt();
+          const current = createLockedCardCipher();
+          current.reprompt = CipherRepromptType.Password;
+          jest.mocked(fillCipherPolicy.ciphersForIds).mockResolvedValue([current]);
+          await answer();
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+        });
+
+        it.each(["lock", "account change", "navigation", "disconnect", "back"])(
+          "discards the pending request on %s",
+          async (event) => {
+            await prompt();
+            expect(overlayBackground["pendingSecondPassword"]).not.toBeNull();
+            if (event === "lock") {
+              activeAccountStatusMock$.next(AuthenticationStatus.Locked);
+              activeAccountStatusMock$.next(AuthenticationStatus.Unlocked);
+            } else if (event === "account change") {
+              accountService.activeAccountSubject.next(null);
+            } else if (event === "navigation") {
+              triggerWebNavigationOnCommittedEvent(
+                mock<chrome.webNavigation.WebNavigationTransitionCallbackDetails>({
+                  tabId: sender.tab.id,
+                  frameId: 0,
+                }),
+              );
+            } else if (event === "disconnect") {
+              triggerPortOnDisconnectEvent(listMessageConnectorSpy);
+            } else {
+              await send("cancelInlineMenuSecondPassword");
+            }
+            expect(overlayBackground["pendingSecondPassword"]).toBeNull();
+            await answer();
+            expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+          },
+        );
+
+        it("rechecks the pending confirmation after asynchronous work", async () => {
+          await prompt();
+          jest.mocked(fillCipherPolicy.ciphersForIds).mockImplementationOnce(async () => {
+            activeAccountStatusMock$.next(AuthenticationStatus.Locked);
+            return [card];
+          });
+          await answer();
+          expect(autofillOrchestrator.fillCipher).not.toHaveBeenCalled();
+        });
       });
 
       describe("an item that requires the master password", () => {
