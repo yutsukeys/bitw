@@ -11,11 +11,17 @@ import type { CardView } from "@bitwarden/sdk-internal";
 
 import {
   buildCard,
+  cardFingerprint,
+  cardsChanged,
+  checkAfterSync,
+  checkAfterWrite,
   checkedKey,
   openSecrets,
   requireCardCheck,
   sealSecrets,
   storedSecrets,
+  type CardVerification,
+  type Fingerprints,
 } from "../core/card-lock";
 import { cardFrom } from "../core/mapping";
 import { loadSdk } from "../core/sdk";
@@ -301,7 +307,17 @@ export function createMockCore(params: URLSearchParams): VaultCore {
   let items = sampleItems();
   const userId = "demo";
   const stored = new Map<string, CardView>();
-  let check: string | undefined;
+  let verification: CardVerification = {};
+  const cardFingerprints = async () => {
+    const hashes: Fingerprints = {};
+    for (const item of items) {
+      if (item.card?.locked) {
+        hashes[item.id] = await cardFingerprint(stored.get(item.id)!);
+      }
+    }
+    return hashes;
+  };
+  let simulateEdit = params.has("stale");
   let backup:
     | {
         time: number;
@@ -310,7 +326,7 @@ export function createMockCore(params: URLSearchParams): VaultCore {
       }
     | undefined;
   const resetDevice = () => {
-    check = undefined;
+    verification = {};
     backup = undefined;
     for (const item of items) {
       const raw = stored.get(item.id);
@@ -382,7 +398,6 @@ export function createMockCore(params: URLSearchParams): VaultCore {
     async start() {
       await loadSdk();
       const key = params.has("nosecond") ? null : await checkedKey(userId, SECOND);
-      check = key ? await cardLockCheck(key) : undefined;
       for (const item of items) {
         const c = item.card;
         if (c?.number) {
@@ -401,6 +416,9 @@ export function createMockCore(params: URLSearchParams): VaultCore {
           stored.set(item.id, raw);
           item.card = cardFrom(raw, !!locked, false);
         }
+      }
+      if (key) {
+        verification = { check: await cardLockCheck(key), fingerprints: await cardFingerprints() };
       }
       if (params.has("fresh")) {
         resetDevice();
@@ -511,6 +529,14 @@ export function createMockCore(params: URLSearchParams): VaultCore {
       if (params.has("offline")) {
         throw new MockError("Offline");
       }
+      if (simulateEdit && verification.check) {
+        simulateEdit = false;
+        const raw = stored.get("chase")!;
+        const key = await checkedKey(userId, SECOND);
+        const real = await openSecrets(raw, null, key, SECOND);
+        Object.assign(raw, await sealSecrets({ ...real, code: "234" }, key));
+      }
+      verification = checkAfterSync(verification, await cardFingerprints());
       lastSync = new Date();
       changed();
     },
@@ -575,10 +601,21 @@ export function createMockCore(params: URLSearchParams): VaultCore {
           stored.get(id),
           !!existing?.card?.locked,
           userId,
-          core.hasSecondPassword() ? check : undefined,
+          core.hasSecondPassword() ? verification.check : undefined,
         );
         requireUnlocked();
-        check = built.check ?? check;
+        if (built.check && !core.hasSecondPassword()) {
+          verification = {};
+        }
+        if (built.check && !verification.check && !verification.stale) {
+          verification.fingerprints = await cardFingerprints();
+        }
+        verification = await checkAfterWrite(
+          verification,
+          id,
+          built.locked ? built.card : null,
+          built.check,
+        );
         stored.set(id, built.card);
         cardOut = cardFrom(built.card, built.locked, false);
       }
@@ -630,6 +667,7 @@ export function createMockCore(params: URLSearchParams): VaultCore {
       writable(id);
       items = items.filter((i) => i.id !== id);
       stored.delete(id);
+      verification = await checkAfterWrite(verification, id, null);
       changed();
     },
     async createFolder(name) {
@@ -642,40 +680,52 @@ export function createMockCore(params: URLSearchParams): VaultCore {
     },
 
     hasSecondPassword: () => auth.status === "unlocked" && items.some((i) => i.card?.locked),
-    hasCardCheck: () => auth.status === "unlocked" && !!check,
+    hasCardCheck: () => auth.status === "unlocked" && !!verification.check,
+    cardCheckStale: () => auth.status === "unlocked" && !!verification.stale,
     async setCardLocked(id, locked) {
       requireUnlocked();
       find(id).card = cardFrom(stored.get(id)!, locked, false);
+      verification = await checkAfterWrite(verification, id, locked ? stored.get(id)! : null);
       changed();
     },
     async revealCard(id, pw) {
       requireUnlocked();
       const item = find(id);
-      const key = await checkedKey(userId, pw, check).catch(() => null);
+      const key = await checkedKey(userId, pw, verification.check).catch(() => null);
       if (!key || !item.card?.locked) {
         return null;
       }
       const real = await openSecrets(stored.get(id)!, null, key, pw);
       const next = await cardLockCheck(key);
+      const preview = verification.check ? undefined : await cardFingerprints();
       requireUnlocked();
       return {
         ...real,
         revisionDate: item.revisionDate,
-        confirm: check
+        confirm: !preview
           ? undefined
           : async () => {
               requireUnlocked();
-              check = next;
+              const fingerprints = await cardFingerprints();
+              if (
+                verification.check ||
+                !(id in fingerprints) ||
+                cardsChanged(preview, fingerprints)
+              ) {
+                throw new MockError("SecondPasswordUnconfirmed");
+              }
+              verification = { check: next, fingerprints };
             },
       };
     },
     async checkSecondPassword(pw): Promise<SecondPasswordCheck> {
       requireUnlocked();
+      const { check } = verification;
       return check && (await checkedKey(userId, pw, check).catch(() => null)) ? "ok" : "wrong";
     },
     async changeSecondPassword(oldPw, newPw, ids) {
       requireUnlocked();
-      const oldCheck = requireCardCheck(check);
+      const oldCheck = requireCardCheck(verification.check);
       const oldKey = await checkedKey(userId, oldPw, oldCheck);
       const newKey = await checkedKey(userId, newPw);
       const updates = new Map<string, CardView>();
@@ -697,8 +747,8 @@ export function createMockCore(params: URLSearchParams): VaultCore {
         for (const [id, raw] of updates) {
           stored.set(id, raw);
           find(id).card = cardFrom(raw, true, false);
+          verification = await checkAfterWrite(verification, id, raw, next);
         }
-        check = next;
         changed();
       }
       return { changed: updates.size, failed: 0 };
@@ -710,13 +760,14 @@ export function createMockCore(params: URLSearchParams): VaultCore {
       if (!backup) {
         throw new MockError("NotEditable");
       }
+      requireCardCheck(verification.check);
       const restores = backup.cards.map((c) => ({ ...c, item: writable(c.id) }));
       for (const { id, values, locked, item } of restores) {
         const raw = { ...stored.get(id), ...values };
         stored.set(id, raw);
         item.card = cardFrom(raw, locked, false);
+        verification = await checkAfterWrite(verification, id, locked ? raw : null, backup.check);
       }
-      check = backup.check;
       backup = undefined;
       changed();
     },

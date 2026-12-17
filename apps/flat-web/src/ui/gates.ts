@@ -36,8 +36,11 @@ export async function askMasterPassword(core: VaultCore, itemId: string): Promis
 
 export type CardOpened = RevealedCard & { secondPassword: string | null };
 export type CopyField = "number" | "code" | "expiry";
-export const checkCardNote =
-  "This device can’t check the password yet. Compare the expiry and other details with your card.";
+export function checkCardNote(core: VaultCore) {
+  return core.cardCheckStale()
+    ? "The second password or this card may have changed on another device. Check the expiry and other details against your card."
+    : "This device can’t check the password yet. Compare the expiry and other details with your card.";
+}
 
 export function cardExpiry(c: Pick<RevealedCard, "expMonth" | "expYear">) {
   return [c.expMonth?.padStart(2, "0"), c.expYear].filter(Boolean).join(" / ") || null;

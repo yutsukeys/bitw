@@ -117,7 +117,9 @@ export class FlatItemView extends Light {
       if (generation !== this.generation) {
         return;
       }
-      if (
+      if (this.card && !this.card.confirm && this.core.cardCheckStale()) {
+        this.forget();
+      } else if (
         this.detail &&
         (this.detail.revisionDate !== detail.revisionDate ||
           !!this.detail.card?.locked !== !!detail.card?.locked) &&
@@ -527,7 +529,7 @@ export class FlatItemView extends Light {
     ${
       this.card?.confirm
         ? html`<div class="f">
-            <p class="hint grow">${checkCardNote}</p>
+            <p class="hint grow">${checkCardNote(this.core)}</p>
             <button class="btn" ?disabled=${this.busy} @click=${this.confirmCard}>
               That's right
             </button>

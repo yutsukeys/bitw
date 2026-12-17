@@ -217,6 +217,7 @@ export class FlatItemEdit extends Light {
   private dirty = false;
   private nameEdited = false;
   private brandEdited = false;
+  private unsubscribe?: () => void;
 
   constructor() {
     super();
@@ -233,8 +234,22 @@ export class FlatItemEdit extends Light {
     this.opened = null;
   }
 
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.unsubscribe = this.core.onVaultChange(() => {
+      if (this.wasLocked && !this.core.hasCardCheck() && this.draft?.card) {
+        // A sync can finish while this form is open. Keep unrelated edits.
+        this.opened = null;
+        this.lockOn = true;
+        Object.assign(this.draft.card, { number: null, code: null, expMonth: null, expYear: null });
+        this.requestUpdate();
+      }
+    });
+  }
+
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.unsubscribe?.();
     // The edit's copy of decrypted values goes with the screen.
     this.draft = null;
     this.original = null;
@@ -412,7 +427,7 @@ export class FlatItemEdit extends Light {
         "Couldn’t update the older card. Check your connection and card details before editing.";
       return null;
     }
-    if (opened.confirm) {
+    if (opened.confirm || !this.core.hasCardCheck()) {
       this.error = confirmCardHelp;
       return null;
     }

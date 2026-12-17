@@ -42,6 +42,37 @@ def card_write_units(page):
     check(all(checks), "card write unit indexes " + str([i for i, v in enumerate(checks) if not v]))
 
 
+def fingerprint_units(page):
+    results = ev(page, """async () => {
+      const card = {number:'4111111111111111', code:'007', expMonth:'01', expYear:'2030'};
+      const hash = await cardFingerprint(card);
+      const device = {check:'verified', fingerprints:{a:hash}};
+      const result = [
+        atob(hash).length === 32,
+        await cardFingerprint({...card, brand:'Other', cardholderName:'Edited'}) === hash,
+        await cardFingerprint({code:null}) === await cardFingerprint({}),
+        checkAfterSync(device, {a:hash,b:hash}) === device && !device.fingerprints.b,
+        checkAfterSync(device, {}) === device,
+        checkAfterSync({check:'old'}, {a:hash}).stale,
+        !checkAfterSync({}, {a:hash}).stale
+      ];
+      for (const key of Object.keys(card)) {
+        const edited = {...card,[key]:undefined};
+        const current = {a:await cardFingerprint(edited)};
+        const stale = checkAfterSync(device,current);
+        result.push(stale.stale && !stale.check && checkAfterSync(stale,{a:hash}).stale);
+        const added = await checkAfterWrite(stale,'b',card,'unverified');
+        result.push(added.stale && !added.check);
+        const local = await checkAfterWrite(device,'a',edited);
+        result.push(checkAfterSync(local,current).check === device.check);
+        const plain = await checkAfterWrite(device,'a',null);
+        result.push(!plain.fingerprints.a && checkAfterSync(plain,current).check === device.check);
+      }
+      return result;
+    }""")
+    check(all(results), "fingerprint assertion indexes " + str([i for i, v in enumerate(results) if not v]))
+
+
 def local_checks(page):
     email = "fixture@example.invalid"
     password = secrets.token_urlsafe(24)
@@ -201,9 +232,11 @@ def local_checks(page):
         check(all(checks), "card assertion indexes " + str([i for i, v in enumerate(checks) if not v]))
     step("card masking, keep, reveal, device choices, selective rotation and unlock", card_checks)
 
+    test_pw, next_pw = secrets.token_hex(12), secrets.token_hex(12)
+
     def confirmed_writes():
         nonlocal challenge
-        old, new = secrets.token_hex(12), secrets.token_hex(12)
+        old, new = test_pw, next_pw
         ids = ev(page, """async pw => {
           const card = {number:'4111111111111111',code:'080',expMonth:'06',expYear:'2031',
             lock:{mode:'lock',secondPassword:pw,newSecondPassword:true}};
@@ -301,6 +334,80 @@ def local_checks(page):
           return !!core.lastSecondPasswordChange();
         }""", [old,new,password]), "retry or replacement of backup")
     step("confirmed writes, backup ordering, partial change, undo retry and replacement", confirmed_writes)
+
+    def remote_changes():
+        # Reuse the server's encrypted responses but restore the receiving device's
+        # local state after each simulated remote edit.
+        ok = ev(page, """async ([pw,next,master]) => {
+          const {a,b,key,draft} = testCards;
+          const receiver = await core.store.get(key);
+          const syncAsReceiver = async device => {
+            await core.store.set(key,device);
+            await core.sync();
+          };
+          const save = (id,code,lock) => core.save({...draft,id,card:{...draft.card,code,lock}});
+          const lock = {mode:'lock',secondPassword:pw};
+          await save(a,null,{mode:'keep'});
+          const added = await save(null,'246',lock);
+          await syncAsReceiver(receiver);
+          if (!core.hasCardCheck() || core.cardDevice.fingerprints[added]) return false;
+          await save(b,'321',lock);
+          await core.sync();
+          if (!core.hasCardCheck()) return false;
+          const sender = await core.store.get(key);
+          core.lock();
+          await syncAsReceiver(receiver);
+          if (!await core.unlock(master) || core.hasCardCheck() || !core.cardCheckStale()) return false;
+          const preview = await core.revealCard(a,pw);
+          const stale = await core.store.get(key);
+          await syncAsReceiver(sender);
+          await core.changeSecondPassword(pw,next,[a,b,added]);
+          await syncAsReceiver(stale);
+          try { await preview.confirm(); return false; }
+          catch(e) { if (e.name !== 'SecondPasswordUnconfirmed') return false; }
+          core.lock();
+          if (!await core.unlock(master) || !core.cardCheckStale()) return false;
+          await save(a,null,{mode:'keep'});
+          await save(null,'247',{...lock,secondPassword:next,newSecondPassword:true});
+          await core.sync();
+          return !core.hasCardCheck() && core.cardCheckStale() && !!core.lastSecondPasswordChange();
+        }""", [test_pw, next_pw, password])
+        check(ok, "stale persistence, sync race or additions")
+        writes.clear()
+        check(ev(page, """async ([old,next]) => {
+          const {a,b,key,draft} = testCards;
+          const denied = async fn => {
+            try { await fn(); return false; } catch(e) { return e.name==='SecondPasswordUnconfirmed'; }
+          };
+          for (const pw of [old,next]) {
+            if (!await denied(()=>core.changeSecondPassword(pw,old,[a,b]))) return false;
+            for (const mode of ['lock','unlock']) {
+              const lock = {mode,secondPassword:pw,newSecondPassword:true};
+              if (!await denied(()=>core.save({...draft,id:a,card:{...draft.card,lock}}))) return false;
+            }
+          }
+          if (!await denied(()=>core.undoLastSecondPasswordChange())) return false;
+          if (!(await core.revealCard(a,old))?.confirm) return false;
+          const preview = await core.revealCard(b,next);
+          if (preview?.code!=='321' || core.hasCardCheck()) return false;
+          await preview.confirm();
+          await core.sync();
+          const device = await core.store.get(key);
+          return !core.cardCheckStale() && core.hasCardCheck() &&
+            core.items().filter(i=>i.cardLocked).every(i=>device.fingerprints[i.id]) &&
+            !await core.revealCard(a,old) && !(await core.revealCard(a,next)).confirm;
+        }""", [test_pw, next_pw]), "stale guards or re-confirmation")
+        check(not writes, "protected write before re-confirmation")
+        check(ev(page, """async () => {
+          const {key} = testCards;
+          const device = await core.store.get(key);
+          delete device.fingerprints;
+          await core.store.set(key,device);
+          await core.sync();
+          const migrated = await core.store.get(key);
+          return !core.hasCardCheck() && migrated.stale && !migrated.check && !!migrated.backup;
+        }"""), "check without a baseline remained trusted")
+    step("remote edits, stale previews, persistence and re-confirmation", remote_changes)
     challenge = "broken"
     step("malformed sync leaves snapshot intact", lambda: check(ev(page, """async () => {
         try { await core.sync(); } catch (e) { return e.name === 'ServerError' && core.folders().length === 1; }
@@ -360,6 +467,7 @@ if __name__ == "__main__":
                 page = open_page(browser.new_context(), url)
                 ev(page, "() => core.start()")
                 step("card write unit tests", lambda: card_write_units(page))
+                step("fingerprint unit tests", lambda: fingerprint_units(page))
                 local_checks(page)
                 print(engine.name, "local checks passed")
                 browser.close()

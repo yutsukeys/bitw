@@ -28,6 +28,7 @@ Only `?mock=1` selects the demo. It is marked **Demo**, starts locked and resets
 | `state=unlocked`  | Browse immediately.                                                                                       |
 | `nosecond=1`      | Start with ordinary cards to test first-time setup.                                                       |
 | `fresh=1`         | Start with no device choices or password check.                                                           |
+| `stale=1`         | Simulate a locked card edited on another device at the first sync.                                        |
 | `offline=1`       | Make sync fail while keeping the sample vault available.                                                  |
 | `delay=100`       | Set the default mock response delay in milliseconds.                                                      |
 
@@ -61,8 +62,14 @@ The per-account choices and password check live in IndexedDB and are removed on 
 
 Until the device has a password check, Settings disables password changes and Edit disables changes to locked details and the lock switch. You can still edit other fields. To confirm, show the expiry on a locked card and compare it with the physical card before tapping **That's right**.
 
-When changing the password, select every card that uses the current password and leave plain cards unchecked. Only one password can be verified on a device. Keep the old password for any skipped or failed cards. To check a different password after changing it elsewhere, use a fresh profile or log out and back in.
+When changing the password, select every card that uses the current password and leave plain cards unchecked. Only one password can be verified on a device. Keep the old password for any skipped or failed cards.
+
+When you confirm, the PWA saves a SHA-256 fingerprint of each locked card’s stored number, security code and expiry alongside the local check. Local writes update the affected fingerprints. Sync compares previously tracked cards and leaves newly discovered cards for the next confirmation. A changed password or a change to any of those fields on another device makes the check stale. Older checks without fingerprints also need one new confirmation.
+
+While the check is stale, enter the current second password to preview a card. Even the old password can show plausible values. Compare the expiry and other details with the physical card before tapping **That's right**. This restores protected edits, password changes and undo. Editing unrelated fields or adding another card cannot confirm a stale password.
 
 Before updating any selected card, the app saves a timestamped copy of the encrypted records, previous check and lock choices in IndexedDB. **Settings → Undo last change** restores the previous stored details and check, preserving unrelated edits. It replaces later changes to the number, security code and expiry. The backup lasts until undo, the next change or logout.
 
 The optional `test/core/card_webkit.py` check uses live test accounts, launches the release build on a random loopback port and removes its own test cards. See its usage instructions before running it.
+
+For the live two-device test, set `BW_TEST_PW` for the Vaultwarden test account and run `py -3 apps/flat-web/test/core/card_sync.py`. It uses independent Chromium and iPhone WebKit profiles, restores the original test password and verifies cleanup after sync.

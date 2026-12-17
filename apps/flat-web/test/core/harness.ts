@@ -4,7 +4,13 @@ import { PureCrypto, PublicKeyEncryptionAlgorithm } from "@bitwarden/sdk-interna
 // eslint-disable-next-line no-restricted-imports
 import { createVaultCore } from "../../src/core";
 // eslint-disable-next-line no-restricted-imports
-import { buildCard, storedSecrets } from "../../src/core/card-lock";
+import {
+  buildCard,
+  cardFingerprint,
+  checkAfterSync,
+  checkAfterWrite,
+  storedSecrets,
+} from "../../src/core/card-lock";
 
 declare global {
   interface Window {
@@ -12,6 +18,9 @@ declare global {
     fixture: typeof fixture;
     buildCard: typeof buildCard;
     storedSecrets: typeof storedSecrets;
+    cardFingerprint: typeof cardFingerprint;
+    checkAfterSync: typeof checkAfterSync;
+    checkAfterWrite: typeof checkAfterWrite;
   }
 }
 
@@ -38,3 +47,6 @@ window.core = createVaultCore();
 window.fixture = fixture;
 window.buildCard = buildCard;
 window.storedSecrets = storedSecrets;
+window.cardFingerprint = cardFingerprint;
+window.checkAfterSync = checkAfterSync;
+window.checkAfterWrite = checkAfterWrite;

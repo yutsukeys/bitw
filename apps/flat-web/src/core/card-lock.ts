@@ -15,9 +15,17 @@ import {
   type CardSecrets,
 } from "./second-password";
 import type { ItemDraft } from "./types";
+import { toBase64, utf8 } from "./util";
 
-export interface CardDevice {
+export type Fingerprints = Record<string, string>;
+
+export interface CardVerification {
   check?: string;
+  fingerprints?: Fingerprints;
+  stale?: boolean;
+}
+
+export interface CardDevice extends CardVerification {
   choices: Record<string, "locked" | "plain">;
   /** Only encrypted SDK records go to IndexedDB, even for a mistakenly selected plain card. */
   backup?: {
@@ -25,6 +33,50 @@ export interface CardDevice {
     check: string;
     cards: { cipher: Cipher; choice?: "locked" | "plain" }[];
   };
+}
+
+/** Hash the stored card fields inside the vault encryption. The SDK re-encrypts
+ * even unchanged values on a metadata edit, so its ciphertext isn't stable. */
+export async function cardFingerprint({ number, code, expMonth, expYear }: CardView) {
+  const bytes = utf8(JSON.stringify([number, code, expMonth, expYear]));
+  return toBase64(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+}
+
+/** Additions and removals alone don't say anything about the password. */
+export function cardsChanged(previous: Fingerprints, current: Fingerprints): boolean {
+  return Object.entries(previous).some(([id, hash]) => id in current && current[id] !== hash);
+}
+
+export function checkAfterSync(
+  verification: CardVerification,
+  current: Fingerprints,
+): CardVerification {
+  const { check, fingerprints } = verification;
+  // An older check without a baseline can't prove the password still applies.
+  if (check && (!fingerprints || cardsChanged(fingerprints, current))) {
+    return { check: undefined, fingerprints: undefined, stale: true };
+  }
+  return verification;
+}
+
+/** Only a deliberate confirmation can reinstate a stale check. In particular,
+ * entering a password twice to create another card doesn't verify existing cards. */
+export async function checkAfterWrite(
+  verification: CardVerification,
+  id: string,
+  lockedCard: CardView | null,
+  check?: string,
+): Promise<CardVerification> {
+  if (verification.stale || (!verification.check && !check)) {
+    return verification;
+  }
+  const fingerprints = { ...verification.fingerprints };
+  if (lockedCard) {
+    fingerprints[id] = await cardFingerprint(lockedCard);
+  } else {
+    delete fingerprints[id];
+  }
+  return { check: check ?? verification.check, fingerprints };
 }
 
 export function requireCardCheck(check?: string): string {

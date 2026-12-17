@@ -262,6 +262,7 @@ export interface VaultCore {
   /** A subsequent lock needs only one entry when this device can check it. */
   hasSecondPassword(): boolean;
   hasCardCheck(): boolean;
+  cardCheckStale(): boolean;
   /** Changes only this device's interpretation of the stored fields. */
   setCardLocked(id: string, locked: boolean): Promise<void>;
   revealCard(id: string, secondPassword: string): Promise<RevealedCard | null>;

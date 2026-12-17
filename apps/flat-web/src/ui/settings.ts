@@ -141,6 +141,11 @@ export class FlatSettings extends Light {
       : [...AUTO_LOCK, { value: minutes, label: `${minutes} minutes` }];
     const hasSecond = this.core.hasSecondPassword();
     const confirmed = this.core.hasCardCheck();
+    const checkStatus = confirmed
+      ? "Confirmed on this device"
+      : this.core.cardCheckStale()
+        ? "Confirm again on this device"
+        : "Unconfirmed on this device";
     const lastChange = this.core.lastSecondPasswordChange();
     const hasCards = this.core.items().some((i) => i.type === "card" && !i.organizationName);
     return html`<header class="bar"><span class="title">Settings</span></header>
@@ -179,9 +184,7 @@ export class FlatSettings extends Light {
         <div class="f">
           <div class="kv">
             <span class="k">Second password</span>
-            <span class="v"
-              >${hasSecond ? (confirmed ? "Confirmed on this device" : "Unconfirmed on this device") : "Set when you lock your first card"}</span
-            >
+            <span class="v">${hasSecond ? checkStatus : "Set when you lock your first card"}</span>
           </div>
           ${hasCards ? html`<button class="btn" ?disabled=${!confirmed} @click=${this.changeSecond}>Change</button>` : nothing}
         </div>
@@ -194,7 +197,9 @@ export class FlatSettings extends Light {
                   <span class="k">Local backup</span
                   ><span class="v">${lastChange.toLocaleString()}</span>
                 </div>
-                <button class="btn" @click=${this.undoChange}>Undo last change</button>
+                <button class="btn" ?disabled=${!confirmed} @click=${this.undoChange}>
+                  Undo last change
+                </button>
               </div>`
             : nothing
         }
