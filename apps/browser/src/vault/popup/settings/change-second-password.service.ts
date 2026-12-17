@@ -132,6 +132,7 @@ export class ChangeSecondPasswordService {
         })),
       };
       await save({ ...state, backup });
+      cardLocks.forget();
       const modes = { ...state.cards };
       const fingerprints = { ...state.fingerprints };
       for (const { draft, original } of pending) {
@@ -155,12 +156,22 @@ export class ChangeSecondPasswordService {
     });
   }
 
-  async undo(userId: UserId, time: number) {
+  async undo(userId: UserId, time: number, current: string, previous: string) {
+    await SdkLoadService.Ready;
     return cardLocks.withState(userId, async (state, save) => {
       const backup = state.backup;
       if (!state.check || !backup || backup.time !== time) {
         throw new Error("No matching card backup");
       }
+      if (
+        current.length < SECOND_PASSWORD_MIN_LENGTH ||
+        previous.length < SECOND_PASSWORD_MIN_LENGTH ||
+        (await cardLockCheck(await deriveCardLockKey(current, userId))) !== state.check ||
+        (await cardLockCheck(await deriveCardLockKey(previous, userId))) !== backup.check
+      ) {
+        return;
+      }
+      cardLocks.forget();
       const modes = { ...state.cards };
       const fingerprints = { ...state.fingerprints };
       const remaining: typeof backup.entries = [];

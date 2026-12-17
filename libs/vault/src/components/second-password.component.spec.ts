@@ -72,6 +72,22 @@ describe("SecondPasswordComponent", () => {
     expect(form.getRawValue()).toEqual({ current: "", password: "", confirm: "" });
   });
 
+  it("requires both current and previous passwords for undo", async () => {
+    const fixture = setup("undo");
+    const component = fixture.componentInstance;
+    expect(fixture.nativeElement.querySelectorAll('input[type="password"]')).toHaveLength(2);
+    component["form"].patchValue({ current: "current" });
+    await component["submit"]();
+    expect(dialog.close).not.toHaveBeenCalled();
+    component["form"].patchValue({ password: "previous" });
+    await component["submit"]();
+    expect(dialog.close).toHaveBeenCalledWith({
+      current: "current",
+      password: "previous",
+      selected: [],
+    });
+  });
+
   it("shows the rejection message and requires a single nonempty entry on retry", async () => {
     const fixture = setup("retry");
     const component = fixture.componentInstance;

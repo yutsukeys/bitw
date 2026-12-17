@@ -2375,6 +2375,11 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         cipherId: cipher.id,
         masterPasswordVerified,
       };
+      if (cardLocks.memory.remembered && !lockedCardEnvelope(cipher)) {
+        // Reuse the panel submission's tab, policy and fresh-row checks even on a cache hit.
+        await this.confirmInlineMenuSecondPassword({ inlineMenuCipherId }, port, true);
+        return;
+      }
       this.postMessageToPort(this.inlineMenuListPort, {
         command: "showInlineMenuSecondPasswordPrompt",
         inlineMenuCipherId,
@@ -4527,13 +4532,20 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    * @param port - The inline menu list port
    */
   private async confirmInlineMenuSecondPassword(
-    { inlineMenuCipherId, secondPassword, confirmCard }: OverlayPortMessage,
+    {
+      inlineMenuCipherId,
+      secondPassword,
+      confirmCard,
+    }: Pick<OverlayPortMessage, "inlineMenuCipherId" | "secondPassword" | "confirmCard">,
     port: chrome.runtime.Port,
+    tryRemembered = false,
   ) {
     if (
       !port.sender?.tab ||
       !inlineMenuCipherId ||
-      (confirmCard !== true && (typeof secondPassword !== "string" || !secondPassword))
+      (!tryRemembered &&
+        confirmCard !== true &&
+        (typeof secondPassword !== "string" || !secondPassword))
     ) {
       return;
     }
@@ -4599,7 +4611,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       lockedCardValues = preview.values;
     } else {
       const opened = await cardLocks
-        .open(cipher, pending.userId, secondPassword!, this.cipherService)
+        .open(cipher, pending.userId, secondPassword, this.cipherService)
         .catch((): null => null);
       if (pending !== this.pendingSecondPassword) {
         return;
@@ -4621,6 +4633,13 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       lockedCardValues = opened?.values;
     }
     if (pending !== this.pendingSecondPassword || pending.userId !== this.unlockedUserId) {
+      return;
+    }
+    if (!lockedCardValues && tryRemembered) {
+      this.postMessageToPort(this.inlineMenuListPort, {
+        command: "showInlineMenuSecondPasswordPrompt",
+        inlineMenuCipherId,
+      });
       return;
     }
     if (!lockedCardValues) {

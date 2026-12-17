@@ -282,18 +282,22 @@ export default class RuntimeBackground {
         // the second password unlocks. They are unlocked here, used for this one fill and dropped.
         let lockedCardValues: CardSecrets | undefined;
         if (await cardFillNeedsSecondPassword(cipher, activeUserId)) {
-          if (typeof msg.secondPassword !== "string" || !msg.secondPassword) {
+          const password =
+            typeof msg.secondPassword === "string" && msg.secondPassword
+              ? msg.secondPassword
+              : undefined;
+          if (!password && !cardLocks.memory.remembered) {
             return { secondPasswordRequired: true };
           }
           try {
             const opened = await cardLocks.open(
               cipher,
               activeUserId,
-              msg.secondPassword,
+              password,
               this.main.cipherService,
             );
             if (!opened) {
-              return { secondPasswordRejected: true };
+              return password ? { secondPasswordRejected: true } : { secondPasswordRequired: true };
             }
             if (opened.confirm) {
               const check = opened.confirm.check + ":" + opened.confirm.snapshot;

@@ -16,6 +16,7 @@ import { limitPerformanceMeasurements } from "@bitwarden/logging";
 import { FlightRecorderForwardingService } from "@bitwarden/logging-angular";
 
 import { ForegroundUnlockService } from "../../key-management/unlock/foreground-unlock.service";
+import { BrowserApi } from "../../platform/browser/browser-api";
 import BrowserPopupUtils from "../../platform/browser/browser-popup-utils";
 import { PopupSizeService } from "../../platform/popup/layout/popup-size.service";
 import { PopupThemeService } from "../../platform/popup/shell/popup-theme.service";
@@ -56,7 +57,16 @@ export class InitService {
         BrowserBackground: { id: "Own" },
       });
       await this.migrationRunner.waitForCompletion(); // Browser background is responsible for migrations
-      await cardLocks.init(this.storage, this.accounts, this.ciphers);
+      // Share only the background key operations. Persistent MV2 windows must never
+      // serialize the key or own a separate timer that dies with the popup.
+      const background = BrowserApi.getBackgroundPage()?.bitwardenMain;
+      await cardLocks.init(
+        this.storage,
+        this.accounts,
+        this.ciphers,
+        undefined,
+        background?.cardKeyMemory,
+      );
       await this.i18nService.init();
       this.twoFactorService.init();
       await this.viewCacheService.init();

@@ -7,13 +7,7 @@ import { SdkLoadService } from "@bitwarden/common/platform/abstractions/sdk/sdk-
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
-import {
-  CardSecrets,
-  cardLockCheck,
-  deriveCardLockKey,
-  lockCardSecrets,
-  SECOND_PASSWORD_MIN_LENGTH,
-} from "@bitwarden/common/vault/second-password";
+import { CardSecrets } from "@bitwarden/common/vault/second-password";
 import { DialogService, ToastService } from "@bitwarden/components";
 
 import {
@@ -24,6 +18,15 @@ import {
 } from "../components/second-password.component";
 
 export abstract class CardLockDevice {
+  abstract readonly remembered$: Observable<boolean>;
+  abstract forget(): void;
+  abstract touch(): void;
+  abstract seal(
+    values: CardSecrets,
+    userId: UserId,
+    existingCheck?: string,
+    password?: string,
+  ): Promise<{ values: CardSecrets; check: string; remember?: () => void } | undefined>;
   abstract readonly status$: Observable<{ check?: string }>;
   abstract update(
     userId: UserId,
@@ -33,7 +36,7 @@ export abstract class CardLockDevice {
   abstract open(
     cipher: CipherView,
     userId: UserId,
-    password: string,
+    password: string | undefined,
     ciphers: CipherService,
     requiredCheck?: string,
   ): Promise<{
@@ -72,6 +75,14 @@ export class SecondPasswordService {
     return firstValueFrom(dialog.closed);
   }
 
+  promptUndo() {
+    const dialog = this.dialogs.open<SecondPasswordChange, SecondPasswordMode>(
+      SecondPasswordComponent,
+      { ariaModal: true, data: "undo" },
+    );
+    return firstValueFrom(dialog.closed);
+  }
+
   async confirm(values: CardSecrets, stale = false) {
     const dialog = this.dialogs.open<boolean, { values: CardSecrets; stale: boolean }>(
       SecondPasswordComponent,
@@ -103,33 +114,33 @@ export class SecondPasswordService {
     try {
       await SdkLoadService.Ready;
       let mode: SecondPasswordMode = "enter";
-      while (true) {
+      let result = await this.device.open(
+        cipher,
+        account.id,
+        undefined,
+        this.ciphers,
+        requiredCheck,
+      );
+      while (!result) {
         const password = await this.prompt(mode);
         if (!password) {
           return;
         }
-        const result = await this.device.open(
-          cipher,
-          account.id,
-          password,
-          this.ciphers,
-          requiredCheck,
-        );
-        if (!result) {
-          mode = "retry";
-          continue;
-        }
-        if (result.confirm) {
-          if (!(await this.confirm(result.values, result.stale))) {
-            return;
-          }
-          await this.device.update(account.id, { [cipher.id]: "locked" }, result.confirm);
-        }
-        if ((await firstValueFrom(this.accounts.activeAccount$))?.id === account.id) {
-          return result;
-        }
-        return;
+        result = await this.device.open(cipher, account.id, password, this.ciphers, requiredCheck);
+        mode = "retry";
       }
+      if (result.confirm) {
+        if (!(await this.confirm(result.values, result.stale))) {
+          return;
+        }
+        await this.device.update(account.id, { [cipher.id]: "locked" }, result.confirm);
+      }
+      if ((await firstValueFrom(this.accounts.activeAccount$))?.id === account.id) {
+        return result.converted
+          ? { values: result.values, converted: result.converted }
+          : { values: result.values };
+      }
+      return;
     } catch {
       this.toast.showToast({ variant: "error", message: this.i18n.t("cardLockError") });
       return;
@@ -139,21 +150,20 @@ export class SecondPasswordService {
   async seal(values: CardSecrets, userId: UserId, existingCheck?: string) {
     try {
       await SdkLoadService.Ready;
+      if (!this.device) {
+        return;
+      }
       let mode: SecondPasswordMode = existingCheck ? "enter" : "set";
-      while (true) {
+      let result = await this.device.seal(values, userId, existingCheck);
+      while (!result) {
         const password = await this.prompt(mode);
         if (!password) {
           return;
         }
-        if (password.length >= SECOND_PASSWORD_MIN_LENGTH) {
-          const key = await deriveCardLockKey(password, userId);
-          const check = await cardLockCheck(key);
-          if (!existingCheck || existingCheck === check) {
-            return { values: await lockCardSecrets(values, key), check };
-          }
-        }
+        result = await this.device.seal(values, userId, existingCheck, password);
         mode = "retry";
       }
+      return result;
     } catch {
       this.toast.showToast({ variant: "error", message: this.i18n.t("cardLockInvalid") });
       return;

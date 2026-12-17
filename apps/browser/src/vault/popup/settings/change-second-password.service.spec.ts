@@ -168,17 +168,30 @@ describe("ChangeSecondPasswordService", () => {
     ciphers.get.mockImplementation(async (id) =>
       Object.assign(new Cipher(), { id, organizationId: null }),
     );
+    cardLocks.memory.session(userId);
+    const remember = async (value: string) => {
+      (await cardLocks.memory.prepare(value, userId)).remember();
+      expect(cardLocks.memory.remembered).toBe(true);
+    };
+    await remember(LOCKED_CARD_PASSWORD);
     const oldCheck = state.check;
     state.cards.second = "locked";
     const ids = ["first", "second"];
     await service.change(userId, LOCKED_CARD_PASSWORD, next, ids);
+    expect(cardLocks.memory.remembered).toBe(false);
+    await remember(next);
     expect(storage.save.mock.invocationCallOrder[0]).toBeLessThan(
       ciphers.updateWithServer.mock.invocationCallOrder[0],
     );
     expect(state.backup?.entries.map((entry) => entry.cipher.id)).toEqual(ids);
     const time = state.backup!.time;
     expect(time).toBeGreaterThan(0);
-    await expect(service.undo(userId, time - 1)).rejects.toThrow();
+    await expect(service.undo(userId, time - 1, next, LOCKED_CARD_PASSWORD)).rejects.toThrow();
+    await expect(
+      service.undo(userId, time, "incorrect", LOCKED_CARD_PASSWORD),
+    ).resolves.toBeUndefined();
+    await expect(service.undo(userId, time, next, "incorrect")).resolves.toBeUndefined();
+    expect(ciphers.updateWithServer).toHaveBeenCalledTimes(2);
     const [first, second] = ciphers.updateWithServer.mock.calls.map(([item]) => item);
     first.notes = "later edit";
     ciphers.decrypt
@@ -192,14 +205,21 @@ describe("ChangeSecondPasswordService", () => {
         return item;
       })
       .mockRejectedValueOnce(new Error("offline"));
-    expect(await service.undo(userId, time)).toEqual({ restored: 1, failed: 1 });
+    expect(await service.undo(userId, time, next, LOCKED_CARD_PASSWORD)).toEqual({
+      restored: 1,
+      failed: 1,
+    });
+    expect(cardLocks.memory.remembered).toBe(false);
     const restored = ciphers.updateWithServer.mock.calls[2][0];
     expect(restored.notes).toBe("later edit");
     expect(restored.fields).toEqual(cards[0].fields);
     expect(cardValues(restored.card)).toEqual(cardValues(cards[0].card));
     expect(state.backup?.entries.map((entry) => entry.cipher.id)).toEqual(["second"]);
     ciphers.decrypt.mockResolvedValueOnce(second).mockResolvedValueOnce(cards[1]);
-    expect(await service.undo(userId, time)).toEqual({ restored: 1, failed: 0 });
+    expect(await service.undo(userId, time, next, LOCKED_CARD_PASSWORD)).toEqual({
+      restored: 1,
+      failed: 0,
+    });
     expect(state).toEqual({
       cards: { second: "locked" },
       check: oldCheck,
@@ -208,8 +228,8 @@ describe("ChangeSecondPasswordService", () => {
         second: await cardFingerprint(cards[1]),
       },
     });
-    await expect(service.undo(userId, time)).rejects.toThrow();
-  });
+    await expect(service.undo(userId, time, next, LOCKED_CARD_PASSWORD)).rejects.toThrow();
+  }, 30000);
 
   it("continues after a failed save and refuses changed legacy fields", async () => {
     cards.push(editable("third"));

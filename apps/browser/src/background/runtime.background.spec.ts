@@ -350,7 +350,22 @@ describe("RuntimeBackground collection dispatch", () => {
         expect(autofillOrchestrator.unsafeAutofillTabWithCipher).toHaveBeenCalledTimes(1);
       });
 
-      it("requires the second password on every fill and ignores caller-supplied values", async () => {
+      it("uses the remembered key for popup and single-item popout fills", async () => {
+        const remembered = jest.spyOn(cardLocks.memory, "remembered", "get").mockReturnValue(true);
+        jest.mocked(cardLocks.open).mockResolvedValueOnce({ values: LOCKED_CARD_VALUES });
+        try {
+          await request();
+          expect(autofillOrchestrator.unsafeAutofillTabWithCipher).toHaveBeenCalledWith(
+            expect.anything(),
+            card,
+            expect.objectContaining({ lockedCardValues: LOCKED_CARD_VALUES }),
+          );
+        } finally {
+          remembered.mockRestore();
+        }
+      });
+
+      it("requires the second password without a remembered key and ignores caller-supplied values", async () => {
         expect(await request({ lockedCardValues: LOCKED_CARD_VALUES })).toEqual({
           secondPasswordRequired: true,
         });

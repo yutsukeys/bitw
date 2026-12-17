@@ -27,6 +27,7 @@ import { FORCE_TARGETING_RULES_UPDATE_COMMAND } from "../../../autofill/services
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
 import { ImportUpgradeNavigationService } from "../../../tools/popup/settings/import/import-upgrade-navigation.service";
+import { rememberDuration } from "../../card-key-memory";
 import { cardLocks } from "../../card-lock";
 import { VaultManageNavigationService } from "../services/vault-manage-navigation.service";
 
@@ -59,6 +60,20 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
   private userId$ = this.accountService.activeAccount$.pipe(getUserId);
 
   protected readonly changing = signal(false);
+  protected readonly duration = toSignal(cardLocks.duration$, { requireSync: true });
+
+  protected async setDuration(select: HTMLSelectElement) {
+    const value = select.value === "lock" ? "lock" : Number(select.value);
+    try {
+      await cardLocks.setDuration(rememberDuration(value));
+    } catch {
+      select.value = String(this.duration());
+      this.toastService.showToast({
+        variant: "error",
+        message: this.i18nService.t("errorOccurred"),
+      });
+    }
+  }
   private readonly device = toSignal(cardLocks.status$, { requireSync: true });
   private readonly account = toSignal(this.userId$);
   protected readonly confirmed = computed(
@@ -114,9 +129,18 @@ export class VaultSettingsComponent implements OnInit, OnDestroy {
     if (!userId || !time || this.changing()) {
       return;
     }
+    const input = await this.secondPassword.promptUndo();
+    if (!input || userId !== this.account() || time !== this.backupTime()) {
+      return;
+    }
     this.changing.set(true);
     try {
-      const { restored, failed } = await this.passwordChange.undo(userId, time);
+      const result = await this.passwordChange.undo(userId, time, input.current, input.password);
+      if (!result) {
+        this.changeResult.set(this.i18nService.t("inlineMenuSecondPasswordInvalid"));
+        return;
+      }
+      const { restored, failed } = result;
       const summary = this.i18nService.t("cardLockUndoResult", restored);
       this.changeResult.set(
         failed ? summary + " · " + this.i18nService.t("cardPasswordSaveFailures", failed) : summary,

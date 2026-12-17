@@ -80,6 +80,7 @@ export class BrowserCipherFormService implements CipherFormService {
     const values = cardValues(cipher.card);
     let draft = withCardValues(cipher, values);
     let check: string | undefined;
+    let remember: (() => void) | undefined;
     if (locked) {
       const unchanged =
         opened &&
@@ -106,6 +107,7 @@ export class BrowserCipherFormService implements CipherFormService {
         }
         draft = withCardValues(cipher, sealed.values);
         check = sealed.check;
+        remember = sealed.remember;
       }
     }
 
@@ -121,7 +123,11 @@ export class BrowserCipherFormService implements CipherFormService {
       }
       const saved = await this.delegate.saveCipher(draft, config);
       if (saved?.id) {
-        await save(await cardLocks.afterSave(userId, current, saved, locked, check));
+        const next = await cardLocks.afterSave(userId, current, saved, locked, check);
+        await save(next);
+        if (check && check === next.check && !next.stale) {
+          remember?.();
+        }
       }
       return saved;
     });

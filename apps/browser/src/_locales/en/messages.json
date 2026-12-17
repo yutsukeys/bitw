@@ -972,6 +972,24 @@
   "cardLockConfirmBeforeWriting": {
     "message": "Confirm your second password on this device first. Open a locked card, reveal its details, enter your second password, check the expiry against your card and select “That's right”."
   },
+  "rememberSecondPassword": {
+    "message": "Remember second password"
+  },
+  "cardLockEveryTime": {
+    "message": "Every time"
+  },
+  "cardLockUntilLock": {
+    "message": "Until the vault locks"
+  },
+  "cardLockRemembered": {
+    "message": "Second password remembered"
+  },
+  "cardLockForget": {
+    "message": "Forget now"
+  },
+  "previousCardSecondPassword": {
+    "message": "Previous second password"
+  },
   "cardLockUndo": {
     "message": "Undo last change"
   },

@@ -137,6 +137,29 @@ describe("VaultSettingsComponent", () => {
     jest.spyOn(router, "navigate");
   });
 
+  it("offers all five remember durations and saves the chosen value", async () => {
+    const save = jest.spyOn(cardLocks, "setDuration").mockResolvedValue();
+    fixture.detectChanges();
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector(
+      "#vault-settings_select_remember-second-password",
+    );
+    expect(Array.from(select.options, (option) => option.value)).toEqual([
+      "0",
+      "1",
+      "5",
+      "15",
+      "lock",
+    ]);
+    expect(select.value).toBe("5");
+    for (const duration of [0, 1, 5, 15, "lock"]) {
+      select.value = String(duration);
+      select.dispatchEvent(new Event("change"));
+      await fixture.whenStable();
+      expect(save).toHaveBeenLastCalledWith(duration);
+    }
+    save.mockRestore();
+  });
+
   it("requires the active account's device check and offers undo only for its backup", () => {
     fixture.detectChanges();
     const action = fixture.nativeElement.querySelector(

@@ -5742,6 +5742,36 @@ describe("OverlayBackground", () => {
           jest.spyOn(fillCipherPolicy, "ciphersForIds").mockResolvedValue([card]);
         });
 
+        it("revalidates a remembered card and fills without a panel", async () => {
+          card.fields = [];
+          jest.spyOn(cardLocks, "read").mockResolvedValue({ cards: {} });
+          const remembered = jest
+            .spyOn(cardLocks.memory, "remembered", "get")
+            .mockReturnValue(true);
+          jest.mocked(cardLocks.open).mockResolvedValueOnce({ values: LOCKED_CARD_VALUES });
+          try {
+            await prompt();
+            expect(fillCipherPolicy.ciphersForIds).toHaveBeenCalledWith(
+              mockUserId,
+              [card.id],
+              CipherUse.UserFill,
+            );
+            expect(jest.mocked(cardLocks.open).mock.calls[0].slice(0, 3)).toEqual([
+              card,
+              mockUserId,
+              undefined,
+            ]);
+            expect(autofillOrchestrator.fillCipher).toHaveBeenCalledWith(
+              expect.objectContaining({ lockedCardValues: LOCKED_CARD_VALUES }),
+            );
+            expect(listPortSpy.postMessage).not.toHaveBeenCalledWith(
+              expect.objectContaining({ command: "showInlineMenuSecondPasswordPrompt" }),
+            );
+          } finally {
+            remembered.mockRestore();
+          }
+        });
+
         it("rejects a wrong password, retries, then consumes the confirmation once", async () => {
           await prompt();
           expect(listPortSpy.postMessage).toHaveBeenCalledWith({

@@ -19,6 +19,7 @@ import {
 } from "@bitwarden/common/vault/second-password";
 import { DialogService, ToastService } from "@bitwarden/components";
 import {
+  CardLockDevice,
   CardLockCancelledError,
   CardLockFormService,
   CipherFormConfig,
@@ -72,6 +73,7 @@ describe("BrowserCipherFormService", () => {
     TestBed.configureTestingModule({
       providers: [
         BrowserCipherFormService,
+        { provide: CardLockDevice, useValue: cardLocks },
         CardLockFormService,
         { provide: AccountService, useValue: mockAccountServiceWith(userId) },
         { provide: DefaultCipherFormService, useValue: delegate },

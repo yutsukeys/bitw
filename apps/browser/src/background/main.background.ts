@@ -14,6 +14,7 @@ import {
   map,
   merge,
   of,
+  skip,
   switchMap,
   timeout,
 } from "rxjs";
@@ -428,7 +429,7 @@ import {
 import { fromChromeRuntimeMessaging } from "../platform/utils/from-chrome-runtime-messaging";
 import { ListViewsAnnouncerService } from "../vault/background/list-views-announcer.service";
 import { VaultPreviewBackground } from "../vault/background/vault-preview.background";
-import { cardLocks } from "../vault/card-lock";
+import { CARD_MEMORY_CHANGED, cardLocks } from "../vault/card-lock";
 import { AtRiskCipherBadgeUpdaterService } from "../vault/services/at-risk-cipher-badge-updater.service";
 
 import CommandsBackground from "./commands.background";
@@ -436,6 +437,7 @@ import IdleBackground from "./idle.background";
 import RuntimeBackground from "./runtime.background";
 
 export default class MainBackground {
+  readonly cardKeyMemory = cardLocks.memory;
   messagingService: MessageSender;
   storageService: BrowserLocalStorageService;
   secureStorageService: AbstractStorageService;
@@ -1907,7 +1909,18 @@ export default class MainBackground {
     const accounts = await firstValueFrom(this.accountService.accounts$);
     const userIds = Object.keys(accounts) as UserId[];
     await this.tokenService.cleanupTokenStorage(userIds);
-    await cardLocks.init(this.storageService, this.accountService, this.cipherService, true);
+    await cardLocks.init(
+      this.storageService,
+      this.accountService,
+      this.cipherService,
+      this.authService,
+    );
+
+    merge(this.cardKeyMemory.remembered$, this.cardKeyMemory.duration$)
+      .pipe(skip(2))
+      .subscribe(() => {
+        void BrowserApi.sendMessage(CARD_MEMORY_CHANGED);
+      });
 
     // Shared unlock starts before auto unlock, so the peer's unlock hook reports the restored unlock.
     await this.ipcContentScriptManagerService.init();

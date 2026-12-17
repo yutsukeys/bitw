@@ -5,10 +5,14 @@ import {
   filter,
   firstValueFrom,
   map,
+  of,
+  startWith,
   switchMap,
 } from "rxjs";
 
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
+import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
+import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 import { AbstractStorageService } from "@bitwarden/common/platform/abstractions/storage.service";
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
@@ -19,11 +23,8 @@ import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import {
   CardLockKey,
   CardSecrets,
-  cardLockCheck,
-  deriveCardLockKey,
   findLegacyCardLock,
   isLegacyCardLockField,
-  lockCardSecrets,
   SECOND_PASSWORD_MIN_LENGTH,
   unlockCardSecrets,
   unlockLegacyCard,
@@ -33,6 +34,11 @@ import {
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 
 import { BrowserApi } from "../platform/browser/browser-api";
+
+import { CardKeyMemory, RememberDuration, rememberDuration } from "./card-key-memory";
+
+export const CARD_MEMORY_CHANGED = "cardKeyMemoryChanged";
+const durationKey = "cardSecondPasswordDuration";
 
 type Mode = "locked" | "plain";
 type Backup = {
@@ -48,7 +54,7 @@ export type DeviceState = {
   backup?: Backup;
 };
 
-type Confirmation = { check: string; snapshot: string };
+type Confirmation = { check: string; snapshot: string; remember?: () => void };
 
 async function digest(value: unknown) {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
@@ -95,6 +101,11 @@ export async function readSecrets(cipher: CipherView, password: string, key: Car
   if (!cipher.fields?.some(isLegacyCardLockField)) {
     return unlockCardSecrets(stored, key);
   }
+  return readLegacy(cipher, password);
+}
+
+function readLegacy(cipher: CipherView, password: string) {
+  const stored = cardValues(cipher.card);
   const legacy = findLegacyCardLock(cipher.fields);
   const raw = legacy && unlockLegacySecondKey(legacy, password);
   if (!raw) {
@@ -109,6 +120,25 @@ export async function readSecrets(cipher: CipherView, password: string, key: Car
 
 /** Shared by the popup and background. Backup items stay vault-encrypted on disk. */
 export class BrowserCardLocks {
+  memory = new CardKeyMemory();
+
+  remembered$ = this.memory.remembered$;
+  duration$ = this.memory.duration$;
+
+  forget() {
+    this.memory.forget();
+  }
+
+  touch() {
+    this.memory.touch();
+  }
+
+  async setDuration(value: RememberDuration) {
+    const duration = rememberDuration(value);
+    await this.storage.save(durationKey, duration);
+    this.memory.configure(duration);
+  }
+
   private storage!: AbstractStorageService;
   private accounts!: AccountService;
   private ciphers!: CipherService;
@@ -125,8 +155,28 @@ export class BrowserCardLocks {
     storage: AbstractStorageService,
     accounts: AccountService,
     ciphers: CipherService,
-    watch = false,
+    auth?: AuthService,
+    background?: CardKeyMemory,
   ) {
+    if (background) {
+      this.memory = background;
+      // Firefox invalidates popup objects on close. Keep every subscriber in its
+      // own window and query the background on a data-free change notification.
+      const changes = BrowserApi.messageListener$().pipe(
+        filter((message) => (message as { command?: string })?.command === CARD_MEMORY_CHANGED),
+        startWith(null),
+      );
+      this.remembered$ = changes.pipe(
+        map(() => background.remembered),
+        distinctUntilChanged(),
+      );
+      this.duration$ = changes.pipe(
+        map(() => background.duration),
+        distinctUntilChanged(),
+      );
+    } else {
+      this.memory.configure(await storage.get(durationKey));
+    }
     this.ciphers = ciphers;
     this.storage = storage;
     this.accounts = accounts;
@@ -136,6 +186,13 @@ export class BrowserCardLocks {
       distinctUntilChanged(),
     );
     BrowserApi.storageChangeListener((changes, area) => {
+      if (!background && area === "local" && changes[durationKey]) {
+        // Chrome events contain the storage service's serialized wrapper.
+        void storage.get(durationKey).then(
+          (value) => this.memory.configure(value),
+          () => this.memory.configure(0),
+        );
+      }
       const userId = this.displayedUser;
       if (area === "local" && userId && changes[storageKey(userId)]) {
         void this.refresh(userId);
@@ -146,8 +203,11 @@ export class BrowserCardLocks {
       user$
         .pipe(
           switchMap(async (userId) => {
+            // A newly opened popup has no local display state yet. Only a real
+            // storage read may invalidate the background key.
+            this.choices = {};
+            this.status.next({ userId });
             this.displayedUser = userId;
-            this.display({ cards: {} });
             if (userId) {
               await this.refresh(userId);
             }
@@ -155,7 +215,22 @@ export class BrowserCardLocks {
         )
         .subscribe(() => ready());
     });
-    if (watch) {
+    if (auth) {
+      user$
+        .pipe(
+          switchMap((id) => {
+            this.memory.session(undefined);
+            return id
+              ? auth
+                  .authStatusFor$(id)
+                  .pipe(
+                    map((status) => (status === AuthenticationStatus.Unlocked ? id : undefined)),
+                  )
+              : of(undefined);
+          }),
+        )
+        .subscribe((id) => this.memory.session(id));
+
       // Full sync, incremental changes and unlock all refresh this stream. List rows
       // lack the protected fields, so re-read only tracked cards under the write lock.
       user$
@@ -189,6 +264,9 @@ export class BrowserCardLocks {
   }
 
   private display(state: DeviceState) {
+    if (this.displayedUser) {
+      this.memory.validate(this.displayedUser, state.check);
+    }
     this.choices = state.cards;
     this.status.next({
       userId: this.displayedUser,
@@ -270,6 +348,7 @@ export class BrowserCardLocks {
           throw new Error("Cards changed during confirmation");
         }
         await save({ ...next, check: confirm.check, fingerprints, stale: undefined });
+        confirm.remember?.();
         return;
       }
       if (current.check) {
@@ -336,11 +415,15 @@ export class BrowserCardLocks {
           await save(state);
         }
       }
+      this.memory.validate(userId, state.check);
       return run(state, save);
     });
   }
 
   async clear(userId: UserId) {
+    if (this.displayedUser === userId) {
+      this.forget();
+    }
     const key = storageKey(userId);
     await navigator.locks.request(key, () => this.storage.remove(key));
     if (userId === this.displayedUser) {
@@ -348,10 +431,34 @@ export class BrowserCardLocks {
     }
   }
 
+  async seal(values: CardSecrets, userId: UserId, existingCheck?: string, password?: string) {
+    if (password === undefined) {
+      if (existingCheck && this.memory.remembered) {
+        const sealed = await this.memory.use(userId, existingCheck, values, "seal");
+        if (sealed) {
+          return { values: sealed, check: existingCheck };
+        }
+      }
+      return;
+    }
+    if (password.length < SECOND_PASSWORD_MIN_LENGTH) {
+      return;
+    }
+    const prepared = await this.memory.prepare(password, userId);
+    if (existingCheck && prepared.check !== existingCheck) {
+      return;
+    }
+    return {
+      values: await prepared.seal(values),
+      check: prepared.check,
+      remember: prepared.remember,
+    };
+  }
+
   async open(
     cipher: CipherView,
     userId: UserId,
-    password: string,
+    password: string | undefined,
     ciphers: CipherService,
     requiredCheck?: string,
   ): Promise<{
@@ -360,32 +467,50 @@ export class BrowserCardLocks {
     confirm?: Confirmation;
     stale?: boolean;
   } | null> {
-    if (password.length < SECOND_PASSWORD_MIN_LENGTH) {
+    const legacy = cipher.fields?.some(isLegacyCardLockField);
+    if (
+      password === undefined
+        ? legacy || !this.memory.remembered
+        : password.length < SECOND_PASSWORD_MIN_LENGTH
+    ) {
       return null;
     }
-    const key = await deriveCardLockKey(password, userId);
-    const check = await cardLockCheck(key);
     return this.withState(userId, async (current, save) => {
       if (requiredCheck && current.check !== requiredCheck) {
         throw new Error("Card lock check changed");
       }
+      if (password === undefined) {
+        const values = await this.memory.use(
+          userId,
+          current.check,
+          cardValues(cipher.card),
+          "open",
+        );
+        return values ? { values } : null;
+      }
+      const prepared = await this.memory.prepare(password, userId);
+      const { check, remember } = prepared;
       if (current.check && current.check !== check) {
         return null;
       }
-      const values = await readSecrets(cipher, password, key);
+      const values = legacy
+        ? readLegacy(cipher, password)
+        : await prepared.open(cardValues(cipher.card));
       if (!values) {
         return null;
       }
       if (findLegacyCardLock(cipher.fields) && !current.stale) {
-        const draft = withCardValues(cipher, await lockCardSecrets(values, key));
+        const draft = withCardValues(cipher, await prepared.seal(values));
         if ((await firstValueFrom(this.accounts.activeAccount$))?.id !== userId) {
           return null;
         }
         const converted = await ciphers.updateWithServer(draft, userId, cipher);
         await save(await this.afterSave(userId, current, converted, true, check));
+        remember();
         return { values, converted };
       }
       if (current.check) {
+        remember();
         return { values };
       }
       const fingerprints = await this.snapshot(userId, { ...current.cards, [cipher.id]: "locked" });
@@ -394,7 +519,7 @@ export class BrowserCardLocks {
       }
       return {
         values,
-        confirm: { check, snapshot: await digest(fingerprints) },
+        confirm: { check, snapshot: await digest(fingerprints), remember },
         stale: current.stale,
       };
     });

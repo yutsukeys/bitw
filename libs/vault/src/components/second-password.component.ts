@@ -14,7 +14,7 @@ import {
   IconButtonModule,
 } from "@bitwarden/components";
 
-export type SecondPasswordMode = "enter" | "retry" | "set";
+export type SecondPasswordMode = "enter" | "retry" | "set" | "undo";
 export type CardSelection = { id: string; name: string; locked: boolean };
 export type SecondPasswordChange = { current: string; password: string; selected: string[] };
 
@@ -49,12 +49,13 @@ export class SecondPasswordComponent {
   protected readonly selections = inject(FormBuilder).nonNullable.array(
     this.cards.map((card) => card.locked),
   );
+  protected readonly undo = this.mode === "undo";
   protected readonly changing = this.mode === "change";
   protected readonly needsConfirmation = this.changing || this.mode === "set";
   protected readonly minimum = SECOND_PASSWORD_MIN_LENGTH;
   protected readonly mismatch = signal(false);
   protected readonly form = inject(FormBuilder).nonNullable.group({
-    current: ["", this.changing ? Validators.required : null],
+    current: ["", this.changing || this.undo ? Validators.required : null],
     password: [
       "",
       this.preview
@@ -83,6 +84,8 @@ export class SecondPasswordComponent {
       return;
     }
     this.form.reset();
-    await this.dialog.close(this.changing ? { current, password, selected } : password);
+    await this.dialog.close(
+      this.changing || this.undo ? { current, password, selected } : password,
+    );
   };
 }

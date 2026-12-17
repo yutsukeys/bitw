@@ -48,6 +48,27 @@
       </button>
     </bit-item>
     <bit-item>
+      <div bit-item-content [truncate]="false">
+        <label for="vault-settings_select_remember-second-password">{{
+          "rememberSecondPassword" | i18n
+        }}</label>
+        <select
+          #remember
+          slot="end"
+          id="vault-settings_select_remember-second-password"
+          class="tw-bg-background tw-text-main tw-text-sm"
+          [value]="duration()"
+          (change)="setDuration(remember)"
+        >
+          <option value="0">{{ "cardLockEveryTime" | i18n }}</option>
+          <option value="1">{{ "oneMinute" | i18n }}</option>
+          <option value="5">{{ "fiveMinutes" | i18n }}</option>
+          <option value="15">{{ "fifteenMinutes" | i18n }}</option>
+          <option value="lock">{{ "cardLockUntilLock" | i18n }}</option>
+        </select>
+      </div>
+    </bit-item>
+    <bit-item>
       <button
         type="button"
         id="vault-settings_button_change-second-password"

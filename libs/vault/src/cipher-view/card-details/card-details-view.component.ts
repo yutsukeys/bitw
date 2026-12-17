@@ -62,6 +62,11 @@ export class CardDetailsComponent implements OnChanges {
     return this.revealed ? Object.assign(new CardView(), this.revealed).expiration : undefined;
   }
 
+  protected forget() {
+    this.revealed = undefined;
+    this.device?.forget();
+  }
+
   protected async switchMode() {
     const cipher = this.cipher;
     const locked = !this.locked;
@@ -112,6 +117,9 @@ export class CardDetailsComponent implements OnChanges {
     if (this.revealed && !copy) {
       this.revealed = undefined;
       return;
+    }
+    if (this.revealed && copy) {
+      this.device?.touch();
     }
     if (!this.revealed) {
       const result = await this.secondPassword.reveal(cipher);

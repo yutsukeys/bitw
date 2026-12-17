@@ -32,6 +32,14 @@
         {{ (locked ? "cardLockPlain" : "cardLockProtected") | i18n }}
       </button>
     }
+    @if (locked && (device?.remembered$ | async)) {
+      <div class="tw-text-muted tw-text-sm">
+        {{ "cardLockRemembered" | i18n }} ·
+        <button bitLink type="button" id="locked-card_button_forget" (click)="forget()">
+          {{ "cardLockForget" | i18n }}
+        </button>
+      </div>
+    }
     @if (locked) {
       <ng-container
         *ngTemplateOutlet="

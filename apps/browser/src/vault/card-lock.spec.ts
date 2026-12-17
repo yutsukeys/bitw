@@ -1,8 +1,10 @@
 import { webcrypto } from "node:crypto";
 
 import { mock } from "jest-mock-extended";
-import { filter, firstValueFrom, of, Subject } from "rxjs";
+import { BehaviorSubject, filter, firstValueFrom, of, Subject } from "rxjs";
 
+import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
+import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 import { AbstractStorageService } from "@bitwarden/common/platform/abstractions/storage.service";
 import { mockAccountServiceWith } from "@bitwarden/common/spec";
 import { UserId } from "@bitwarden/common/types/guid";
@@ -17,8 +19,15 @@ import {
   LOCKED_CARD_PASSWORD,
 } from "../autofill/spec/locked-card-fixtures";
 import { BrowserApi } from "../platform/browser/browser-api";
+import { objToStore } from "../platform/services/abstractions/abstract-chrome-storage-api.service";
 
-import { BrowserCardLocks, cardFingerprint, cardValues, withCardValues } from "./card-lock";
+import {
+  CARD_MEMORY_CHANGED,
+  BrowserCardLocks,
+  cardFingerprint,
+  cardValues,
+  withCardValues,
+} from "./card-lock";
 
 describe("BrowserCardLocks", () => {
   const userId = "account-A" as UserId;
@@ -30,6 +39,9 @@ describe("BrowserCardLocks", () => {
   let locks: BrowserCardLocks;
   let items: CipherView[];
   let sync: Subject<CipherView[]>;
+  let auth: BehaviorSubject<AuthenticationStatus>;
+  let accounts: ReturnType<typeof mockAccountServiceWith>;
+  let storage: jest.Mocked<AbstractStorageService>;
   beforeEach(async () => {
     jest.clearAllMocks();
     Object.defineProperty(globalThis.crypto, "subtle", {
@@ -41,7 +53,7 @@ describe("BrowserCardLocks", () => {
       configurable: true,
     });
     jest.spyOn(BrowserApi, "storageChangeListener").mockImplementation(() => {});
-    const storage = mock<AbstractStorageService>();
+    storage = mock<AbstractStorageService>();
     const db = new Map<string, unknown>();
     storage.get.mockImplementation(async (key) => db.get(key));
     storage.save.mockImplementation(async (key, val) => {
@@ -68,9 +80,13 @@ describe("BrowserCardLocks", () => {
       items.filter((item) => ids.includes(item.id)),
     );
     ciphers.updateWithServer.mockImplementation(async (draft) => draft);
-    await locks.init(storage, mockAccountServiceWith(userId), ciphers, true);
+    accounts = mockAccountServiceWith(userId);
+    auth = new BehaviorSubject<AuthenticationStatus>(AuthenticationStatus.Unlocked);
+    await locks.init(storage, accounts, ciphers, mock<AuthService>({ authStatusFor$: () => auth }));
   });
   afterEach(() => {
+    locks.forget();
+    jest.useRealTimers();
     CipherViewLikeUtils.localCardLocked = undefined;
   });
   it("defaults to locked, isolates accounts, and clears the check and choices at logout", async () => {
@@ -96,8 +112,12 @@ describe("BrowserCardLocks", () => {
     expect(opened?.values).toEqual(real);
     expect(opened?.confirm?.check).toHaveLength(16);
     expect((await locks.read(userId)).check).toBeUndefined();
+    expect(locks.memory.remembered).toBe(false);
     await locks.update(userId, { [card.id]: "locked" }, opened?.confirm);
+    expect(locks.memory.remembered).toBe(true);
+    locks.forget();
     expect(await locks.open(card, userId, "incorrect", ciphers)).toBeNull();
+    expect(locks.memory.remembered).toBe(false);
     expect(
       (await locks.open(card, userId, LOCKED_CARD_PASSWORD, ciphers))?.confirm,
     ).toBeUndefined();
@@ -110,6 +130,141 @@ describe("BrowserCardLocks", () => {
     return (await locks.read(userId)).check!;
   }
 
+  const reuse = () => locks.open(card, userId, undefined, ciphers);
+
+  it("shares one sliding five-minute timer across new windows, reveals, copies and seals", async () => {
+    jest.useFakeTimers();
+    const check = await enroll();
+    expect(await firstValueFrom(locks.memory.duration$)).toBe(5);
+    const popup = new BrowserCardLocks();
+    await popup.init(storage, accounts, ciphers, undefined, locks.memory);
+    jest.advanceTimersByTime(299999);
+    expect((await popup.open(card, userId, undefined, ciphers))?.values).toEqual(real);
+    jest.advanceTimersByTime(299999);
+    popup.touch();
+    jest.advanceTimersByTime(299999);
+    expect(await locks.seal(real, userId, check)).toEqual({ values: stored, check });
+    jest.advanceTimersByTime(299999);
+    expect(locks.memory.remembered).toBe(true);
+    jest.advanceTimersByTime(1);
+    expect(locks.memory.remembered).toBe(false);
+    expect(await reuse()).toBeNull();
+  });
+
+  it("keeps popup subscribers out of the persistent background page", async () => {
+    const messages = new Subject<unknown>();
+    const listener = jest.spyOn(BrowserApi, "messageListener$").mockReturnValue(messages);
+    const popup = new BrowserCardLocks();
+    await popup.init(storage, accounts, ciphers, undefined, locks.memory);
+    const states: boolean[] = [];
+    const subscription = popup.remembered$.subscribe((value) => states.push(value));
+    try {
+      await enroll();
+      expect(states).toEqual([false]);
+      messages.next({ command: CARD_MEMORY_CHANGED });
+      expect(states).toEqual([false, true]);
+      locks.forget();
+      messages.next({ command: CARD_MEMORY_CHANGED });
+      expect(states).toEqual([false, true, false]);
+    } finally {
+      subscription.unsubscribe();
+      listener.mockRestore();
+    }
+  });
+
+  it("reads the setting through the storage adapter when a serialized change arrives", async () => {
+    await enroll();
+    const listener = jest.mocked(BrowserApi.storageChangeListener).mock.calls[0][0];
+    const changed = firstValueFrom(locks.duration$.pipe(filter((value) => value === 0)));
+    await storage.save("cardSecondPasswordDuration", 0);
+    listener({ cardSecondPasswordDuration: { newValue: objToStore(0) } }, "local");
+    expect(await changed).toBe(0);
+    expect(locks.memory.remembered).toBe(false);
+  });
+
+  it.each([0, 1, 5, 15, "lock"] as const)(
+    "persists duration %s without persisting the key",
+    async (duration) => {
+      jest.useFakeTimers();
+      await locks.setDuration(duration);
+      await enroll();
+      expect(storage.save).toHaveBeenCalledWith("cardSecondPasswordDuration", duration);
+      expect(await locks.read(userId)).toEqual({
+        cards: { [card.id]: "locked" },
+        check: expect.any(String),
+        fingerprints: { [card.id]: await cardFingerprint(card) },
+      });
+      const fresh = new BrowserCardLocks();
+      await fresh.init(storage, accounts, ciphers);
+      expect(await firstValueFrom(fresh.memory.duration$)).toBe(duration);
+      expect(fresh.memory.remembered).toBe(false);
+      if (duration === "lock") {
+        jest.advanceTimersByTime(86400000);
+        expect((await reuse())?.values).toEqual(real);
+        auth.next(AuthenticationStatus.Locked);
+      } else if (duration > 0) {
+        jest.advanceTimersByTime(duration * 60000 - 1);
+        expect(locks.memory.remembered).toBe(true);
+        jest.advanceTimersByTime(1);
+      }
+      expect(await reuse()).toBeNull();
+      if (duration === 0) {
+        expect(await locks.open(card, userId, LOCKED_CARD_PASSWORD, ciphers)).toBeTruthy();
+        expect(await reuse()).toBeNull();
+      }
+    },
+  );
+
+  it("expires on the first use after suspension even before the timeout can fire", async () => {
+    jest.useFakeTimers();
+    await enroll();
+    jest.setSystemTime(Date.now() + 300001);
+    expect(await reuse()).toBeNull();
+    expect(locks.memory.remembered).toBe(false);
+  });
+
+  it.each(["lock", "logout", "switch", "clear", "forget", "disable"])(
+    "drops the key on %s",
+    async (action) => {
+      await enroll();
+      expect(locks.memory.remembered).toBe(true);
+      switch (action) {
+        case "lock":
+          auth.next(AuthenticationStatus.Locked);
+          auth.next(AuthenticationStatus.Unlocked);
+          break;
+        case "logout":
+          auth.next(AuthenticationStatus.LoggedOut);
+          break;
+        case "switch": {
+          const active = await firstValueFrom(accounts.activeAccount$);
+          accounts.activeAccountSubject.next({ ...active, id: other });
+          accounts.activeAccountSubject.next(active);
+          break;
+        }
+        case "clear":
+          await locks.clear(userId);
+          break;
+        case "forget":
+          locks.forget();
+          break;
+        case "disable":
+          await locks.setDuration(0);
+          break;
+      }
+      expect(locks.memory.remembered).toBe(false);
+      expect(await reuse()).toBeNull();
+    },
+  );
+
+  it("cannot promote a pending confirmation from a previous unlocked session", async () => {
+    const opened = await locks.open(card, userId, LOCKED_CARD_PASSWORD, ciphers);
+    auth.next(AuthenticationStatus.Locked);
+    auth.next(AuthenticationStatus.Unlocked);
+    await locks.update(userId, {}, opened!.confirm);
+    expect(await reuse()).toBeNull();
+  });
+
   it.each(["number", "code", "expMonth", "expYear"])(
     "invalidates the entire account on a synced %s edit",
     async (field) => {
@@ -118,6 +273,8 @@ describe("BrowserCardLocks", () => {
       items[0] = withCardValues(card, { ...stored, [field]: "12" });
       sync.next(items);
       await cleared;
+      expect(locks.memory.remembered).toBe(false);
+      expect(await reuse()).toBeNull();
       expect(await locks.read(userId)).toEqual({ cards: { [card.id]: "locked" }, stale: true });
       await expect(
         locks.open(items[0], userId, LOCKED_CARD_PASSWORD, ciphers, check),
@@ -199,5 +356,6 @@ describe("BrowserCardLocks", () => {
     expect(converted.fields).toEqual([legacy.fields[0]]);
     expect(cardValues(converted.card)).toEqual(stored);
     expect((await locks.read(userId)).cards[legacy.id]).toBe("locked");
-  });
+    // Several Argon2id derivations (64 MiB each): slow when the whole suite runs in parallel.
+  }, 60_000);
 });
