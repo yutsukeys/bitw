@@ -4,6 +4,7 @@ import { FormPurposeCategories } from "@bitwarden/common/autofill/constants";
 
 import AutofillField from "../models/autofill-field";
 import AutofillForm from "../models/autofill-form";
+import AutofillPageDetails from "../models/autofill-page-details";
 import { createAutofillFieldMock, createAutofillFormMock } from "../spec/autofill-mocks";
 import { mockQuerySelectorAllDefinedCall } from "../spec/testing-utils";
 import {
@@ -3212,6 +3213,101 @@ describe("CollectAutofillContentService", () => {
       collectAutofillContentService.startMonitoring();
 
       expect(mutationObserve).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("first input focus while collection is pending", () => {
+    let username: ElementWithOpId<HTMLInputElement>;
+    let collect: jest.SpyInstance;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      username = document.querySelector<ElementWithOpId<HTMLInputElement>>("#username")!;
+      collect = jest
+        .spyOn(collectAutofillContentService, "getPageDetails")
+        .mockResolvedValue(new AutofillPageDetails());
+    });
+
+    afterEach(() => {
+      collectAutofillContentService.stopMonitoring();
+      jest.useRealTimers();
+    });
+
+    it("prioritizes one fresh collection even after a scan found no fields", () => {
+      collectAutofillContentService["noFieldsFound"] = true;
+      collectAutofillContentService["domRecentlyMutated"] = false;
+      collectAutofillContentService.startMonitoring();
+      username.focus();
+
+      expect(globalThis.requestIdleCallback).toHaveBeenCalledWith(expect.any(Function), {
+        timeout: 50,
+      });
+      expect(collect).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(100);
+      expect(collectAutofillContentService["noFieldsFound"]).toBe(false);
+      expect(collectAutofillContentService["domRecentlyMutated"]).toBe(true);
+
+      document.querySelector<HTMLInputElement>("input[type=password]")!.focus();
+      jest.advanceTimersByTime(100);
+      expect(collect).toHaveBeenCalledTimes(1);
+    });
+
+    it("skips the walk if the normal collector gets there first", () => {
+      collectAutofillContentService.startMonitoring();
+      username.focus();
+      collectAutofillContentService["autofillFieldElements"].set(
+        username,
+        createAutofillFieldMock({}),
+      );
+      jest.advanceTimersByTime(100);
+      expect(collect).not.toHaveBeenCalled();
+    });
+
+    it("ignores synthetic focus and abandons a field that lost focus", () => {
+      collectAutofillContentService.startMonitoring();
+      username.dispatchEvent(new FocusEvent("focus"));
+      expect(globalThis.requestIdleCallback).not.toHaveBeenCalled();
+      username.focus();
+      username.blur();
+      jest.advanceTimersByTime(100);
+      expect(collect).not.toHaveBeenCalled();
+    });
+
+    it("does not spend the early collection on an ignored field", () => {
+      honorBitwardenAttributes();
+      username.setAttribute("data-bwignore", "");
+      collectAutofillContentService.startMonitoring();
+      username.focus();
+      expect(globalThis.requestIdleCallback).not.toHaveBeenCalled();
+
+      document.querySelector<HTMLInputElement>("input[type=password]")!.focus();
+      jest.advanceTimersByTime(100);
+      expect(collect).toHaveBeenCalledTimes(1);
+    });
+
+    it("respects a blocklisted page even when a field is focused", async () => {
+      collect.mockRestore();
+      collectAutofillContentService["pageTargetingRules"] = [];
+      const walk = jest.spyOn(domQueryService, "queryWithUnresolvedShadowHosts");
+      collectAutofillContentService.startMonitoring();
+      username.focus();
+      await jest.advanceTimersByTimeAsync(100);
+
+      expect(collectAutofillContentService.hasResolvedTargetedFields()).toBe(true);
+      expect(walk).not.toHaveBeenCalled();
+    });
+
+    it("cancels an outstanding request on stop and listens again after restart", () => {
+      collectAutofillContentService.startMonitoring();
+      username.focus();
+      collectAutofillContentService.stopMonitoring();
+      jest.advanceTimersByTime(100);
+      expect(collect).not.toHaveBeenCalled();
+      username.blur();
+      collectAutofillContentService.startMonitoring();
+      username.focus();
+      jest.advanceTimersByTime(100);
+      expect(collect).toHaveBeenCalledTimes(1);
     });
   });
 

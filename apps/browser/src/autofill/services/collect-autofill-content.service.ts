@@ -27,6 +27,7 @@ import {
   cancelIdleCallbackPolyfill,
   debounce,
 } from "../utils";
+import { EventSecurity } from "../utils/event-security";
 
 import { AutofillOverlayContentService } from "./abstractions/autofill-overlay-content.service";
 import {
@@ -104,6 +105,7 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
   private lastDetachedPurgeAt = -Infinity;
   private readonly detachedPurgeThrottleMs = 1000;
   private updateAfterMutationIdleCallback: number | NodeJS.Timeout | null = null;
+  private firstFocusIdleCallback: number | NodeJS.Timeout | null = null;
   private pendingOverlaySetup: Map<Element, NodeJS.Timeout | number> = new Map();
   private readonly overlaySetupDelayMs = 100;
   // Constructed in the constructor body, not here: it closes over a field declared further down.
@@ -238,7 +240,46 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
       subtree: true,
     });
     document.addEventListener("transitionend", this.handleOpacityTransitionEnd, true);
+    if (this.autofillOverlayContentService) {
+      document.addEventListener("focus", this.handleFirstInputFocus, true);
+    }
   }
+
+  // A site may focus its login form while the mutation queue is still waiting for idle
+  // time. Give the first text input one early collection through the usual qualification
+  // path. Remove the listener even on a cache hit so focus churn can't force repeated walks.
+  private handleFirstInputFocus = (event: FocusEvent) => {
+    const field = event.composedPath()[0] as ElementWithOpId<HTMLInputElement>;
+    if (
+      !EventSecurity.isEventTrusted(event) ||
+      !(field instanceof HTMLInputElement) ||
+      !["text", "email", "password"].includes(field.type) ||
+      !this.isElementFormFieldElement(field)
+    ) {
+      return;
+    }
+
+    document.removeEventListener("focus", this.handleFirstInputFocus, true);
+    if (this.autofillFieldElements.has(field)) {
+      return;
+    }
+
+    this.firstFocusIdleCallback = requestIdleCallbackPolyfill(
+      () => {
+        this.firstFocusIdleCallback = null;
+        if (
+          !field.isConnected ||
+          !field.matches(":focus") ||
+          this.autofillFieldElements.has(field)
+        ) {
+          return;
+        }
+        this.requirePageDetailsUpdate();
+        void this.getPageDetails();
+      },
+      { timeout: 50 },
+    );
+  };
 
   /**
    * Detaches observers and clears monitoring-scoped state so a future
@@ -246,6 +287,11 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
    */
   stopMonitoring(): void {
     this.isMonitoring = false;
+    document.removeEventListener("focus", this.handleFirstInputFocus, true);
+    if (this.firstFocusIdleCallback !== null) {
+      cancelIdleCallbackPolyfill(this.firstFocusIdleCallback);
+      this.firstFocusIdleCallback = null;
+    }
     if (this.updateAfterMutationIdleCallback !== null) {
       cancelIdleCallbackPolyfill(this.updateAfterMutationIdleCallback);
       this.updateAfterMutationIdleCallback = null;
