@@ -192,8 +192,8 @@ export class AutofillComponent implements OnInit {
   clearClipboardOptions: { name: string; value: ClearClipboardDelaySetting }[];
   defaultUriMatch: UriMatchStrategySetting = UriMatchStrategy.Domain;
   uriMatchOptions: { name: string; value: UriMatchStrategySetting | null; disabled?: boolean }[];
-  showCardsCurrentTab: boolean = true;
-  showIdentitiesCurrentTab: boolean = true;
+  showCardsCurrentTab: boolean = false;
+  showIdentitiesCurrentTab: boolean = false;
   /** Non-null asserted. */
   autofillKeyboardHelperText!: string;
   accountSwitcherEnabled: boolean = false;

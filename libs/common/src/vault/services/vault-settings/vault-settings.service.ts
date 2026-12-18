@@ -30,7 +30,9 @@ export class VaultSettingsService implements VaultSettingsServiceAbstraction {
    * {@link VaultSettingsServiceAbstraction.showCardsCurrentTab$}
    */
   readonly showCardsCurrentTab$: Observable<boolean> = combineLatest([
-    this.showCardsCurrentTabState.state$.pipe(map((x) => x ?? true)),
+    // Off unless chosen: the popup lists cards and identities on pages that ask for them anyway
+    // (it reads the page's fields), so by default a login page shows logins only.
+    this.showCardsCurrentTabState.state$.pipe(map((x) => x ?? false)),
     this.restrictedItemTypesService.restricted$,
   ]).pipe(
     map(
@@ -47,7 +49,7 @@ export class VaultSettingsService implements VaultSettingsServiceAbstraction {
    * {@link VaultSettingsServiceAbstraction.showIdentitiesCurrentTab$}
    */
   readonly showIdentitiesCurrentTab$: Observable<boolean> =
-    this.showIdentitiesCurrentTabState.state$.pipe(map((x) => x ?? true));
+    this.showIdentitiesCurrentTabState.state$.pipe(map((x) => x ?? false));
 
   private showAtRiskPasswordNotificationsState: ActiveUserState<boolean> =
     this.stateProvider.getActive(SHOW_AT_RISK_PASSWORD_NOTIFICATIONS);
