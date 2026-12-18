@@ -15,6 +15,7 @@ import { Organization } from "@bitwarden/common/admin-console/models/domain/orga
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { FolderView } from "@bitwarden/common/vault/models/view/folder.view";
+import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import {
   CardComponent,
   FormFieldModule,
@@ -57,6 +58,9 @@ export class ItemDetailsV2Component {
   /** Whether the item is open in the Admin Console. Relayed to the badge. */
   readonly isAdminConsole = input(false);
   readonly cipher = input.required<CipherView>();
+  protected readonly displayName = computed(
+    () => CipherViewLikeUtils.rowLabel(this.cipher(), this.i18nService).name,
+  );
   readonly organization = input<Organization | undefined>();
   readonly folder = input<FolderView | undefined>();
   readonly collections = input<CollectionView[] | undefined>();

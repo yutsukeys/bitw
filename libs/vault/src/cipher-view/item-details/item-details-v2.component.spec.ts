@@ -22,6 +22,7 @@ import { EnvironmentService } from "@bitwarden/common/platform/abstractions/envi
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { buildTestOrganization } from "@bitwarden/common/spec";
 import { CollectionId, OrganizationId } from "@bitwarden/common/types/guid";
+import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { FolderView } from "@bitwarden/common/vault/models/view/folder.view";
 import { LogService } from "@bitwarden/logging";
@@ -106,6 +107,22 @@ describe("ItemDetailsV2Component", () => {
     componentRef.setInput("folder", folder);
     jest.spyOn(component, "hasSmallScreen").mockReturnValue(false); // Mocking small screen check
     fixture.detectChanges();
+  });
+
+  it("heads an unnamed passkey item with its saved host", () => {
+    componentRef.setInput("cipher", {
+      ...cipher,
+      name: "",
+      type: CipherType.Login,
+      login: {
+        uris: [{ uri: "https://saved.example/path" }],
+        fido2Credentials: [{ rpId: "rp.example" }],
+      },
+    });
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="item-name"]').textContent.trim(),
+    ).toBe("saved.example");
   });
 
   it("displays all available fields", () => {
