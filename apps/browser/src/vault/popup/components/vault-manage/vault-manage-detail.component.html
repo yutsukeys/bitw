@@ -1,4 +1,4 @@
-<aside class="vm-panel" [attr.aria-label]="cipher().name">
+<aside class="vm-panel" [attr.aria-label]="(cipher() | cipherLabel).name">
   <!-- Each mode's bar and body share one block: the Save button and the form refer to each other. -->
   @if (editConfig(); as config) {
     <div class="vm-panel-bar">

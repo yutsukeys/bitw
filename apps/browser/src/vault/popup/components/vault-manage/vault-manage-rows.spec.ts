@@ -58,6 +58,18 @@ describe("vault manage rows", () => {
 
   const rows = buildRows(ciphers);
 
+  it("uses the passkey site and username for display and search without renaming the item", () => {
+    const data = new LoginView();
+    data.fido2Credentials = [
+      Object.assign(new Fido2CredentialView(), { rpId: "rp.example", userName: "casey" }),
+    ];
+    const item = login("5", "", { login: data });
+    const [row] = buildRows([item]);
+    expect(row).toMatchObject({ name: "rp.example", subtitle: "casey" });
+    expect(filterRows([row], { query: "casey rp.example", type: undefined })).toEqual([row]);
+    expect(item.name).toBe("");
+  });
+
   it("builds display rows, ignoring folders and favorites (one flat list)", () => {
     expect(rows.map((r) => [r.id, r.site, r.typeLabelKey])).toEqual([
       ["1", "beta.example", "typeLogin"],

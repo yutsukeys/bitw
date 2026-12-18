@@ -12,11 +12,14 @@ import {
   TypographyModule,
 } from "@bitwarden/components";
 
+import { CipherLabelPipe } from "../../../vault/popup/cipher-label.pipe";
+
 @Component({
   selector: "app-fido2-cipher-row",
   templateUrl: "fido2-cipher-row.component.html",
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CipherLabelPipe,
     BadgeModule,
     ButtonModule,
     CommonModule,
@@ -40,23 +43,5 @@ export class Fido2CipherRowComponent {
 
   protected selectCipher(c: CipherView) {
     this.onSelected.emit(c);
-  }
-
-  /**
-   * Returns a subname for the cipher.
-   * If this has a FIDO2 credential, and the cipher.name is different from the FIDO2 credential's rpId, return the rpId.
-   * @param c Cipher
-   * @returns
-   */
-  protected getSubName(c: CipherView): string | null {
-    const fido2Credentials = c.login?.fido2Credentials;
-
-    if (!fido2Credentials || fido2Credentials.length === 0) {
-      return null;
-    }
-
-    const [fido2Credential] = fido2Credentials;
-
-    return c.name !== fido2Credential.rpId ? fido2Credential.rpId : null;
   }
 }

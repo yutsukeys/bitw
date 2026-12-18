@@ -358,13 +358,16 @@
                 }
               </td>
               <td class="vm-hide-s vm-site" [title]="row.site">
-                @if (row.site) {
+                @if (row.site && row.site !== row.name && row.site !== row.subtitle) {
                   {{ row.site }}
-                } @else {
+                } @else if (!row.site) {
                   <span class="vm-none">—</span>
                 }
               </td>
-              <td class="vm-hide-s vm-type">{{ row.typeLabelKey | i18n }}</td>
+              <td class="vm-hide-s vm-type">
+                @let typeLabel = row.typeLabelKey | i18n;
+                {{ row.name === typeLabel ? "" : typeLabel }}
+              </td>
               <td class="vm-num vm-mod" [title]="dateTitle(row)">{{ dateLabel(row) }}</td>
             </tr>
           </tbody>

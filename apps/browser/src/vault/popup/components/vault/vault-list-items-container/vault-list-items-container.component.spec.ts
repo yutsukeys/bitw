@@ -204,47 +204,34 @@ describe("VaultListItemsContainerComponent", () => {
     });
   });
 
-  describe("cipherItemTitleKey", () => {
-    it("should return viewItemTitle for autofill list items too: a click opens the item", () => {
-      fixture.componentRef.setInput("isAutofillList", true);
-      fixture.detectChanges();
+  it.each([true, false])("titles a row as opening the item (suggestion: %s)", (suggestion) => {
+    fixture.componentRef.setInput("isAutofillList", suggestion);
+    fixture.detectChanges();
+    expect(component["rowLabel"](mockCipher).title).toBe("viewItemTitleWithField");
+    const empty = { ...mockCipher, login: { ...mockCipher.login, username: null } };
+    expect(component["rowLabel"](empty).title).toBe("viewItemTitle");
+  });
 
-      const titleKeyFn = component.cipherItemTitleKey();
-      const result = titleKeyFn(mockCipher);
-
-      expect(result).toBe("viewItemTitleWithField");
+  it.each([true, false])("labels the empty passkey once (suggestion: %s)", (suggestion) => {
+    fixture.componentRef.setInput("isAutofillList", suggestion);
+    fixture.componentRef.setInput("subtitleHosts", new Map([["cipher-1", "saved.example"]]));
+    const cipher = {
+      ...mockCipher,
+      name: "",
+      login: { username: "", fido2Credentials: [{ rpId: "rp.example" }] },
+    };
+    expect(component["rowLabel"](cipher)).toEqual({
+      name: "saved.example",
+      subtitle: "",
+      title: "viewItemTitle",
     });
-
-    it("should return viewItemTitle when canAutofill is false", () => {
-      fixture.componentRef.setInput("isAutofillList", false);
-      fixture.detectChanges();
-
-      const titleKeyFn = component.cipherItemTitleKey();
-      const result = titleKeyFn(mockCipher);
-
-      expect(result).toBe("viewItemTitleWithField");
-    });
-
-    it("should return title without WithField when cipher has no username", () => {
-      fixture.componentRef.setInput("isAutofillList", false);
-      fixture.detectChanges();
-
-      const cipherWithoutUsername = {
-        ...mockCipher,
-        login: { ...mockCipher.login, username: null },
-      } as PopupCipherViewLike;
-
-      const titleKeyFn = component.cipherItemTitleKey();
-      const result = titleKeyFn(cipherWithoutUsername);
-
-      expect(result).toBe("viewItemTitle");
-    });
+    expect(cipher.name).toBe("");
   });
 
   describe("row subtitle", () => {
     // A CipherView carries its subtitle (the username for a login) as `subTitle`.
     const login = { ...mockCipher, subTitle: "user@example.com" } as PopupCipherViewLike;
-    const subtitle = (cipher: PopupCipherViewLike) => component["rowSubtitle"](cipher);
+    const subtitle = (cipher: PopupCipherViewLike) => component["rowLabel"](cipher).subtitle;
 
     it("is the cipher's own subtitle when no hosts are given", () => {
       expect(subtitle(login)).toBe("user@example.com");
@@ -265,7 +252,7 @@ describe("VaultListItemsContainerComponent", () => {
     it("is only the host when the cipher has no subtitle", () => {
       fixture.componentRef.setInput("subtitleHosts", new Map([["cipher-1", "drop.example.com"]]));
 
-      const noSubtitle = { ...mockCipher, subTitle: undefined } as PopupCipherViewLike;
+      const noSubtitle = { ...mockCipher, login: { username: "" } } as PopupCipherViewLike;
 
       expect(subtitle(noSubtitle)).toBe("drop.example.com");
     });

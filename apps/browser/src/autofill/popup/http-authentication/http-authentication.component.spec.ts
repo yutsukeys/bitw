@@ -17,6 +17,7 @@ import { I18nPipe } from "@bitwarden/ui-common";
 import { PasswordRepromptService } from "@bitwarden/vault";
 
 import { BrowserApi } from "../../../platform/browser/browser-api";
+import { CipherLabelPipe } from "../../../vault/popup/cipher-label.pipe";
 import { AutofillMessageCommand } from "../../enums/autofill-message.enums";
 import { CipherUse, FillCipherPolicy } from "../../services/abstractions/fill-cipher-policy";
 
@@ -98,7 +99,7 @@ describe("HttpAuthenticationComponent", () => {
       .overrideComponent(HttpAuthenticationComponent, {
         // The login rows render the real `bit-item-content`, so the first-login focus is checked
         // against the component the template actually uses.
-        set: { imports: [I18nPipe, ItemModule], schemas: [NO_ERRORS_SCHEMA] },
+        set: { imports: [CipherLabelPipe, I18nPipe, ItemModule], schemas: [NO_ERRORS_SCHEMA] },
       })
       .compileComponents();
 

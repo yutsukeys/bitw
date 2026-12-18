@@ -330,7 +330,7 @@ export class FlatItemView extends Light {
           <span class="lead">${typeIcon(d.type)}</span>
           <div>
             <h1>
-              ${d.name}${d.favorite ? html` <span class="fav" title="Favourite">${icons.star}</span>` : nothing}
+              ${d.displayName ?? d.name}${d.favorite ? html` <span class="fav" title="Favourite">${icons.star}</span>` : nothing}
             </h1>
             <p class="s">${meta}</p>
           </div>

@@ -13,12 +13,16 @@ import {
   checkAfterWrite,
   storedSecrets,
 } from "../../src/core/card-lock";
+// eslint-disable-next-line no-restricted-imports
+import { detailFrom, summaryFrom } from "../../src/core/mapping";
 
 declare global {
   interface Window {
     core: ReturnType<typeof createVaultCore>;
     CardKeyMemory: typeof CardKeyMemory;
     fixture: typeof fixture;
+    summaryFrom: typeof summaryFrom;
+    detailFrom: typeof detailFrom;
     buildCard: typeof buildCard;
     storedSecrets: typeof storedSecrets;
     cardFingerprint: typeof cardFingerprint;
@@ -49,6 +53,8 @@ function fixture(email: string, password: string) {
 window.core = createVaultCore();
 window.CardKeyMemory = CardKeyMemory;
 window.fixture = fixture;
+window.summaryFrom = summaryFrom;
+window.detailFrom = detailFrom;
 window.buildCard = buildCard;
 window.storedSecrets = storedSecrets;
 window.cardFingerprint = cardFingerprint;

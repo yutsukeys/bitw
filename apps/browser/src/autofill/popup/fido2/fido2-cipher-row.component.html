@@ -1,14 +1,15 @@
+@let label = cipher | cipherLabel;
 <bit-item>
   <button
     (click)="selectCipher(cipher)"
-    appA11yTitle="{{ title }} - {{ cipher.name }}"
+    appA11yTitle="{{ title }} - {{ label.name }}"
     bit-item-content
     tabindex="0"
     type="button"
   >
     <app-vault-icon slot="start" [cipher]="cipher"></app-vault-icon>
     <span data-testid="item-name">
-      {{ cipher.name }}
+      {{ label.name }}
       @if (cipher.organizationId) {
         <bit-icon
           [appA11yTitle]="'shared' | i18n"
@@ -17,13 +18,6 @@
         />
       }
     </span>
-    <ng-container slot="secondary">
-      @if (getSubName(cipher)) {
-        <div>{{ getSubName(cipher) }}</div>
-      }
-      @if (cipher.subTitle) {
-        <div>{{ cipher.subTitle }}</div>
-      }
-    </ng-container>
+    <ng-container slot="secondary">{{ label.subtitle }}</ng-container>
   </button>
 </bit-item>

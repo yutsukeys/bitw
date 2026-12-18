@@ -12,17 +12,18 @@
         </bit-section-header>
         <bit-item-group>
           @for (cipher of archivedItems; track cipher.id) {
+            @let label = cipher | cipherLabel;
             <bit-item>
               <button
                 bit-item-content
                 type="button"
-                [appA11yTitle]="'viewItemTitle' | i18n: cipher.name"
+                [appA11yTitle]="'viewItemTitle' | i18n: label.name"
                 (click)="view(cipher)"
               >
                 <div slot="start" class="tw-justify-start tw-w-7 tw-flex">
                   <app-vault-icon [cipher]="cipher"></app-vault-icon>
                 </div>
-                <span data-testid="item-name">{{ cipher.name }}</span>
+                <span data-testid="item-name">{{ label.name }}</span>
                 <div slot="default-trailing" class="tw-flex tw-gap-1.5">
                   @if (cipher.organizationId) {
                     <i
@@ -40,7 +41,7 @@
                     ></i>
                   }
                 </div>
-                <span slot="secondary">{{ CipherViewLikeUtils.subtitle(cipher) }}</span>
+                <span slot="secondary">{{ label.subtitle }}</span>
               </button>
               <bit-item-action slot="end">
                 <button
@@ -48,7 +49,7 @@
                   bitIconButton="bwi-ellipsis-v"
                   size="small"
                   label="{{ 'options' | i18n }}"
-                  [appA11yTitle]="'moreOptionsTitle' | i18n: cipher.name"
+                  [appA11yTitle]="'moreOptionsTitle' | i18n: label.name"
                   [bitMenuTriggerFor]="moreOptions"
                 ></button>
                 <bit-menu #moreOptions>

@@ -51,6 +51,7 @@ import {
 
 import { BrowserApi } from "../../../../../platform/browser/browser-api";
 import BrowserPopupUtils from "../../../../../platform/browser/browser-popup-utils";
+import { vaultRowLabel } from "../../../../vault-row-label";
 import { VaultPopupAutofillService } from "../../../services/vault-popup-autofill.service";
 import {
   VaultPopupSectionService,
@@ -220,18 +221,6 @@ export class VaultListItemsContainerComponent {
   readonly currentUriIsBlocked = toSignal(this.vaultPopupAutofillService.currentTabIsOnBlocklist$);
 
   /**
-   * Resolved i18n key of a row's title. Clicking a row always opens the item; filling is the
-   * row's own "Fill" button.
-   */
-  readonly cipherItemTitleKey = computed(() => {
-    return (cipher: CipherViewLike) => {
-      const login = CipherViewLikeUtils.getLogin(cipher);
-      const hasUsername = login?.username != null;
-      return hasUsername ? "viewItemTitleWithField" : "viewItemTitle";
-    };
-  });
-
-  /**
    * Option to mark this container as an autofill list.
    */
   readonly isAutofillList = input(false, { transform: booleanAttribute });
@@ -275,14 +264,9 @@ export class VaultListItemsContainerComponent {
     undefined,
   );
 
-  /** The row subtitle: the cipher's own subtitle, plus its saved host when one is given. */
-  protected rowSubtitle(cipher: PopupCipherViewLike): string | undefined {
-    const base = CipherViewLikeUtils.subtitle(cipher, this.i18nService);
+  protected rowLabel(cipher: PopupCipherViewLike) {
     const host = cipher.id ? this.subtitleHosts()?.get(cipher.id) : undefined;
-    if (!host) {
-      return base;
-    }
-    return base ? `${base} · ${host}` : host;
+    return vaultRowLabel(cipher, this.i18nService, host);
   }
 
   /**

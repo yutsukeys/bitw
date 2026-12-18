@@ -46,6 +46,7 @@ import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 import { TaskService } from "@bitwarden/common/vault/tasks";
 import { SecurityTaskStatus, SecurityTaskType } from "@bitwarden/common/vault/tasks/enums";
 import { SecurityTask } from "@bitwarden/common/vault/tasks/models/security-task";
+import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 
 // FIXME (PM-22628): Popup imports are forbidden in background
 // eslint-disable-next-line no-restricted-imports
@@ -282,12 +283,13 @@ export default class NotificationBackground {
         this.queueMessageIsFromTabOrigin(message, currentTab),
     );
 
-    const toRow = (view: CipherView) =>
+    const toRow = (view: CipherView, savedHost?: string) =>
       this.convertToNotificationCipherData(
         view,
         iconsServerUrl,
         showFavicons,
         getOrganizationType(view.organizationId),
+        savedHost,
       );
     if (cipherQueueMessage?.type === NotificationType.AddLogin) {
       return [toRow(this.convertAddLoginQueueMessageToCipherView(cipherQueueMessage))];
@@ -321,8 +323,7 @@ export default class NotificationBackground {
       .map(({ view, host, edited }) => {
         const savedHost = host || Utils.getHost(view.login?.uri);
         return {
-          ...toRow(view),
-          name: view.name?.trim() || savedHost || Utils.getHost(pageUrl),
+          ...toRow(view, savedHost),
           host: savedHost,
           edited,
         };
@@ -341,8 +342,10 @@ export default class NotificationBackground {
     iconsServerUrl: string | null,
     showFavicons: boolean,
     organizationType?: ProductTierType,
+    savedHost?: string,
   ): NotificationCipherData {
-    const { id, name, reprompt, favorite, login } = view;
+    const { id, reprompt, favorite } = view;
+    const { name, subtitle } = CipherViewLikeUtils.rowLabel(view, undefined, savedHost);
 
     const organizationCategories: OrganizationCategory[] = [];
 
@@ -368,7 +371,7 @@ export default class NotificationBackground {
       favorite,
       ...(organizationCategories.length > 0 ? { organizationCategories } : {}),
       icon: buildCipherIcon(iconsServerUrl, view, showFavicons),
-      login: login?.username ? { username: login.username } : undefined,
+      login: subtitle ? { username: subtitle } : undefined,
     };
   }
 

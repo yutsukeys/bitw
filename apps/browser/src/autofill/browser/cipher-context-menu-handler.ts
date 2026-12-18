@@ -5,10 +5,10 @@ import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 import { getOptionalUserId } from "@bitwarden/common/auth/services/account.service";
 import { DomainSettingsService } from "@bitwarden/common/autofill/services/domain-settings.service";
-import { Utils } from "@bitwarden/common/platform/misc/utils";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
+import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 
 import { CipherUse, FillCipherPolicy } from "../services/abstractions/fill-cipher-policy";
 import { AutofillCipherTypeId } from "../types";
@@ -135,10 +135,10 @@ export class CipherContextMenuHandler {
       return;
     }
 
-    let title = cipher.name;
-
-    if (cipher.type === CipherType.Login && !Utils.isNullOrEmpty(title) && cipher.login?.username) {
-      title += ` (${cipher.login.username})`;
+    const { name, subtitle } = CipherViewLikeUtils.rowLabel(cipher);
+    let title = name;
+    if (cipher.type === CipherType.Login && subtitle) {
+      title += ` (${subtitle})`;
     }
 
     const cardTitle = cipher.type === CipherType.Card ? cardSubtitle(cipher) : undefined;

@@ -21,6 +21,8 @@ import { LoginUriView } from "../models/view/login-uri.view";
 import { LoginView } from "../models/view/login.view";
 import { lockedCardSubtitle, findLegacyCardLock, isLegacyCardLockField } from "../second-password";
 
+import { cipherLabel } from "./cipher-label";
+
 /**
  * Type union of {@link CipherView} and {@link CipherListView}.
  */
@@ -46,6 +48,22 @@ export class CipherViewLikeUtils {
     }
 
     return cipher.type === CipherType.Login ? cipher.login : null;
+  };
+
+  /** Shared display text for the full cipher and the SDK's compact list representation. */
+  static rowLabel = (cipher: CipherViewLike, i18n?: I18nService, savedHost?: string) => {
+    const type = this.getType(cipher);
+    return cipherLabel(
+      {
+        name: cipher.name,
+        type,
+        login: this.getLogin(cipher),
+        hasPassword: type === CipherType.Login && this.hasCopyableValue(cipher, "password"),
+        savedHost,
+        subtitle: type === CipherType.Login ? undefined : this.subtitle(cipher, i18n),
+      },
+      (key) => i18n?.t(key) ?? "",
+    );
   };
 
   /** @returns The first URI for a login cipher. If the cipher is not of type Login or has no associated URIs, returns null. */

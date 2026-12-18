@@ -2732,6 +2732,7 @@ describe("OverlayBackground", () => {
                 username: "username1",
                 password: "password1",
                 uri: "https://example.com",
+                uris: [{ uri: "https://example.com" }],
               },
             }),
           ],
@@ -3563,6 +3564,25 @@ describe("OverlayBackground", () => {
         overlayBackground["inlineMenuListPort"] = mock<chrome.runtime.Port>({
           postMessage: listPort,
         });
+      });
+
+      it("names a blank passkey save destination from the existing credential", async () => {
+        const cipher = new CipherView();
+        cipher.id = "key";
+        cipher.type = CipherType.Login;
+        cipher.edit = true;
+        cipher.name = "";
+        cipher.login.fido2Credentials = [
+          Object.assign(new Fido2CredentialView(), { rpId: "existing.example", userName: "casey" }),
+        ];
+        jest.spyOn(fillCipherPolicy, "ciphersForUrl").mockResolvedValueOnce([cipher]);
+        const answer = ask();
+        await flushPromises();
+        expect(shownToList()[0].logins).toMatchObject([
+          { name: "existing.example", username: "casey" },
+        ]);
+        overlayBackground["cancelInlineMenuPasskeyRegistration"](listSender());
+        await answer;
       });
 
       it("asks in the list, offering a new login and the site's logins that can take a passkey", async () => {

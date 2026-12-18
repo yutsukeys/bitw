@@ -127,6 +127,8 @@ export interface SshKeyDetail {
 
 /** One decrypted item, for the item view and as the starting point of an edit. */
 export interface ItemDetail {
+  /** Header only. The editor uses the original name. */
+  displayName?: string;
   id: string;
   type: ItemType;
   name: string;

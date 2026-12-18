@@ -101,12 +101,8 @@ export class TrashListItemsContainerComponent {
     return cipher.attachments > 0;
   }
 
-  /**
-   * Get the subtitle for a cipher. CipherView has a subTitle getter,
-   * while CipherListView has a subtitle property.
-   */
-  getSubtitle(cipher: PopupCipherViewLike): string | undefined {
-    return CipherViewLikeUtils.subtitle(cipher);
+  rowLabel(cipher: PopupCipherViewLike) {
+    return CipherViewLikeUtils.rowLabel(cipher, this.i18nService);
   }
 
   /**

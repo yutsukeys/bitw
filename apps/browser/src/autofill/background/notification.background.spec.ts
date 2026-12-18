@@ -192,6 +192,20 @@ describe("NotificationBackground", () => {
       return view;
     }
 
+    it("labels passkey update choices without exposing the credential or inventing a page host", async () => {
+      const view = candidate("key", tab.url, 1);
+      view.name = "";
+      view.login.uris = [];
+      view.login.username = "";
+      view.login.fido2Credentials = [
+        { rpId: "rp.example", userName: "casey" } as (typeof view.login.fido2Credentials)[number],
+      ];
+      fillCipherPolicy.ciphersForUrl.mockResolvedValueOnce([view]);
+      const [row] = await notificationBackground.getNotificationCipherData();
+      expect(row).toMatchObject({ name: "rp.example", login: { username: "casey" } });
+      expect(row.login).toEqual({ username: "casey" });
+    });
+
     it("ranks only queued matches by site, use and edit date and sends no password or path", async () => {
       const other = candidate("other", "https://other.example.com", 90);
       const parent = candidate("parent", "https://example.com", 40);

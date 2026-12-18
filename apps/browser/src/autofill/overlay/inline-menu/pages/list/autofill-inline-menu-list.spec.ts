@@ -3005,7 +3005,7 @@ describe("AutofillInlineMenuList", () => {
           const list = autofillInlineMenuList["ciphersList"];
           expect(list.children).toHaveLength(1);
           expect(list.querySelector(".cipher-subtitle--passkey svg")).not.toBeNull();
-          expect(list.querySelector(".cipher-subtitle--passkey").textContent).toBe("Passkey");
+          expect(list.querySelector(".cipher-subtitle--passkey").textContent).toBe("");
         });
 
         it("loads the remaining rows on scroll without adding headings", () => {

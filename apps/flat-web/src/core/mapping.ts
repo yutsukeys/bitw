@@ -1,4 +1,5 @@
 /** Conversions between the SDK's cipher views and the shapes the UI works with. */
+import { cipherLabel } from "@bitwarden/common/vault/utils/cipher-label";
 import type {
   CardView,
   CipherListView,
@@ -86,8 +87,13 @@ export function summaryFrom(view: CipherListView, context: SummaryContext): Item
   return {
     id: String(view.id),
     type,
-    name: view.name,
-    subtitle: locked && tail ? lockedCardSubtitle(card?.brand, tail) : (view.subtitle ?? ""),
+    ...cipherLabel({
+      name: view.name,
+      type: context.cipherType,
+      login,
+      hasPassword: view.copyableFields?.includes("LoginPassword"),
+      subtitle: locked && tail ? lockedCardSubtitle(card?.brand, tail) : view.subtitle,
+    }),
     favorite: view.favorite,
     folderId: view.folderId != null ? String(view.folderId) : null,
     organizationName: context.organizationName,
@@ -133,6 +139,12 @@ export function detailFrom(
     id: String(view.id),
     type,
     name: view.name,
+    displayName: cipherLabel({
+      name: view.name,
+      type: view.type,
+      login: view.login,
+      hasPassword: !!view.login?.password,
+    }).name,
     notes: emptyToNull(view.notes),
     favorite: view.favorite,
     folderId: view.folderId != null ? String(view.folderId) : null,

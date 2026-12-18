@@ -13,6 +13,7 @@ import { ButtonModule, SkeletonComponent } from "@bitwarden/components";
 import { I18nPipe } from "@bitwarden/ui-common";
 import { CipherFormConfig, CipherFormConfigService } from "@bitwarden/vault";
 
+import { CipherLabelPipe } from "../../cipher-label.pipe";
 import { PopupCipherViewLike } from "../../views/popup-cipher.view";
 
 import { VaultManageDetailComponent } from "./vault-manage-detail.component";
@@ -84,6 +85,7 @@ describe("VaultManageDetailComponent", () => {
       .overrideComponent(VaultManageDetailComponent, {
         set: {
           imports: [
+            CipherLabelPipe,
             I18nPipe,
             ButtonModule,
             SkeletonComponent,

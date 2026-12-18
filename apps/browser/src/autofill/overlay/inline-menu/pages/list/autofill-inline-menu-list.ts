@@ -7,7 +7,8 @@ import { FocusableElement } from "tabbable";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 import { EVENTS } from "@bitwarden/common/autofill/constants";
 import { Theme, ThemeTypes } from "@bitwarden/common/platform/enums";
-import { CipherRepromptType, CipherType, toCipherTypeName } from "@bitwarden/common/vault/enums";
+import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
+import { cipherLabel } from "@bitwarden/common/vault/utils/cipher-label";
 
 import {
   InlineMenuCipherData,
@@ -1468,27 +1469,32 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   /** Both renderers need a readable label even when the site supplies no passkey names. */
   private withRowLabel = (cipher: InlineMenuCipherData): InlineMenuCipherData => {
     const { login } = cipher;
-    if (
-      cipher.name?.trim() ||
-      login?.username?.trim() ||
-      login?.passkey?.userName?.trim() ||
-      login?.passkey?.rpName?.trim() ||
-      cipher.card?.trim() ||
-      cipher.identity?.fullName?.trim() ||
-      cipher.identity?.username?.trim()
-    ) {
-      return cipher;
+    const passkey = login?.passkey;
+    const { name, subtitle } = cipherLabel(
+      {
+        name: cipher.name,
+        type: cipher.type,
+        savedHost:
+          cipher.searchResult?.savedHost ||
+          login?.otherSite?.host ||
+          cipher.icon?.image?.match(/\/([\w.-]+)\/icon\.png$/)?.[1],
+        login: login && { username: login.username, fido2Credentials: passkey ? [passkey] : [] },
+      },
+      (key) => (key === "typePasskey" ? this.getTranslation("typePasskey") : ""),
+    );
+    if (!login) {
+      return { ...cipher, name };
     }
-
-    // The icon service puts the saved site's hostname just before /icon.png.
-    const host =
-      cipher.searchResult?.savedHost?.trim() ||
-      login?.otherSite?.host?.trim() ||
-      cipher.icon?.image?.match(/\/([\w.-]+)\/icon\.png$/)?.[1];
-    const label = login?.passkey
-      ? this.getTranslation("typePasskey") || "Passkey"
-      : toCipherTypeName(cipher.type);
-    return { ...cipher, name: host || label || "Item" };
+    return {
+      ...cipher,
+      name,
+      login: {
+        ...login,
+        username: subtitle || undefined,
+        // Both renderers otherwise add the site as an extra line before the username.
+        passkey: passkey && { rpName: "", userName: subtitle },
+      },
+    };
   };
 
   private renderLitCipherList() {
@@ -2600,21 +2606,11 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return cipherDetailsElement;
     }
 
-    const rpName = cipher.name !== passkey.rpName ? passkey.rpName?.trim() : "";
-    const username = login.username?.trim() || passkey.userName;
-
-    // The icon must stay visible even when the site name repeats and there is no username.
     const subtitle = globalThis.document.createElement("span");
     subtitle.classList.add("cipher-subtitle", "cipher-subtitle--passkey");
-    const passkeyLabel = this.getTranslation("typePasskey");
-    subtitle.title = rpName || username || (cipher.name === passkeyLabel ? "" : passkeyLabel);
+    subtitle.title = login.username ?? "";
     subtitle.append(buildSvgDomElement(passkeyIcon), subtitle.title);
     cipherDetailsElement.appendChild(subtitle);
-
-    const usernameSubtitle = rpName && this.buildCipherSubtitleElement(username);
-    if (usernameSubtitle) {
-      cipherDetailsElement.appendChild(usernameSubtitle);
-    }
 
     return cipherDetailsElement;
   }
@@ -2687,11 +2683,11 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return undefined;
     }
 
-    if (cipher.login && cipher.searchResult && !cipher.searchResult.pageMatch) {
-      return cipher.searchResult.savedHost ?? this.getTranslation("inlineMenuNoWebsiteSaved");
-    }
-
-    return cipher.login?.otherSite?.host;
+    const host =
+      cipher.login && cipher.searchResult && !cipher.searchResult.pageMatch
+        ? (cipher.searchResult.savedHost ?? this.getTranslation("inlineMenuNoWebsiteSaved"))
+        : cipher.login?.otherSite?.host;
+    return host === cipher.name || host === cipher.login?.username ? undefined : host;
   }
 
   /**
@@ -2708,20 +2704,8 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return cipher.identity.fullName;
     }
 
-    if (cipher.login && cipher.searchResult && !cipher.searchResult.pageMatch) {
-      // A search result saved for another website: the saved host is what the user checks.
-      const savedHost =
-        cipher.searchResult.savedHost ?? this.getTranslation("inlineMenuNoWebsiteSaved");
-      return [cipher.login.username, savedHost].filter(Boolean).join(" · ");
-    }
-
-    if (cipher.login?.otherSite) {
-      // The saved host is what differs from the page, so it follows the username.
-      return [cipher.login.username, cipher.login.otherSite.host].filter(Boolean).join(" · ");
-    }
-
-    if (cipher.login?.username) {
-      return cipher.login.username;
+    if (cipher.login) {
+      return [cipher.login.username, this.getSubTitleHost(cipher)].filter(Boolean).join(" · ");
     }
 
     if (cipher.card) {

@@ -45,6 +45,7 @@ import type {
   VaultPreviewRow,
   VaultPreviewSection,
 } from "../vault-preview.types";
+import { vaultRowLabel } from "../vault-row-label";
 
 /** Full-popup routes that open on the vault list. */
 const VAULT_LIST_ROUTES = new Set(["", "/", "/tabs/vault", "/tabs/current"]);
@@ -154,17 +155,12 @@ export class VaultPreviewBackground {
       return { show: false };
     }
     const row = (c: CipherViewLike, fill: boolean, host?: string): VaultPreviewRow => {
-      const name = c.name ?? "";
-      const login = CipherViewLikeUtils.getLogin(c);
-      const username = login?.username;
-      const base = CipherViewLikeUtils.subtitle(c, this.i18nService) ?? "";
+      const { name, subtitle, title } = vaultRowLabel(c, this.i18nService, host);
       return {
         id: String(c.id),
         name,
-        subtitle: host ? (base ? `${base} · ${host}` : host) : base,
-        // A click opens the item in every list; suggestions add their own "Fill" button.
-        title:
-          username != null ? t("viewItemTitleWithField", name, username) : t("viewItemTitle", name),
+        subtitle,
+        title,
         fillTitle: fill ? t("autofillTitle", name) : undefined,
         icon: previewIcon(buildCipherIcon(iconsUrl, c, showFavicons)),
         launch: !fill && CipherViewLikeUtils.canLaunch(c),

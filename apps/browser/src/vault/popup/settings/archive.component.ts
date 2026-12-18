@@ -46,6 +46,7 @@ import {
 
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
+import { CipherLabelPipe } from "../cipher-label.pipe";
 import { ROUTES_AFTER_EDIT_DELETION } from "../services/vault-popup-after-deletion-navigation.service";
 
 // FIXME(https://bitwarden.atlassian.net/browse/CL-764): Migrate to OnPush
@@ -54,6 +55,7 @@ import { ROUTES_AFTER_EDIT_DELETION } from "../services/vault-popup-after-deleti
   templateUrl: "archive.component.html",
   standalone: true,
   imports: [
+    CipherLabelPipe,
     CommonModule,
     JslibModule,
     PopupPageComponent,

@@ -29,6 +29,7 @@ import {
   DefaultCipherFormConfigService,
 } from "@bitwarden/vault";
 
+import { CipherLabelPipe } from "../../cipher-label.pipe";
 import { BrowserCipherFormGenerationService } from "../../services/browser-cipher-form-generation.service";
 import { BrowserViewPasswordHistoryService } from "../../services/browser-view-password-history.service";
 import { PopupCipherViewLike } from "../../views/popup-cipher.view";
@@ -45,6 +46,7 @@ import { PopupCipherViewLike } from "../../views/popup-cipher.view";
   selector: "app-vault-manage-detail",
   templateUrl: "vault-manage-detail.component.html",
   imports: [
+    CipherLabelPipe,
     CommonModule,
     JslibModule,
     ButtonModule,

@@ -55,6 +55,7 @@ import {
 
 import { PopupHeaderComponent } from "../../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../../platform/popup/layout/popup-page.component";
+import { CipherLabelPipe } from "../../cipher-label.pipe";
 import {
   AtRiskCarouselDialogComponent,
   AtRiskCarouselDialogResult,
@@ -64,6 +65,7 @@ import { AtRiskPasswordPageService } from "./at-risk-password-page.service";
 
 @Component({
   imports: [
+    CipherLabelPipe,
     PopupPageComponent,
     PopupHeaderComponent,
     ItemModule,

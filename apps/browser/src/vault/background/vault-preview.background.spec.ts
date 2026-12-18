@@ -269,6 +269,15 @@ describe("VaultPreviewBackground", () => {
     expect(preview.allItems.count).toBe(5);
   });
 
+  it("previews the same nonempty name in both sections before Angular starts", async () => {
+    views = [login("1", " ", null, "https://example.com/login")];
+    const row = { name: "example.com", subtitle: "", title: "viewItemTitle|example.com" };
+    expect(await service.preview({ url: "https://example.com/" })).toMatchObject({
+      suggestions: { groups: [{ rows: [{ ...row, fillTitle: "autofillTitle|example.com" }] }] },
+      allItems: { groups: [{ rows: [row] }] },
+    });
+  });
+
   it("titles every row as opening the item; suggestions add a fill title, all items a launch button", async () => {
     views = [login("1", "One", "user", "https://example.com"), login("2", "Two", null)];
 

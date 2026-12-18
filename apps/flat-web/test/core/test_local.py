@@ -14,6 +14,25 @@ from playwright.sync_api import sync_playwright
 from run_harness import check, ev, open_page, start_server, step
 
 
+def label_units(page):
+    check(ev(page, """() => {
+      const context = {cipherType: 1, organizationName: null, iconsUrl: "", locked: false};
+      const login = {username: "", hasFido2: true, uris: [{uri: "https://saved.example/path"}],
+                     fido2Credentials: [{rpId: "rp.example", userName: null}]};
+      const summary = () => summaryFrom({name: "", type: {login}, subtitle: "stale"}, context);
+      const detail = () => detailFrom({name: "", type: 1, login}, null, false);
+      if (summary().name !== "saved.example" || summary().subtitle ||
+          detail().displayName !== "saved.example" || detail().name !== "") return false;
+      login.uris = [];
+      login.fido2Credentials[0].userName = "casey";
+      if (summary().name !== "rp.example" || summary().subtitle !== "casey") return false;
+      login.fido2Credentials[0].rpId = "";
+      login.username = "pat";
+      return summary().name === "Passkey" && summary().subtitle === "pat" &&
+             detail().displayName === "Passkey" && detail().login.username === "pat";
+    }"""), "list and item labels")
+
+
 def memory_units(page):
     checks = ev(page, """async () => {
       const result = [core.settings().rememberSecondPassword === 5];
@@ -586,6 +605,7 @@ if __name__ == "__main__":
                 browser = engine.launch()
                 page = open_page(browser.new_context(), url)
                 ev(page, "() => core.start()")
+                step("list and item labels", lambda: label_units(page))
                 step("sliding timer, expiry and settings units", lambda: memory_units(page))
                 step("card write unit tests", lambda: card_write_units(page))
                 step("fingerprint unit tests", lambda: fingerprint_units(page))

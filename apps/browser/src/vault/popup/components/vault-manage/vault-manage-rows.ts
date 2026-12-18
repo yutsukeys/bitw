@@ -1,3 +1,4 @@
+import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
@@ -101,13 +102,17 @@ function siteOf(cipher: PopupCipherViewLike): string {
  * Builds table rows from ciphers. The vault is shown as one flat list: folders and favorites are
  * kept on the server but not shown or used here.
  */
-export function buildRows(ciphers: readonly PopupCipherViewLike[]): ManageRow[] {
+export function buildRows(
+  ciphers: readonly PopupCipherViewLike[],
+  i18n?: I18nService,
+): ManageRow[] {
   return ciphers.map((cipher) => {
     const id = String(cipher.id);
     const type = CipherViewLikeUtils.getType(cipher);
     const info = typeInfo(type);
-    const name = cipher.name ?? "";
-    const subtitle = CipherViewLikeUtils.subtitle(cipher) ?? "";
+    const site = siteOf(cipher);
+    // Keep the Website column's port when its host becomes the item name.
+    const { name, subtitle } = CipherViewLikeUtils.rowLabel(cipher, i18n, site);
     const failed = CipherViewLikeUtils.decryptionFailure(cipher);
 
     return {
@@ -115,7 +120,7 @@ export function buildRows(ciphers: readonly PopupCipherViewLike[]): ManageRow[] 
       cipher,
       name,
       subtitle,
-      site: siteOf(cipher),
+      site,
       type,
       typeLabelKey: info.labelKey,
       typeIcon: info.icon,

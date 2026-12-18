@@ -99,20 +99,18 @@
           class="tw-group/vault-item"
           [attr.data-cipher-id]="cipher.id"
         >
+          @let label = rowLabel(cipher);
           <button
             bit-item-content
             type="button"
             (click)="onCipherSelect(cipher)"
-            [appA11yTitle]="
-              cipherItemTitleKey()(cipher)
-                | i18n: cipher.name : CipherViewLikeUtils.getLogin(cipher)?.username
-            "
+            [appA11yTitle]="label.title"
             class="{{ itemHeightClass }}"
           >
             <div slot="start" class="tw-justify-start tw-w-7 tw-flex">
               <app-vault-icon [cipher]="cipher"></app-vault-icon>
             </div>
-            <span data-testid="item-name">{{ cipher.name }}</span>
+            <span data-testid="item-name">{{ label.name }}</span>
             <div slot="default-trailing" class="tw-flex tw-gap-1.5">
               @if (cipher.organization; as organization) {
                 <i
@@ -131,7 +129,7 @@
                 ></bit-icon>
               }
             </div>
-            <span slot="secondary">{{ rowSubtitle(cipher) }}</span>
+            <span slot="secondary">{{ label.subtitle }}</span>
           </button>
 
           <ng-container slot="end">
@@ -141,7 +139,7 @@
                   type="button"
                   (click)="doAutofill(cipher)"
                   class="fv-fill"
-                  [appA11yTitle]="'autofillTitle' | i18n: cipher.name"
+                  [appA11yTitle]="'autofillTitle' | i18n: label.name"
                 >
                   {{ "fill" | i18n }}
                 </button>

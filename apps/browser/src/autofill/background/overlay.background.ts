@@ -72,7 +72,11 @@ import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view
 import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 import { SshKeyView } from "@bitwarden/common/vault/models/view/ssh-key.view";
 import type { CardSecrets } from "@bitwarden/common/vault/second-password";
-import { CipherViewLike } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
+import { cipherLabel } from "@bitwarden/common/vault/utils/cipher-label";
+import {
+  CipherViewLike,
+  CipherViewLikeUtils,
+} from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import {
   BuiltIn,
   CredentialGeneratorService,
@@ -1685,9 +1689,19 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     hasPasskey,
     identityData,
   }: BuildCipherDataParams): Promise<InlineMenuCipherData> {
+    // Cards and identities have their own field-specific inline subtitles below.
+    const { name, subtitle } = cipherLabel(
+      {
+        name: cipher.name,
+        type: cipher.type,
+        login: cipher.type === CipherType.Login ? cipher.login : null,
+        hasPassword: !!cipher.login?.password,
+      },
+      (key) => this.i18nService.t(key),
+    );
     const inlineMenuData: InlineMenuCipherData = {
       id: inlineMenuCipherId,
-      name: cipher.name,
+      name,
       type: cipher.type,
       reprompt: cipher.reprompt,
       favorite: cipher.favorite,
@@ -1701,12 +1715,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         : undefined;
 
       const fido2Cred = cipher.login.fido2Credentials?.[0];
-      if (!cipher.name?.trim()) {
-        const uri = cipher.login.uri;
-        inlineMenuData.name = (uri && Utils.getHostname(uri)) || fido2Cred?.rpId || "";
-      }
       inlineMenuData.login = {
-        username: cipher.login.username,
+        username: subtitle || undefined,
         totp: totpResponse?.code,
         totpField: this.isTotpFieldForCurrentField(),
         totpCodeTimeInterval: totpResponse?.period,
@@ -2804,24 +2814,24 @@ export class OverlayBackground implements OverlayBackgroundInterface {
             (cipher.reprompt === CipherRepromptType.None || this.masterPassword != null),
         )
         .slice(0, PASSKEY_REGISTRATION_LOGINS_SHOWN)
-        .map(
-          (cipher, index) =>
-            [
-              `passkey-login-${index}`,
-              {
-                id: cipher.id,
-                name: cipher.name,
-                username: cipher.login?.username ?? "",
-                hasPasskey: cipher.login?.hasFido2Credentials === true,
-                expected: {
-                  userId,
-                  revision: cipher.revisionDate.getTime(),
-                  reprompt: cipher.reprompt,
-                  credentialId: cipher.login?.fido2Credentials?.[0]?.credentialId,
-                },
+        .map((cipher, index) => {
+          const { name, subtitle } = CipherViewLikeUtils.rowLabel(cipher, this.i18nService);
+          return [
+            `passkey-login-${index}`,
+            {
+              id: cipher.id,
+              name,
+              username: subtitle,
+              hasPasskey: cipher.login?.hasFido2Credentials === true,
+              expected: {
+                userId,
+                revision: cipher.revisionDate.getTime(),
+                reprompt: cipher.reprompt,
+                credentialId: cipher.login?.fido2Credentials?.[0]?.credentialId,
               },
-            ] as const,
-        ),
+            },
+          ] as const;
+        }),
     );
 
     if (abortController.signal.aborted || this.pendingPasskeyRegistration) {
@@ -2912,9 +2922,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
               CipherUse.PasskeyRegistration,
             )
           : [];
-        detail = cipher
-          ? [cipher.name, cipher.login?.username].filter(Boolean).join(" · ")
-          : undefined;
+        if (cipher) {
+          const { name, subtitle } = CipherViewLikeUtils.rowLabel(cipher, this.i18nService);
+          detail = [name, subtitle].filter(Boolean).join(" · ");
+        }
       } catch (error) {
         this.logService.error(error);
       }

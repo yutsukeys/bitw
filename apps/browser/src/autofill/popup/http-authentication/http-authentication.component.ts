@@ -23,6 +23,7 @@ import { PasswordRepromptService } from "@bitwarden/vault";
 import { BrowserApi } from "../../../platform/browser/browser-api";
 import { PopupHeaderComponent } from "../../../platform/popup/layout/popup-header.component";
 import { PopupPageComponent } from "../../../platform/popup/layout/popup-page.component";
+import { CipherLabelPipe } from "../../../vault/popup/cipher-label.pipe";
 import { CipherUse, FillCipherPolicy } from "../../services/abstractions/fill-cipher-policy";
 import {
   HTTP_AUTHENTICATION_SELECTION_RESPONSE_COMMAND,
@@ -38,6 +39,7 @@ import {
   templateUrl: "http-authentication.component.html",
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CipherLabelPipe,
     I18nPipe,
     IconComponent,
     ItemModule,

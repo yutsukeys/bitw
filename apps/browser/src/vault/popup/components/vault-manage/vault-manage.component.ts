@@ -166,8 +166,8 @@ export class VaultManageComponent {
     this.trash() ? this.deleted() === undefined : this.active() === undefined,
   );
 
-  private readonly activeRows = computed(() => buildRows(this.active() ?? []));
-  private readonly deletedRows = computed(() => buildRows(this.deleted() ?? []));
+  private readonly activeRows = computed(() => buildRows(this.active() ?? [], this.i18nService));
+  private readonly deletedRows = computed(() => buildRows(this.deleted() ?? [], this.i18nService));
   private readonly sourceRows = computed(() =>
     this.trash() ? this.deletedRows() : this.activeRows(),
   );

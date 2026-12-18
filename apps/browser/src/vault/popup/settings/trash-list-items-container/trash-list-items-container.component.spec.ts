@@ -66,11 +66,30 @@ describe("TrashListItemsContainerComponent", () => {
   it("shows a legacy locked card in trash by its true last digits, marked as locked", () => {
     const card = createLockedCardCipher({ brand: "Visa" });
     const list = mock<CipherListView>({
+      name: "",
       type: { card: { brand: undefined } },
       fields: card.fields.map((f) => f.toSdkFieldView()),
     });
-    expect(fixture.componentInstance.getSubtitle(card)).toBe("Visa, *1111 🔒");
-    expect(fixture.componentInstance.getSubtitle(list)).toBe("*1111 🔒");
+    expect(fixture.componentInstance.rowLabel(card).subtitle).toBe("Visa, *1111 🔒");
+    expect(fixture.componentInstance.rowLabel(list).subtitle).toBe("*1111 🔒");
+  });
+
+  it("renders the passkey site in place of a blank SDK list name", () => {
+    fixture.componentInstance.ciphers = [
+      {
+        name: "",
+        id: "key",
+        type: { login: { hasFido2: true, fido2Credentials: [{ rpId: "rp.example" }] } },
+        collectionIds: [],
+        attachments: 0,
+        copyableFields: [],
+      } as unknown as PopupCipherViewLike,
+    ];
+    cipherAuthorizationService.canRestoreCipher$.mockReturnValue(of(true));
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="item-name"]').textContent.trim(),
+    ).toBe("rp.example");
   });
 
   it("shows the row menu when the cipher can be restored", () => {

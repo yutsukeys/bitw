@@ -1686,7 +1686,7 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
             </span>
             <span
               class="cipher-subtitle cipher-subtitle--passkey"
-              title="https://example.com"
+              title="username3"
             >
               <svg
                 aria-hidden="true"
@@ -1703,12 +1703,6 @@ exports[`AutofillInlineMenuList initAutofillInlineMenuList the list of ciphers f
                   fill-rule="evenodd"
                 />
               </svg>
-              https://example.com
-            </span>
-            <span
-              class="cipher-subtitle"
-              title="username3"
-            >
               username3
             </span>
           </span>

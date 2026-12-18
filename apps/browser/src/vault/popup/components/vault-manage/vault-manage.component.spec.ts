@@ -12,6 +12,8 @@ import { mockAccountServiceWith } from "@bitwarden/common/spec";
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
+import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
+import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
 import { RestrictedItemTypesService } from "@bitwarden/common/vault/services/restricted-item-types.service";
 import {
   DialogService,
@@ -430,6 +432,15 @@ describe("VaultManageComponent", () => {
     click(el().querySelector("#vault-manage_button_type-all")!);
     await settle();
     expect(el().querySelectorAll("tbody tr.vm-row")).toHaveLength(3);
+  });
+
+  it("shows the saved host and port only once when the item has no name", async () => {
+    const login = new LoginView();
+    login.uris = [Object.assign(new LoginUriView(), { uri: "http://saved.example:8811/path" })];
+    active$.next([cipher("key", "", { type: CipherType.Login, login })]);
+    await settle();
+    expect(rowNames()).toEqual(["saved.example:8811"]);
+    expect(el().querySelector("tbody tr.vm-row .vm-site")?.textContent?.trim()).toBe("");
   });
 
   it("shows a dash for an item with no details, and sorts by details", () => {
